@@ -114,14 +114,18 @@ class PlayersIT extends LedgerIntegrationTest {
     @Test
     void joinWithTooShortHandleReturns400() throws Exception {
         String id = newPlayer();
-        assertProblem(join(id, "ab", "RED"), 400);
+        var r = join(id, "ab", "RED");
+        assertProblem(r, 400);
+        assertThat(json.readTree(r.body()).path("detail").asText()).isEqualTo("handle: size must be between 3 and 20");
         assertThat(count("player WHERE id = '" + id + "'")).isZero();
     }
 
     @Test
     void joinWithTooLongHandleReturns400() throws Exception {
         String id = newPlayer();
-        assertProblem(join(id, "a".repeat(21), "RED"), 400);
+        var r = join(id, "a".repeat(21), "RED");
+        assertProblem(r, 400);
+        assertThat(json.readTree(r.body()).path("detail").asText()).isEqualTo("handle: size must be between 3 and 20");
         assertThat(count("player WHERE id = '" + id + "'")).isZero();
     }
 
@@ -141,7 +145,9 @@ class PlayersIT extends LedgerIntegrationTest {
     @Test
     void joinWithBlankHandleReturns400() throws Exception {
         String id = newPlayer();
-        assertProblem(join(id, "   ", "RED"), 400);
+        var r = join(id, "   ", "RED");
+        assertProblem(r, 400);
+        assertThat(json.readTree(r.body()).path("detail").asText()).isEqualTo("handle: must not be blank");
         assertThat(count("player WHERE id = '" + id + "'")).isZero();
     }
 
