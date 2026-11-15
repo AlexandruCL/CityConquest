@@ -7,3 +7,7 @@ up:
 
 down:
 	docker compose down
+
+.PHONY: replay-fixtures
+replay-fixtures:
+	sh scripts/replay-fixtures.sh $(TOPIC)

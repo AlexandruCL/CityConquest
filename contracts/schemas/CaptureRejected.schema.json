@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/CaptureRejected.schema.json",
+  "title": "CaptureRejected",
+  "description": "DRAFT. Event on game.events.v1, key = region. aggregateVersion and currentOwnerVersion are both the hex owner_version at rejection time.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "captureId", "h3", "region", "reason", "currentOwnerVersion", "ledgerTs"],
+  "properties": {
+    "type": { "const": "CaptureRejected" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "captureId": { "type": "string", "minLength": 1 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "reason": { "enum": ["STALE"] },
+    "currentOwnerVersion": { "type": "integer", "minimum": 0 },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

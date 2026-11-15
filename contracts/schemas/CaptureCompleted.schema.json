@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/CaptureCompleted.schema.json",
+  "title": "CaptureCompleted",
+  "description": "DRAFT. Command on game.commands.v1, key = region.",
+  "type": "object",
+  "required": ["type", "commandId", "h3", "region", "toTeam", "fromTeam", "seenOwnerVersion", "contributors", "engineTs"],
+  "properties": {
+    "type": { "const": "CaptureCompleted" },
+    "commandId": { "type": "string", "minLength": 1 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "toTeam": { "enum": ["RED", "BLUE", "GREEN"] },
+    "fromTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "seenOwnerVersion": { "type": "integer", "minimum": 0 },
+    "contributors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["playerId", "sanctionVersion"],
+        "properties": {
+          "playerId": { "type": "string", "minLength": 1 },
+          "sanctionVersion": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "engineTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

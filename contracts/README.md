@@ -1,0 +1,20 @@
+# Contracts
+
+Status: DRAFT, not frozen.
+
+## Layout
+
+- `schemas/<Message>.schema.json`: JSON Schema draft 2020-12, one per message.
+- `fixtures/<topic>/<key>__<name>.json`: one message per file; the text before `__` is the Kafka key. Example: `fixtures/game.commands.v1/861ec2a17ffffff__capture-completed-first.json`. The folder is written by a later task (WK1-2.b).
+- `topics.md`: topic table and region key definition.
+- `keycloak-roles.md`: realm and roles, dev auth.
+
+## Freeze rule
+
+The team freezes v1 at the workshop. After the freeze, a change goes through a PR labelled `contract-change` that all affected owners approve.
+
+## Open for the workshop
+
+- `ResyncHex`
+- `proposal.events.v1`
+- the proposal payloads

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/HexOwner.schema.json",
+  "title": "HexOwner",
+  "description": "DRAFT. Record on hex.owners.v1 (compacted), key = h3.",
+  "type": "object",
+  "required": ["h3", "ownerTeam", "ownerVersion", "weight", "masked"],
+  "properties": {
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "ownerTeam": { "enum": ["RED", "BLUE", "GREEN"] },
+    "ownerVersion": { "type": "integer", "minimum": 0 },
+    "weight": { "type": "integer", "minimum": 0 },
+    "masked": { "type": "boolean" }
+  }
+}

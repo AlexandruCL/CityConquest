@@ -1,0 +1,14 @@
+{
+  "type": "CaptureCompleted",
+  "commandId": "cap-891ec2a1d23ffff-000002",
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a17ffffff",
+  "toTeam": "RED",
+  "fromTeam": null,
+  "seenOwnerVersion": 0,
+  "contributors": [
+    { "playerId": "pl_0417", "sanctionVersion": 0 },
+    { "playerId": "pl_1102", "sanctionVersion": 0 }
+  ],
+  "engineTs": "2026-12-09T18:03:31.004Z"
+}
