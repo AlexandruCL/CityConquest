@@ -5,7 +5,8 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 ## Done
 | ID | What | Verify summary | Commit | Day |
 |---|---|---|---|---|
-| WK1-0 | Preflight | `java -version` → 25.0.5 (with `JAVA_HOME` set to JDK 25); `make --version` → 4.4.1; `docker info` → 29.9.2; `docker compose version` → v5.6.1. `main` in sync with `origin`, no `contracts/`, no other glossary, no build or test script (baseline) | first commit of `w1/base` | 0 |
+| WK1-0 | Preflight | `java -version` → 25.0.5 (with `JAVA_HOME` set to JDK 25); `make --version` → 4.4.1; `docker info` → 29.9.2; `docker compose version` → v5.6.1. `main` in sync with `origin`, no `contracts/`, no other glossary, no build or test script (baseline) | `6848c03` | 0 |
+| WK1-1.a | Compose base: Redpanda `v26.2.7`, Console `v3.14.0`, `gamedb`, `readdb` (+ `agentdb`), Redis, nine topics | `docker compose down -v; docker compose up -d --wait` twice → rc=0, rc=0; five services `healthy`, `redpanda-init` `Exited (0)`; `rpk topic list` → 9 topics, partitions 24/3/12/12/12/12/6/3/3 as specified; `hex.owners.v1` `cleanup.policy=compact` | "Add docker compose for the shared environment" on `w1/infra` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -16,6 +17,8 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | 0 | WK1-0 | Shells of the running session still see JDK 17; ledger commands set `JAVA_HOME` to `C:\Program Files\Eclipse Adoptium\jdk-25.0.5.8-hotspot`. A new session sees 25 by default | none | The machine `JAVA_HOME` and `PATH` changed after the session started |
 | 0 | WK1-0 | Branch `w1/base` added under `w1/infra` and `w1/contracts`; it holds `ionut/` and `.gitattributes` | `ionut/**`, `.gitattributes` | The glossary must exist on every branch (see Decisions) |
 | 0 | WK1-0 | `.gitattributes` forces LF for `*.sh`, `mvnw`, `Dockerfile`, `Makefile`, `*.yml`, `*.json`, `*.sql` | `.gitattributes` | `core.autocrlf=true` here would break the scripts in Docker and CI |
+| 0 | WK1-1.a | Compose details the prompt did not list: Redpanda runs with `--mode=dev-container --overprovisioned --node-id=0`; its healthcheck greps `Healthy:.*true` from `rpk cluster health`; Console has a healthcheck on `/admin/health` and waits for `redpanda-init` to complete (so a repeated `up --wait` returns 0); topics have replication factor 1 | `docker-compose.yml`, `infra/redpanda/init-topics.sh` | Needed for "every service healthy" and for `make up` on a running stack |
+| 0 | WK1-1.a | Named volumes `redpanda-data`, `gamedb-data`, `readdb-data`; Redis has none | `docker-compose.yml` | The prompt's `down` keeps volumes and the checkpoint starts from `down -v` |
 
 ## Decisions
 The owner's answers only.
