@@ -1,0 +1,15 @@
+{
+  "type": "HexCaptured",
+  "eventId": "6f1d2c4e-8a3b-4c57-9e21-0b7a5d3c9f10",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 1,
+  "captureId": "cap-891ec2a1d23ffff-000001",
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a17ffffff",
+  "fromTeam": null,
+  "toTeam": "BLUE",
+  "ownerVersion": 1,
+  "contributors": ["pl_0417", "pl_1102"],
+  "engineTs": "2026-12-09T18:03:30.004Z",
+  "ledgerTs": "2026-12-09T18:03:30.120Z"
+}

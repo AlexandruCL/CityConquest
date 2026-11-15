@@ -1,0 +1,12 @@
+{
+  "type": "CaptureRejected",
+  "eventId": "b3e8a7d1-52f4-4a0c-8d96-7c1e4f2a6b35",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 1,
+  "captureId": "cap-891ec2a1d23ffff-000002",
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a17ffffff",
+  "reason": "STALE",
+  "currentOwnerVersion": 1,
+  "ledgerTs": "2026-12-09T18:03:31.120Z"
+}

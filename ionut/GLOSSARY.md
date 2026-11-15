@@ -6,10 +6,11 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 | ID | What | Verify summary | Commit | Day |
 |---|---|---|---|---|
 | WK1-0 | Preflight | `java -version` → 25.0.5 (with `JAVA_HOME` set to JDK 25); `make --version` → 4.4.1; `docker info` → 29.9.2; `docker compose version` → v5.6.1. `main` in sync with `origin`, no `contracts/`, no other glossary, no build or test script (baseline) | `6848c03` | 0 |
-| WK1-2.a | Contract drafts: four schemas, `topics.md`, `keycloak-roles.md`, `README.md` (DRAFT, not frozen) | `python -c "import json,glob; ..."` → `4 schemas parse` | "Add contract drafts for the workshop" on `w1/contracts` | 0 |
+| WK1-2.a | Contract drafts: four schemas, `topics.md`, `keycloak-roles.md`, `README.md` (DRAFT, not frozen) | `python -c "import json,glob; ..."` → `4 schemas parse` | `c023db2` | 0 |
 | WK1-1.a | Compose base: Redpanda `v26.2.7`, Console `v3.14.0`, `gamedb`, `readdb` (+ `agentdb`), Redis, nine topics | `docker compose down -v; docker compose up -d --wait` twice → rc=0, rc=0; five services `healthy`, `redpanda-init` `Exited (0)`; `rpk topic list` → 9 topics, partitions 24/3/12/12/12/12/6/3/3 as specified; `hex.owners.v1` `cleanup.policy=compact` | `94fbd58` | 0 |
 | WK1-1.b | Makefile `up`, `down` | With no `.env`: `make down; make up` → rc=0, `.env` equals `.env.example`, five services `healthy`, `redpanda-init` `Exited (0)`; `make up` on the running stack → rc=0 | `fb3d891` | 0 |
 | WK1-3.a | CI workflow `build` (push and pull_request, JDK 25 Temurin, compose config, `./mvnw -B verify` per Maven folder) | `gh run list --workflow build.yml --limit 1` → `completed success ... w1/infra push 43661158755 21s`. The first run (43661076233) failed: `cache: maven` needs a `pom.xml`; fixed in `30fc420` | `ec0ee3a`, `30fc420` | 0 |
+| WK1-2.b | Five fixtures, `scripts/replay-fixtures.sh`, `make replay-fixtures` | From `down -v`: `make up && make replay-fixtures TOPIC=game.commands.v1 && rpk topic consume game.commands.v1 -n 2` → two `CaptureCompleted` lines with key `861ec2a17ffffff` (`...-000001` then `...-000002`); a missing topic folder → rc=2; every fixture has exactly its schema's fields (checked by script) | "Add fixtures and make replay-fixtures" on `w1/contracts` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -23,6 +24,8 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | 0 | WK1-2.a | Schemas go beyond the seam: H3 fields (`h3`, `region`, `aggregateId`) must match `^[0-9a-f]{15}$`; timestamps must end in `Z`; versions and `weight` are integers ≥ 0; `eventId` has format `uuid` | `contracts/schemas/**` | The agent added them; Ionut kept the pattern (see Decisions). To be shown at the workshop |
 | 0 | WK1-1.a | Compose details the prompt did not list: Redpanda runs with `--mode=dev-container --overprovisioned --node-id=0`; its healthcheck greps `Healthy:.*true` from `rpk cluster health`; Console has a healthcheck on `/admin/health` and waits for `redpanda-init` to complete (so a repeated `up --wait` returns 0); topics have replication factor 1 | `docker-compose.yml`, `infra/redpanda/init-topics.sh` | Needed for "every service healthy" and for `make up` on a running stack |
 | 0 | WK1-1.a | Named volumes `redpanda-data`, `gamedb-data`, `readdb-data`; Redis has none | `docker-compose.yml` | The prompt's `down` keeps volumes and the checkpoint starts from `down -v` |
+| 0 | WK1-2.b | Fixture values the prompt left open: hand-made UUIDs as `eventId`; the stale command's `engineTs` is `2026-12-09T18:03:31.004Z`; `ledgerTs` values `...30.120Z` and `...31.120Z`; contributors `pl_0417`, `pl_1102` | `contracts/fixtures/**` | Needed to write the files; to be shown at the workshop |
+| 0 | WK1-2.b | Redpanda auto-creates a topic on produce, so a misspelt fixture folder name creates a new topic instead of failing; a folder that does not exist fails | `scripts/replay-fixtures.sh` | Found while testing the failure exit |
 
 ## Decisions
 The owner's answers only.
@@ -62,4 +65,5 @@ What other lanes can use now: endpoints, topics, scripts, env vars.
 | 0 | Topics, created by `redpanda-init` | `presence.pings.v1` (24), `presence.pings.dlt` (3), `hex.progress.v1` (12), `game.commands.v1` (12), `game.events.v1` (12), `hex.owners.v1` (12, compacted), `fairplay.signals.v1` (6), `proposal.events.v1` (3), `game.commands.v1.cc-ledger.dlt` (3) | all lanes |
 | 0 | Host ports on `127.0.0.1` | Kafka `19092` (inside compose: `redpanda:9092`), Redpanda Console `8080`, `readdb` `5433` (user `cc`, databases `readdb`, `agentdb`), Redis `6379` | all lanes |
 | 0 | Env vars in `.env` | `GAMEDB_PASSWORD`, `READDB_PASSWORD`, `AUTH=dev` | all lanes |
-| 0 | CI | `.github/workflows/build.yml`: runs `./mvnw -B verify` in every top-level folder with a `pom.xml` (Maven lanes need the wrapper committed with the exec bit) | all lanes |
+| 0 | CI | `.github/workflows/build.yml`: runs `./mvnw -B verify` in every top-level folder with a `pom.xml` (Maven lanes need the wrapper committed with the exec bit) | all lanes || 0 | `make replay-fixtures [TOPIC=<topic>]` | `scripts/replay-fixtures.sh`; publishes `contracts/fixtures/<topic>/<key>__<name>.json` to `<topic>` with key `<key>`, in name order | all lanes |
+| 0 | Contract drafts (not frozen) | `contracts/schemas/` (`CaptureCompleted`, `HexCaptured`, `CaptureRejected`, `HexOwner`), `contracts/topics.md`, `contracts/keycloak-roles.md`, `contracts/fixtures/` | all lanes |
