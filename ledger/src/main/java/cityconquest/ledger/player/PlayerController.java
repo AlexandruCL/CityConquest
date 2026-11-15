@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import cityconquest.ledger.auth.DevAuthInterceptor;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/v1/players")
 class PlayerController {
-    record JoinRequest(@NotBlank String handle, @NotBlank String teamId) {}
+    record JoinRequest(@NotBlank @Size(min = 3, max = 20) String handle, @NotBlank String teamId) {}
 
     record Player(String id, String handle, String teamId, String status, long sanctionVersion, Instant joinedAt) {}
 
@@ -38,10 +40,16 @@ class PlayerController {
         if (!team) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown team " + body.teamId());
         }
-        int created = jdbc.sql("""
-                INSERT INTO player (id, handle, team_id, joined_at) VALUES (:id, :handle, :team, now())
-                ON CONFLICT DO NOTHING""")
-                .param("id", caller).param("handle", body.handle()).param("team", body.teamId()).update();
+        int created;
+        try {
+            // ON CONFLICT (id) only: a handle clash must raise, not be swallowed.
+            created = jdbc.sql("""
+                    INSERT INTO player (id, handle, team_id, joined_at) VALUES (:id, :handle, :team, now())
+                    ON CONFLICT (id) DO NOTHING""")
+                    .param("id", caller).param("handle", body.handle()).param("team", body.teamId()).update();
+        } catch (DuplicateKeyException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "handle " + body.handle() + " is already taken");
+        }
         if (created == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "player " + caller + " has already joined");
         }
