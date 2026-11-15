@@ -11,7 +11,8 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 | WK1-1.b | Makefile `up`, `down` | With no `.env`: `make down; make up` → rc=0, `.env` equals `.env.example`, five services `healthy`, `redpanda-init` `Exited (0)`; `make up` on the running stack → rc=0 | `fb3d891` | 0 |
 | WK1-3.a | CI workflow `build` (push and pull_request, JDK 25 Temurin, compose config, `./mvnw -B verify` per Maven folder) | `gh run list --workflow build.yml --limit 1` → `completed success ... w1/infra push 43661158755 21s`. The first run (43661076233) failed: `cache: maven` needs a `pom.xml`; fixed in `30fc420` | `ec0ee3a`, `30fc420` | 0 |
 | WK1-2.b | Five fixtures, `scripts/replay-fixtures.sh`, `make replay-fixtures` | From `down -v`: `make up && make replay-fixtures TOPIC=game.commands.v1 && rpk topic consume game.commands.v1 -n 2` → two `CaptureCompleted` lines with key `861ec2a17ffffff` (`...-000001` then `...-000002`); a missing topic folder → rc=2; every fixture has exactly its schema's fields (checked by script) | `dc7823c` | 0 |
-| WK1-4.a | Ledger stub: Maven project (Spring Boot 4.1.2, Java 25), `CommandListener` (group `cc-ledger`, 12 platform threads), image, `game-ledger` compose service | `./mvnw -B -q verify` → rc=0 (no tests yet); from `down -v`: `make up` → rc=0 twice, `game-ledger` `healthy`; replay of `game.commands.v1` → two `HexCaptured` on `game.events.v1` with key `861ec2a17ffffff`, `ownerVersion` 1 | "Add the ledger stub that turns CaptureCompleted into HexCaptured" on `w1/ledger` | 0 |
+| WK1-4.a | Ledger stub: Maven project (Spring Boot 4.1.2, Java 25), `CommandListener` (group `cc-ledger`, 12 platform threads), image, `game-ledger` compose service | `./mvnw -B -q verify` → rc=0 (no tests yet); from `down -v`: `make up` → rc=0 twice, `game-ledger` `healthy`; replay of `game.commands.v1` → two `HexCaptured` on `game.events.v1` with key `861ec2a17ffffff`, `ownerVersion` 1 | `89e14df` | 0 |
+| WK1-5.a | Flyway `V1__schema.sql` (twelve §3.7 tables) and `V2__seed_teams.sql` | From `down -v`: `make up` → rc=0; `\dt` → 13 tables (12 + `flyway_schema_history`); `select id, colour from team` → `BLUE #1E88E5`, `GREEN #43A047`, `RED #E53935`; `./mvnw -B -q verify` → rc=0 | "Add the Flyway schema and the team seed" on `w1/ledger` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -29,6 +30,7 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | 0 | WK1-2.b | Redpanda auto-creates a topic on produce, so a misspelt fixture folder name creates a new topic instead of failing; a folder that does not exist fails | `scripts/replay-fixtures.sh` | Found while testing the failure exit |
 | 0 | WK1-4.a | Boot's `spring.threads.virtual.enabled` also moves Kafka listener containers to virtual threads (seen in `spring-boot-kafka-4.1.2`), so `CommandListener` defines its own `kafkaListenerContainerFactory` with a platform-thread executor; `spring.kafka.listener.*` no longer applies | `ledger/src/main/java/cityconquest/ledger/kafka/CommandListener.java` | The prompt asks for 12 platform threads |
 | 0 | WK1-4.a | Stub details the prompt did not list: `auto-offset-reset: earliest`; the ledger waits for `redpanda-init`; the healthcheck uses bash `/dev/tcp` because `eclipse-temurin:25-jre` has no curl or wget; JVM `-XX:MaxRAMPercentage=70`; Actuator exposes only `health` | `ledger/**`, `docker-compose.yml` | Needed to make the service start and report healthy |
+| 0 | WK1-5.a | Schema choices §3.7 and the prompt leave open: every column NOT NULL except `hex.owner_team`, `hex.bonus_until`, `hex.captured_at`, `capture.from_team`, `sanction.ends_at`, `proposal.decided_by`, `domain_event.published_at`; `hex.weight` is `integer`; `team_points.minute` is `timestamptz`, `points` `bigint`; `capture_hold` primary key (`player_id`, `until`); only the two listed foreign keys; no check on `player.status` or `proposal.status`; index name `domain_event_unpublished` | `ledger/src/main/resources/db/migration/V1__schema.sql` | Needed to write the tables; open to review |
 
 ## Decisions
 The owner's answers only.
@@ -51,6 +53,7 @@ The owner's answers only.
 | 0 | `.gitattributes` is added, and scripts get the exec bit with `git update-index --chmod=+x` | Scripts must run in Docker and on Ubuntu CI |
 | 0 | After opening a PR the session merges that branch locally into the next branch and carries on. It never merges into `main` and never merges a PR | Ionut reviews and merges in order, without blocking the work |
 | 0 | Schema drafts keep the 15-hex-character pattern on H3 fields and allow extra fields (no `additionalProperties: false`) | A wrong ID is caught early; a lane can add a field without breaking validating consumers |
+| 0 | `season` and `bonus_event` both have `id`, `starts_at`, `ends_at`, `hexes` (jsonb) | The §3.7 row "season, bonus_event" is read literally |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
@@ -70,4 +73,4 @@ What other lanes can use now: endpoints, topics, scripts, env vars.
 | 0 | Env vars in `.env` | `GAMEDB_PASSWORD`, `READDB_PASSWORD`, `AUTH=dev` | all lanes |
 | 0 | CI | `.github/workflows/build.yml`: runs `./mvnw -B verify` in every top-level folder with a `pom.xml` (Maven lanes need the wrapper committed with the exec bit) | all lanes || 0 | `make replay-fixtures [TOPIC=<topic>]` | `scripts/replay-fixtures.sh`; publishes `contracts/fixtures/<topic>/<key>__<name>.json` to `<topic>` with key `<key>`, in name order | all lanes |
 | 0 | Contract drafts (not frozen) | `contracts/schemas/` (`CaptureCompleted`, `HexCaptured`, `CaptureRejected`, `HexOwner`), `contracts/topics.md`, `contracts/keycloak-roles.md`, `contracts/fixtures/` | all lanes |
-| 0 | Ledger stub (no checks, no database) | `game-ledger` under `make up`, `http://127.0.0.1:8081/actuator/health`; every `CaptureCompleted` on `game.commands.v1` gives one `HexCaptured` on `game.events.v1`, key = region | W3, W4 |
+| 0 | Ledger stub (no checks, no database), on `main` since PR 3 (`b1bfefb`) | `game-ledger` under `make up`, `http://127.0.0.1:8081/actuator/health`; every `CaptureCompleted` on `game.commands.v1` gives one `HexCaptured` on `game.events.v1`, key = region | W3, W4 |
