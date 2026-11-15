@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/HexCaptured.schema.json",
+  "title": "HexCaptured",
+  "description": "DRAFT. Event on game.events.v1, key = region.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "captureId", "h3", "region", "fromTeam", "toTeam", "ownerVersion", "contributors", "engineTs", "ledgerTs"],
+  "properties": {
+    "type": { "const": "HexCaptured" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "captureId": { "type": "string", "minLength": 1 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "fromTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "toTeam": { "enum": ["RED", "BLUE", "GREEN"] },
+    "ownerVersion": { "type": "integer", "minimum": 0 },
+    "contributors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "engineTs": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}
