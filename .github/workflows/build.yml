@@ -9,7 +9,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+          cache: ${{ hashFiles('**/pom.xml') != '' && 'maven' || '' }}
       - name: Compose config
         run: cp .env.example .env && docker compose config -q
       - name: Maven verify
