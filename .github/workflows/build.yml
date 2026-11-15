@@ -1,0 +1,25 @@
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Compose config
+        run: cp .env.example .env && docker compose config -q
+      - name: Maven verify
+        run: |
+          found=0
+          for p in */pom.xml; do
+            [ -f "$p" ] || continue
+            found=1
+            d=$(dirname "$p")
+            echo "== $d"
+            (cd "$d" && ./mvnw -B verify) || exit 1
+          done
+          [ "$found" = 1 ] || echo "no Maven projects yet"
