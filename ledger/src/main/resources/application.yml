@@ -6,6 +6,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  web:
+    # Error texts are always English: Accept-Language is ignored.
+    locale: en
+    locale-resolver: fixed
   datasource:
     url: ${GAMEDB_URL}
     username: ${GAMEDB_USER}
