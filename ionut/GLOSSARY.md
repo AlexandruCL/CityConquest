@@ -6,7 +6,8 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 | ID | What | Verify summary | Commit | Day |
 |---|---|---|---|---|
 | WK1-0 | Preflight | `java -version` → 25.0.5 (with `JAVA_HOME` set to JDK 25); `make --version` → 4.4.1; `docker info` → 29.9.2; `docker compose version` → v5.6.1. `main` in sync with `origin`, no `contracts/`, no other glossary, no build or test script (baseline) | `6848c03` | 0 |
-| WK1-1.a | Compose base: Redpanda `v26.2.7`, Console `v3.14.0`, `gamedb`, `readdb` (+ `agentdb`), Redis, nine topics | `docker compose down -v; docker compose up -d --wait` twice → rc=0, rc=0; five services `healthy`, `redpanda-init` `Exited (0)`; `rpk topic list` → 9 topics, partitions 24/3/12/12/12/12/6/3/3 as specified; `hex.owners.v1` `cleanup.policy=compact` | "Add docker compose for the shared environment" on `w1/infra` | 0 |
+| WK1-1.a | Compose base: Redpanda `v26.2.7`, Console `v3.14.0`, `gamedb`, `readdb` (+ `agentdb`), Redis, nine topics | `docker compose down -v; docker compose up -d --wait` twice → rc=0, rc=0; five services `healthy`, `redpanda-init` `Exited (0)`; `rpk topic list` → 9 topics, partitions 24/3/12/12/12/12/6/3/3 as specified; `hex.owners.v1` `cleanup.policy=compact` | `94fbd58` | 0 |
+| WK1-1.b | Makefile `up`, `down` | With no `.env`: `make down; make up` → rc=0, `.env` equals `.env.example`, five services `healthy`, `redpanda-init` `Exited (0)`; `make up` on the running stack → rc=0 | "Add Makefile with up and down" on `w1/infra` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
