@@ -1,0 +1,31 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: game-ledger
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${GAMEDB_URL}
+    username: ${GAMEDB_USER}
+    password: ${GAMEDB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
+    consumer:
+      group-id: cc-ledger
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health
