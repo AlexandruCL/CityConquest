@@ -21,6 +21,7 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 | WK1-8.a.2 | `PlayersIT` (nine cases, real HTTP on a random port) | `./mvnw -B -Dit.test=PlayersIT verify` → `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Mutation check: with the `dev-` prefix check removed → `Tests run: 9, Failures: 3, Errors: 1`, among them `tokenWithoutDevPrefixReturns401`; code restored | `d41b695` | 0 |
 | WK1-9.a | OpenAPI 3.1 draft for the ledger: the two player paths in full, six §3.8 paths tagged `planned` | `python -c "import yaml; ..."` → `3.1.0 8 paths`; responses compared by reading with `PlayerController`, `DevAuthInterceptor` and `PlayersIT`: POST 201, 400, 401, 409; GET 200, 401, 404 | `63e509f` | 0 |
 | WK1-last | Integration and checkpoint on `w1/ledger` (it already contains `w1/infra`, `w1/contracts` and `origin/main`, so no throwaway branch was needed) | `./mvnw -B verify` → `Tests run: 19, Failures: 0, Errors: 0, Skipped: 0` (6 + 4 + 9), `BUILD SUCCESS`; `make down && make up` → rc=0, rc=0, six services `healthy`, `redpanda-init` `Exited (0)`; replay of `game.commands.v1` → `game.events.v1`: `HexCaptured`, `CaptureRejected` (`STALE`), key `861ec2a17ffffff`; `hex.owners.v1`: `HexOwner` BLUE version 1, key `891ec2a1d23ffff`; second replay, 8 s later: `capture` 1, `domain_event` 3, unpublished 0, 4 commands consumed (lag 0), 2 + 1 messages on the two topics. **`docker compose down -v` was not run** (see Changes) | `ae9fc00` | 0 |
+| WK1-last | Checkpoint from empty volumes, on `main` at `8549afb` (PR 4 merged, CI run 43711287403 green) | `docker compose down -v && make up` → rc=0, six services `healthy`; before the replay: 0 rows in `capture`, `domain_event`, `processed_command`, `player`, 0 messages on the three topics; first replay → `HexCaptured`, `CaptureRejected` (`STALE`) on `game.events.v1`, `HexOwner` (BLUE, version 1) on `hex.owners.v1`; second replay → `capture` 1, `domain_event` 3, unpublished 0, `processed_command` 2, 4 commands consumed (lag 0), 2 + 1 messages | "Record the clean-volume checkpoint and the Day 0 answers" on `w1/glossary` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -43,6 +44,7 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | 0 | WK1-8.a.2 | The session started Docker Desktop again (the daemon was not running) | machine only | Testcontainers needs it; allowed by the Day 0 decision |
 | 0 | WK1-9.a | OpenAPI details the prompt did not list: 400 also covers a malformed body (not tested by `PlayersIT`); `Player.status` is a plain string, `id` and `teamId` have no format; "not blank" is written as `pattern: '\S'`; `devBearer` is the global security, so the planned paths, `/internal/hexes/{h3}` included, inherit it | `contracts/openapi/ledger.yaml` | Needed to write the file; open to review |
 | 0 | WK1-last | The checkpoint did not start from `docker compose down -v`: the permission check of the session refused the volume delete. It ran on the existing volumes, which held 0 `capture` and 0 `domain_event` rows before the replay (measured; one `player` row from the WK1-8 curl check). Empty topics and empty `hex` and `processed_command` are inferred from the counts after the replay (2 commands, 2 + 1 events, 2 `processed_command`, 1 `hex` at version 1). `git diff 2c87aeb..HEAD` is empty for compose, Makefile, scripts, infra, fixtures, Dockerfile, `pom.xml` and `src/main/resources`, so the WK1-7.a.1 run from `down -v` still covers start-up from empty volumes. The from-empty-volumes run of the final code is left to Ionut | none | The session may not delete volumes without Ionut |
+| 0 | WK1-8 | The handle rule is decided (see Decisions) but the code still enforces only "not blank"; no unique constraint on `player.handle` yet | none yet | Decided after PR 4 was merged; the change needs a migration, the endpoint, `PlayersIT` and the OpenAPI file |
 | 0 | WK1-7.a | Relay details the prompt did not list: the payload is sent as PostgreSQL's `payload::text` (keys reordered, spaces after `:` and `,`); 10 s wait for the broker acknowledgement; the lock connection comes from the shared pool and is checked with `SELECT 1` each poll; the relay has its own producer, set up in code; delivery is at-least-once (a crash between acknowledgement and `published_at` re-sends one row) | `ledger/src/main/java/cityconquest/ledger/outbox/OutboxRelay.java` | Needed to build the relay; consumers must dedupe on `eventId` |
 
 ## Decisions
@@ -67,6 +69,9 @@ The owner's answers only.
 | 0 | After opening a PR the session merges that branch locally into the next branch and carries on. It never merges into `main` and never merges a PR | Ionut reviews and merges in order, without blocking the work |
 | 0 | Schema drafts keep the 15-hex-character pattern on H3 fields and allow extra fields (no `additionalProperties: false`) | A wrong ID is caught early; a lane can add a field without breaking validating consumers |
 | 0 | `season` and `bonus_event` both have `id`, `starts_at`, `ends_at`, `hexes` (jsonb) | The §3.7 row "season, bonus_event" is read literally |
+| 0 | Handles are 3 to 20 characters and unique | Ionut accepted the recommendation |
+| 0 | `POST /v1/players` does not emit `PlayerJoined` in Week 1; it is Week 2 work | Ionut accepted the recommendation; W4's player read models do not exist yet |
+| 0 | The session ran `docker compose down -v` for the final checkpoint | Ionut: "run it by yourself" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
@@ -74,8 +79,6 @@ The owner's answers only.
 | 0 | WK1-2 | Which fields does `ResyncHex` carry? | `type`, `commandId`, `h3`, `region` | Workshop, with W3 |
 | 0 | WK1-2 | What do `proposal.events.v1` and the proposal payloads look like? | Draft at the workshop from the design §3.9 | Workshop, with W4 and W5 |
 | 0 | WK1-2.c | The contracts workshop and the v1 freeze (Ionut's own; not an agent task) | Take the points listed in the prompt's WK1-2.c to the team; the session then sets `contracts/README.md` to "v1 frozen on <date>" | Ionut, workshop |
-| 0 | WK1-8 | Handle rules: length and uniqueness? | 3 to 20 characters, unique | Ionut |
-| 0 | WK1-8 | Does `POST /v1/players` emit `PlayerJoined` in Week 1? | No; Week 2, when W4's player read models exist | Ionut |
 
 ## Hand-offs
 What other lanes can use now: endpoints, topics, scripts, env vars.
@@ -89,6 +92,6 @@ What other lanes can use now: endpoints, topics, scripts, env vars.
 | 0 | `make replay-fixtures [TOPIC=<topic>]` | `scripts/replay-fixtures.sh`; publishes `contracts/fixtures/<topic>/<key>__<name>.json` to `<topic>` with key `<key>`, in name order | all lanes |
 | 0 | Contract drafts (not frozen) | `contracts/schemas/` (`CaptureCompleted`, `HexCaptured`, `CaptureRejected`, `HexOwner`), `contracts/topics.md`, `contracts/keycloak-roles.md`, `contracts/fixtures/` | all lanes |
 | 0 | Ledger stub (no checks, no database), on `main` since PR 3 (`b1bfefb`) | `game-ledger` under `make up`, `http://127.0.0.1:8081/actuator/health`; every `CaptureCompleted` on `game.commands.v1` gives one `HexCaptured` on `game.events.v1`, key = region | W3, W4 |
-| 0 | Real ledger (branch `w1/ledger`, not on `main` yet) | `CaptureCompleted` on `game.commands.v1` → `HexCaptured` or `CaptureRejected` (`STALE`) on `game.events.v1` (key = region) and `HexOwner` on `hex.owners.v1` (key = h3); duplicates by `commandId` are ignored; bad messages go to `game.commands.v1.cc-ledger.dlt`; delivery is at-least-once, dedupe on `eventId` | W3, W4 |
-| 0 | Players endpoints (branch `w1/ledger`, not on `main` yet) | `POST /v1/players` (`{handle, teamId}` → 201, 400, 401, 409), `GET /v1/players/me` (200, 401, 404) on `http://127.0.0.1:8081`; errors are `application/problem+json`; described in `contracts/openapi/ledger.yaml` | W4, W5 |
+| 0 | Real ledger, on `main` since PR 4 (`8549afb`); it replaces the stub | `CaptureCompleted` on `game.commands.v1` → `HexCaptured` or `CaptureRejected` (`STALE`) on `game.events.v1` (key = region) and `HexOwner` on `hex.owners.v1` (key = h3); duplicates by `commandId` are ignored; bad messages go to `game.commands.v1.cc-ledger.dlt`; delivery is at-least-once, dedupe on `eventId` | W3, W4 |
+| 0 | Players endpoints, on `main` since PR 4 (`8549afb`) | `POST /v1/players` (`{handle, teamId}` → 201, 400, 401, 409), `GET /v1/players/me` (200, 401, 404) on `http://127.0.0.1:8081`; errors are `application/problem+json`; described in `contracts/openapi/ledger.yaml` | W4, W5 |
 | 0 | Dev bearer format, until Keycloak in Week 2 | `Authorization: Bearer dev-<playerId>`; the caller is `<playerId>`; checked on `/v1/**` only | all lanes |
