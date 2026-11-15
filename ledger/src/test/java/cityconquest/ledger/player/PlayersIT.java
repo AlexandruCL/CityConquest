@@ -121,6 +121,19 @@ class PlayersIT extends LedgerIntegrationTest {
     }
 
     @Test
+    void validationDetailIsEnglishWhateverTheAcceptLanguage() throws Exception {
+        var req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/players"))
+                .header("Authorization", "Bearer dev-" + newPlayer())
+                .header("Content-Type", "application/json")
+                .header("Accept-Language", "fr")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"handle\":\"ab\",\"teamId\":\"RED\"}"))
+                .build();
+        var r = http.send(req, HttpResponse.BodyHandlers.ofString());
+        assertProblem(r, 400);
+        assertThat(json.readTree(r.body()).path("detail").asText()).isEqualTo("handle: size must be between 3 and 20");
+    }
+
+    @Test
     void joinWithTooLongHandleReturns400() throws Exception {
         String id = newPlayer();
         var r = join(id, "a".repeat(21), "RED");
