@@ -1,0 +1,58 @@
+# W2 Edge + Fair-play
+
+**Owner:** _TBD_
+**Primary services:** `presence-gateway` (Vert.x, H3, hysteresis), `fairplay-detector` (Kafka Streams, ONNX)
+**Secondary duty:** offline classifier notebook
+
+Extracted from [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md). Scope, definition of done, risks and the full cut line live there; if the two disagree, the main plan wins.
+
+## Day 1-2: contracts and stub
+
+- Contracts workshop (everyone, about 4 hours).
+- Contracts you own: `PlayerPosition` frame and `presence.pings.v1`; `HexProgress` and `hex.progress.v1` (with W3); `SuspicionRaised` and `fairplay.signals.v1`; OpenAPI draft for fairplay; AsyncAPI for the `/play` WebSocket.
+- **Stub:** gateway echoes a fake hex update to connected sockets.
+
+## Weekly tasks
+
+| Week | Tasks | Done when |
+|---|---|---|
+| **1** | Vert.x 5 `/play` WebSocket (hello/resume with `deviceSeq`), H3 mapping with `com.uber:h3`, rate limit, publish `presence.pings.v1` keyed by player; malformed frames to `presence.pings.dlt`. Hysteresis (15 m or 2 consecutive positions). **Spike:** Kafka Streams with `TopologyTestDriver` (one windowed speed feature). | Fake client sends positions and they appear on the topic; border-jitter unit test passes. |
+| **2** | Gateway fan-out: subscribe to `hex.progress.v1` / `game.events.v1`, per-connection write queues with conflation (latest per hex). Kafka Streams detector: 30-min per-player windows, features (speed, acceleration, jump distance, accuracy, step vs distance, mock flag), rule hits, `SuspicionRaised` to `fairplay.signals.v1`. Standby replica config. | Teleport bot yields `SuspicionRaised` within seconds; slow-socket test keeps heap flat. |
+| **3** | Admission control (token bucket, 200 connects/s), alerts to players on sanction ("warned"); reconnect storm test (H7), slow client test (H8), clock-skew test (H13); poison message to DLT with backoff (H14); AsyncAPI doc finished. Detector: rules table at `GET /v1/rules`, accuracy gate for known noisy zones. | H4, H7, H8, H13, H14 green. |
+| **4** | **Cut line item:** train gradient-boosted classifier in the Python notebook on bot labels, export ONNX, run ONNX Runtime in the stream; H12 (kill one Streams instance, detection resumes within 10 s); precision/recall numbers for the report. | Classifier beats rules-only on recall at equal precision, or we drop it and keep rules (decision at Day 3). |
+| **4, everyone** | Day 4: freeze features. Day 5: two full rehearsals, compliance matrix check (§5 of the PDF), fix list. | Demo ran twice without intervention. |
+
+## Hazard tests you own
+
+H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
+
+> H4 is in the Week 3 "done when" but no task names it. Check the PDF for what H4 covers before Week 3.
+
+## Dependencies
+
+**You need:**
+
+| What | From | Fallback / due |
+|---|---|---|
+| Labelled cheat data | W3 bots | fixture traces for cheat patterns |
+| `make up` | W1 | Day 2 |
+
+**Others need from you** (partly derived from the weekly tasks):
+
+| What | Who | By when |
+|---|---|---|
+| Positions on `presence.pings.v1` | W3 engine | Week 1 (fixtures, then bots, until then) |
+| Gateway stub echoing hex updates | W3 bots, W5 mobile | Week 1 |
+| Suspicion signals for cases | W4 | Week 2 (W4 seeds `suspicion_case` rows until then) |
+| Raw positions retention (6 h) | W1 coordinates the GDPR job with you | Week 4 |
+
+## Shared duties
+
+- Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.
+- Structured JSON logs with `traceparent` in the gateway: Week 3.
+- OpenAPI for fairplay and AsyncAPI for the gateway (W4 reviews): Weeks 1-4.
+- Daily standup, Friday integration demo, review of the final report.
+
+## Cut line items that touch you
+
+- ONNX classifier (cut item 3; keep rule checks). Decision on Week 4 Day 3.

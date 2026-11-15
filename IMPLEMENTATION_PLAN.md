@@ -14,6 +14,8 @@ The PDF plans 8 weeks. This plan compresses it to **4 weeks** by keeping the MVP
 | **W4 Read side + Console** | _TBD_ | `arena-query` (WebFlux, Redis), web console, `arena-mcp` | OpenAPI and AsyncAPI quality |
 | **W5 Mobile + Agent** | _TBD_ | React Native app, `fair-play steward` agent, match recap | LLM provider chain, demo fallback |
 
+Per-person views (tasks, contracts, dependencies, hazard tests for one workstream): [W1](plan/W1-ledger.md), [W2](plan/W2-edge-fairplay.md), [W3](plan/W3-engine-bots.md), [W4](plan/W4-readside-console.md), [W5](plan/W5-mobile-agent.md). This file stays the source of truth.
+
 ---
 
 ## 1. Scope

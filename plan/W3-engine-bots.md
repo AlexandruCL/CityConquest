@@ -1,0 +1,59 @@
+# W3 Engine + Bots
+
+**Owner:** _TBD_
+**Primary services:** `zone-engine` (Pekko HexActors), `bot-swarm` with labelled cheaters
+**Secondary duty:** load and chaos tests H1 to H15
+
+Extracted from [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md). Scope, definition of done, risks and the full cut line live there; if the two disagree, the main plan wins.
+
+## Day 1-2: contracts and stub
+
+- Contracts workshop (everyone, about 4 hours).
+- Contracts you co-own: `HexProgress` and `hex.progress.v1` (with W2); `CaptureCompleted`, `ResyncHex`, `game.commands.v1`, `game.events.v1`, `hex.owners.v1`, region key (with W1); OpenAPI draft for the engine.
+- **No service stub.** Your early deliverable is bots that can drive W2's stub gateway.
+
+## Weekly tasks
+
+| Week | Tasks | Done when |
+|---|---|---|
+| **1** | Pekko Typed spike; `HexActor` (presence map, tick every 1 s, tug-of-war v1, deterministic tie-break); consume `presence.pings.v1`, emit `hex.progress.v1` and `CaptureCompleted`; bounded mailbox keeping newest position per player. Bot swarm v0: 50 bots on virtual threads, simple OSM path walk, WebSocket client. | 50 bots in one hex produce one capture command; ActorTestKit tests for tick and tie-break. |
+| **2** | Passivation after 5 min idle; engine re-sync from `hex.owners.v1` on start; handle `CaptureRejected` and `CaptureReverted`; bots to 500 with OSM walking paths, 5% labelled cheaters (teleport, speed, mock flag) with ground-truth labels file; chaos mode v1 (duplicate and replay positions). | 500 bots run for 10 min; cheat labels are written; engine restarts without double capture. |
+| **3** | Hot-hex test (400 bots, tick p99 under 20 ms); H1 (500 runs, one owner per completion); H5 (replay 60 s on reconnect); chaos mode v2 (10% duplicates, 1 poison message/min); bot swarm to 2,000; Gatling for HTTP. jqwik property tests on tug-of-war. | H1, H5, H6 green; 2,000 bots connect. |
+| **4** | Final load tests: city load, hot hex, reconnect storm, chaos; capture dashboard numbers (`double_capture_total`, tick p99, consumer lag); Prometheus/Grafana profile; demo data seeding (the "seeded night"); tune bot counts for the demo machine. | Load report with all scenarios passing and screenshots. |
+| **4, everyone** | Day 4: freeze features. Day 5: two full rehearsals, compliance matrix check (§5 of the PDF), fix list. | Demo ran twice without intervention. |
+
+## Hazard tests you own
+
+H1, H5, H6 (Week 3).
+
+> H6 is in the Week 3 "done when" but no task names it. Check the PDF for what H6 covers before Week 3.
+>
+> Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Agree with W5 who seeds what, and when.
+
+## Dependencies
+
+**You need:**
+
+| What | From | Fallback / due |
+|---|---|---|
+| Positions on `presence.pings.v1` | W2 gateway | fixtures, then your own bots |
+| `make up` | W1 | Day 2 |
+
+**Others need from you** (partly derived from the weekly tasks):
+
+| What | Who | By when |
+|---|---|---|
+| Capture commands on `game.commands.v1` | W1 ledger | Week 1 (fixtures until then) |
+| Labelled cheater bots and ground-truth labels file | W2 detector, W4 `detector_quality` | Week 2 (W2 uses fixture traces until then) |
+| Demo seed data (the "seeded night") | W5 agent, demo | Week 4 |
+
+## Shared duties
+
+- Structured JSON logs with `traceparent` in the engine: Week 3.
+- OpenAPI for the engine (W4 reviews): Weeks 1-4.
+- Daily standup, Friday integration demo, review of the final report.
+
+## Cut line items that touch you
+
+- Grafana dashboards beyond a minimal one (cut item 1, first to go).
+
