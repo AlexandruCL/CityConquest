@@ -7,7 +7,8 @@ Day 1: Monday 16 November 2026 (Day 0 is Sunday 15 November 2026, when the Week 
 |---|---|---|---|---|
 | WK1-0 | Preflight | `java -version` → 25.0.5 (with `JAVA_HOME` set to JDK 25); `make --version` → 4.4.1; `docker info` → 29.9.2; `docker compose version` → v5.6.1. `main` in sync with `origin`, no `contracts/`, no other glossary, no build or test script (baseline) | `6848c03` | 0 |
 | WK1-1.a | Compose base: Redpanda `v26.2.7`, Console `v3.14.0`, `gamedb`, `readdb` (+ `agentdb`), Redis, nine topics | `docker compose down -v; docker compose up -d --wait` twice → rc=0, rc=0; five services `healthy`, `redpanda-init` `Exited (0)`; `rpk topic list` → 9 topics, partitions 24/3/12/12/12/12/6/3/3 as specified; `hex.owners.v1` `cleanup.policy=compact` | `94fbd58` | 0 |
-| WK1-1.b | Makefile `up`, `down` | With no `.env`: `make down; make up` → rc=0, `.env` equals `.env.example`, five services `healthy`, `redpanda-init` `Exited (0)`; `make up` on the running stack → rc=0 | "Add Makefile with up and down" on `w1/infra` | 0 |
+| WK1-1.b | Makefile `up`, `down` | With no `.env`: `make down; make up` → rc=0, `.env` equals `.env.example`, five services `healthy`, `redpanda-init` `Exited (0)`; `make up` on the running stack → rc=0 | `fb3d891` | 0 |
+| WK1-3.a | CI workflow `build` (push and pull_request, JDK 25 Temurin, compose config, `./mvnw -B verify` per Maven folder) | `gh run list --workflow build.yml --limit 1` → `completed success ... w1/infra push 43661158755 21s`. The first run (43661076233) failed: `cache: maven` needs a `pom.xml`; fixed in `30fc420` | `ec0ee3a`, `30fc420` | 0 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -54,3 +55,8 @@ The owner's answers only.
 What other lanes can use now: endpoints, topics, scripts, env vars.
 | Day | Name | Where | Used by |
 |---|---|---|---|
+| 0 | `make up`, `make down` | `Makefile`; needs Docker and GNU make; creates `.env` from `.env.example` | all lanes |
+| 0 | Topics, created by `redpanda-init` | `presence.pings.v1` (24), `presence.pings.dlt` (3), `hex.progress.v1` (12), `game.commands.v1` (12), `game.events.v1` (12), `hex.owners.v1` (12, compacted), `fairplay.signals.v1` (6), `proposal.events.v1` (3), `game.commands.v1.cc-ledger.dlt` (3) | all lanes |
+| 0 | Host ports on `127.0.0.1` | Kafka `19092` (inside compose: `redpanda:9092`), Redpanda Console `8080`, `readdb` `5433` (user `cc`, databases `readdb`, `agentdb`), Redis `6379` | all lanes |
+| 0 | Env vars in `.env` | `GAMEDB_PASSWORD`, `READDB_PASSWORD`, `AUTH=dev` | all lanes |
+| 0 | CI | `.github/workflows/build.yml`: runs `./mvnw -B verify` in every top-level folder with a `pom.xml` (Maven lanes need the wrapper committed with the exec bit) | all lanes |
