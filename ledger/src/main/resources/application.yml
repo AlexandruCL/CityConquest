@@ -29,3 +29,9 @@ management:
     web:
       exposure:
         include: health
+ledger:
+  relay:
+    poll-interval-ms: 200
+    batch-size: 100
+  auth:
+    mode: ${AUTH:dev}

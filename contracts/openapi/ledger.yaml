@@ -1,0 +1,158 @@
+# DRAFT until the v1 freeze at the workshop. Week 1 covers the two player endpoints (built); the rest is planned.
+openapi: 3.1.0
+info:
+  title: game-ledger API
+  version: 0.1.0-draft
+  description: HTTP surface of game-ledger. Errors are application/problem+json (RFC 9457).
+servers:
+  - url: http://localhost:8081
+tags:
+  - name: players
+  - name: planned
+    description: Listed from design section 3.8, not built yet, no schemas.
+security:
+  - devBearer: []
+paths:
+  /v1/players:
+    post:
+      tags: [players]
+      operationId: joinPlayer
+      summary: The caller joins a team; the caller id comes from the bearer token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinRequest'
+      responses:
+        '201':
+          description: Player created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+        '400':
+          description: Blank handle or teamId, malformed body, or unknown team.
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '409':
+          description: The caller has already joined; the existing row is unchanged.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/players/me:
+    get:
+      tags: [players]
+      operationId: getMyPlayer
+      summary: The caller's profile.
+      responses:
+        '200':
+          description: The caller's player.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '404':
+          description: The caller has not joined (no player row).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/matches/{id}/start:
+    post:
+      tags: [planned]
+      summary: Start a match.
+  /v1/matches/{id}/stop:
+    post:
+      tags: [planned]
+      summary: Stop a match.
+  /v1/proposals:
+    post:
+      tags: [planned]
+      summary: Create a proposal.
+  /v1/proposals/{id}/approve:
+    post:
+      tags: [planned]
+      summary: Approve a proposal.
+  /v1/proposals/{id}/reject:
+    post:
+      tags: [planned]
+      summary: Reject a proposal.
+  /internal/hexes/{h3}:
+    get:
+      tags: [planned]
+      summary: Internal hex lookup by H3 index.
+components:
+  securitySchemes:
+    devBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        AUTH=dev only (Keycloak in Week 2). Send "Authorization: Bearer dev-<playerId>";
+        the caller is <playerId> (non-blank). Checked on /v1/** only; /actuator/health needs no token.
+  responses:
+    Problem400:
+      description: Bad request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem401:
+      description: Authorization header missing, or not "Bearer dev-<playerId>".
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    JoinRequest:
+      type: object
+      required: [handle, teamId]
+      properties:
+        handle:
+          type: string
+          minLength: 1
+          pattern: '\S'
+        teamId:
+          type: string
+          description: An existing team id, for example RED, BLUE or GREEN.
+          pattern: '\S'
+    Player:
+      type: object
+      required: [id, handle, teamId, status, sanctionVersion, joinedAt]
+      properties:
+        id:
+          type: string
+        handle:
+          type: string
+        teamId:
+          type: string
+        status:
+          type: string
+          description: ACTIVE after join; other values are not specified yet.
+        sanctionVersion:
+          type: integer
+          format: int64
+        joinedAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: Spring ProblemDetail body.
+      required: [status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
