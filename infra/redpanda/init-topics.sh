@@ -1,0 +1,20 @@
+#!/bin/sh
+# Creates the topics once; skips the ones that exist.
+set -eu
+B=redpanda:9092
+H6=21600000; D14=1209600000; H1=3600000; D3=259200000; D30=2592000000; D90=7776000000
+mk() { # name partitions config...
+  n=$1; p=$2; shift 2
+  if rpk topic describe "$n" -X brokers=$B >/dev/null 2>&1; then echo "exists $n"; return; fi
+  c=""; for x in "$@"; do c="$c -c $x"; done
+  rpk topic create "$n" -X brokers=$B -p "$p" -r 1 $c
+}
+mk presence.pings.v1 24 retention.ms=$H6
+mk presence.pings.dlt 3 retention.ms=$D14
+mk hex.progress.v1 12 retention.ms=$H1
+mk game.commands.v1 12 retention.ms=$D3
+mk game.events.v1 12 retention.ms=$D30
+mk hex.owners.v1 12 cleanup.policy=compact
+mk fairplay.signals.v1 6 retention.ms=$D30
+mk proposal.events.v1 3 retention.ms=$D90
+mk game.commands.v1.cc-ledger.dlt 3 retention.ms=$D14
