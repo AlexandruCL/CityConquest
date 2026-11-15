@@ -88,9 +88,47 @@ class PlayersIT extends LedgerIntegrationTest {
     @Test
     void joinTwiceReturns409() throws Exception {
         String id = newPlayer();
-        assertThat(join(id, "cy", "GREEN").statusCode()).isEqualTo(201);
-        assertProblem(join(id, "cy2", "RED"), 409);
-        assertThat(jdbc.sql("SELECT handle FROM player WHERE id = :id").param("id", id).query(String.class).single()).isEqualTo("cy");
+        assertThat(join(id, "cyrus", "GREEN").statusCode()).isEqualTo(201);
+        assertProblem(join(id, "cyrus2", "RED"), 409);
+        assertThat(handleOf(id)).isEqualTo("cyrus");
+    }
+
+    private String handleOf(String id) {
+        return jdbc.sql("SELECT handle FROM player WHERE id = :id").param("id", id).query(String.class).single();
+    }
+
+    @Test
+    void joinWithTakenHandleReturns409() throws Exception {
+        String first = newPlayer();
+        String second = newPlayer();
+        assertThat(join(first, "zoe", "RED").statusCode()).isEqualTo(201);
+        var r = join(second, "Zoe", "BLUE");
+
+        assertProblem(r, 409);
+        assertThat(json.readTree(r.body()).path("detail").asString()).contains("taken");
+        assertThat(count("player WHERE id = '" + second + "'")).isZero();
+        assertThat(handleOf(first)).isEqualTo("zoe");
+        assertThat(jdbc.sql("SELECT team_id FROM player WHERE id = :id").param("id", first).query(String.class).single()).isEqualTo("RED");
+    }
+
+    @Test
+    void joinWithTooShortHandleReturns400() throws Exception {
+        String id = newPlayer();
+        assertProblem(join(id, "ab", "RED"), 400);
+        assertThat(count("player WHERE id = '" + id + "'")).isZero();
+    }
+
+    @Test
+    void joinWithTooLongHandleReturns400() throws Exception {
+        String id = newPlayer();
+        assertProblem(join(id, "a".repeat(21), "RED"), 400);
+        assertThat(count("player WHERE id = '" + id + "'")).isZero();
+    }
+
+    @Test
+    void joinWithHandleAtTheLimitsReturns201() throws Exception {
+        assertThat(join(newPlayer(), "lim", "RED").statusCode()).isEqualTo(201);
+        assertThat(join(newPlayer(), "l".repeat(20), "RED").statusCode()).isEqualTo(201);
     }
 
     @Test

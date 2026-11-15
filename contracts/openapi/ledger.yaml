@@ -32,12 +32,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Player'
         '400':
-          description: Blank handle or teamId, malformed body, or unknown team.
+          description: Blank handle or teamId, a handle shorter than 3 or longer than 20 characters, malformed body, or unknown team.
           $ref: '#/components/responses/Problem400'
         '401':
           $ref: '#/components/responses/Problem401'
         '409':
-          description: The caller has already joined; the existing row is unchanged.
+          description: The caller has already joined (the existing row is unchanged), or the handle is taken by another player (compared without case).
           content:
             application/problem+json:
               schema:
@@ -114,7 +114,9 @@ components:
       properties:
         handle:
           type: string
-          minLength: 1
+          description: 3 to 20 characters. Unique among players, ignoring letter case; stored as typed.
+          minLength: 3
+          maxLength: 20
           pattern: '\S'
         teamId:
           type: string
