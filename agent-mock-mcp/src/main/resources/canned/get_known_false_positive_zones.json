@@ -1,0 +1,4 @@
+{ "zones": [
+  { "zone": "tram_line_1", "rules": ["SPEED"] },
+  { "zone": "old_town", "rules": ["ACCURACY", "TELEPORT"] }
+] }

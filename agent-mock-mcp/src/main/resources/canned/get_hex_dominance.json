@@ -1,0 +1,4 @@
+{ "hexes": [
+  { "h3": "891ec2a1d23ffff", "timeShare": { "RED": 0.2, "BLUE": 0.7, "GREEN": 0.1 }, "captures": 3, "visits": 41 },
+  { "h3": "891ec2a1d27ffff", "timeShare": { "RED": 0.5, "BLUE": 0.1, "GREEN": 0.4 }, "captures": 1, "visits": 17 }
+] }
