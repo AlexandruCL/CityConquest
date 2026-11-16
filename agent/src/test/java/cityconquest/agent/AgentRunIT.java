@@ -1,0 +1,144 @@
+package cityconquest.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Field;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import cityconquest.stub.McpStubApplication;
+
+/** The agent on a random port against a stub MCP server (one tool, two cases) started in the test on another random port. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        // The test classpath carries the MCP server starter; keep it from opening /mcp on the agent.
+        properties = "spring.ai.mcp.server.enabled=false")
+class AgentRunIT {
+
+    private static ConfigurableApplicationContext stub;
+
+    @BeforeAll
+    static void startStub() {
+        stub = SpringApplication.run(McpStubApplication.class, McpStubApplication.ARGS);
+    }
+
+    @AfterAll
+    static void stopStub() {
+        stub.close();
+    }
+
+    @DynamicPropertySource
+    static void mcpUrl(DynamicPropertyRegistry registry) {
+        registry.add("agent.mcp.url", () -> "http://localhost:" + stub.getEnvironment().getProperty("local.server.port"));
+    }
+
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    @LocalServerPort
+    int port;
+
+    private HttpResponse<String> send(int port, String method, String path, String body) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("Accept", "application/json");
+        if (body != null) {
+            b.header("Content-Type", "application/json");
+        }
+        return http.send(b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private void assertProblem(HttpResponse<String> response) {
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith("application/problem+json"));
+    }
+
+    @Test
+    void runCallsListSuspicionCasesAndReturnsACompletedRun() throws Exception {
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":true}");
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        JsonNode run = json.readTree(response.body());
+        assertThat(run.get("runId").asString()).startsWith("run_");
+        assertThat(run.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(run.get("dryRun").asBoolean()).isTrue();
+        assertThat(run.get("caseCount").asInt()).isEqualTo(2);
+        assertThat(run.get("summary").asString()).isEqualTo("CANNED: 2 cases reviewed");
+    }
+
+    @Test
+    void getReturnsTheStoredRun() throws Exception {
+        JsonNode created = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":true}").body());
+
+        HttpResponse<String> response = send(port, "GET", "/v1/runs/" + created.get("runId").asString(), null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body())).isEqualTo(created);
+    }
+
+    @Test
+    void getUnknownRunReturns404() throws Exception {
+        HttpResponse<String> response = send(port, "GET", "/v1/runs/run_unknown", null);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertProblem(response);
+    }
+
+    @Test
+    void dryRunFalseReturns400() throws Exception {
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":false}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertProblem(response);
+    }
+
+    @Test
+    void missingBodyReturns400() throws Exception {
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", null);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertProblem(response);
+    }
+
+    /** No run ID comes back on an error and the store is private, so the test reads the controller's map by reflection. */
+    @Test
+    void mcpServerDownReturns502AndStoresNoRun() throws Exception {
+        int closedPort;
+        try (ServerSocket s = new ServerSocket(0)) {
+            closedPort = s.getLocalPort();
+        }
+        try (ConfigurableApplicationContext down = SpringApplication.run(AgentApplication.class,
+                "--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.mcp.url=http://localhost:" + closedPort)) {
+            int downPort = Integer.parseInt(down.getEnvironment().getProperty("local.server.port"));
+
+            HttpResponse<String> response = send(downPort, "POST", "/v1/runs", "{\"dryRun\":true}");
+
+            assertThat(response.statusCode()).isEqualTo(502);
+            assertProblem(response);
+            Field runs = RunController.class.getDeclaredField("runs");
+            runs.setAccessible(true);
+            assertThat((Map<?, ?>) runs.get(down.getBean(RunController.class))).isEmpty();
+        }
+    }
+
+    @Test
+    void healthNeedsNoAuthorization() throws Exception {
+        HttpResponse<String> response = send(port, "GET", "/actuator/health", null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body()).get("status").asString()).isEqualTo("UP");
+    }
+}
