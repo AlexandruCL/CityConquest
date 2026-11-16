@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayWelcome.schema.json",
+  "title": "PlayWelcome",
+  "description": "DRAFT. Reply to hello on WS /play, server to client.",
+  "type": "object",
+  "required": ["type", "playerId"],
+  "properties": {
+    "type": { "const": "welcome" },
+    "playerId": { "type": "string" }
+  },
+  "examples": [
+    { "type": "welcome", "playerId": "pl_0417" }
+  ]
+}

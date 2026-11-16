@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayHexProgress.schema.json",
+  "title": "PlayHexProgress",
+  "description": "DRAFT. Hex state frame on WS /play, server to client. contested is true when a team other than the owner has progress above 0.",
+  "type": "object",
+  "required": ["type", "h3", "owner", "contested", "progress", "presence"],
+  "properties": {
+    "type": { "const": "hexProgress" },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "owner": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "contested": { "type": "boolean" },
+    "progress": {
+      "type": "object",
+      "required": ["RED", "BLUE", "GREEN"],
+      "properties": {
+        "RED": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "BLUE": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "GREEN": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "presence": {
+      "type": "object",
+      "required": ["RED", "BLUE", "GREEN"],
+      "properties": {
+        "RED": { "type": "integer", "minimum": 0 },
+        "BLUE": { "type": "integer", "minimum": 0 },
+        "GREEN": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "examples": [
+    { "type": "hexProgress", "h3": "891ec2a1d23ffff", "owner": "RED", "contested": true, "progress": { "RED": 0, "BLUE": 40, "GREEN": 0 }, "presence": { "RED": 1, "BLUE": 2, "GREEN": 0 } }
+  ]
+}
