@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import MapView, { Polygon } from 'react-native-maps';
 import { fetchHexes } from '../api';
+import { config } from '../config';
+import { connectGateway } from '../gateway';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
-import type { HexState } from '../types';
+import type { Fix as GatewayFix, HexState, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
 const ALPHA_35 = '59';
@@ -17,11 +19,46 @@ export function PlayScreen() {
   const [hexes, setHexes] = useState<HexState[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [connected, setConnected] = useState(false);
+  const [owners, setOwners] = useState<Record<string, TeamId | null>>({});
+  const lastFix = useRef<GatewayFix | null>(null);
+  const gateway = useRef<ReturnType<typeof connectGateway> | null>(null);
+
+  useEffect(() => {
+    const g = connectGateway(config.gatewayWsUrl, config.playerId, {
+      onStatus: setConnected,
+      onHexProgress: (f) => setOwners((o) => (o[f.h3] === f.owner ? o : { ...o, [f.h3]: f.owner })),
+    });
+    gateway.current = g;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = () => lastFix.current && g.sendPosition(lastFix.current);
+    const sync = (state: string) => {
+      clearInterval(timer);
+      timer = state === 'active' ? setInterval(tick, 2000) : undefined;
+    };
+    sync(AppState.currentState ?? 'active');
+    const sub = AppState.addEventListener('change', sync);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+      g.close();
+    };
+  }, []);
 
   useEffect(() => {
     let sub: Location.LocationSubscription | undefined;
     let cancelled = false;
-    Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000 }, (loc) => setFix(loc.coords)).then((s) => {
+    Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000 }, (loc) => {
+      const c = loc.coords;
+      lastFix.current = {
+        lat: c.latitude,
+        lon: c.longitude,
+        accuracyM: c.accuracy ?? 0,
+        speedKmh: c.speed != null && c.speed > 0 ? c.speed * 3.6 : 0,
+        mockFlag: loc.mocked ?? false,
+      };
+      setFix(c);
+    }).then((s) => {
       if (cancelled) s.remove();
       else sub = s;
     });
@@ -41,7 +78,11 @@ export function PlayScreen() {
     setFailed(false);
     setHexes(null);
     fetchHexes(bboxOf(cells)).then(
-      (list) => !stale && setHexes(list),
+      (list) => {
+        if (stale) return;
+        setOwners({});
+        setHexes(list);
+      },
       () => !stale && setFailed(true),
     );
     return () => {
@@ -52,16 +93,18 @@ export function PlayScreen() {
   const polygons = useMemo(() => {
     const byCell = new Map(hexes?.map((h) => [h.h3, h]));
     return boundaries.map(({ cell, coordinates }) => {
-      const hex = byCell.get(cell);
+      const base = byCell.get(cell);
+      const hex = base && cell in owners ? { ...base, ownerTeam: owners[cell] } : base;
       const fillColor = hex?.masked ? GREY + ALPHA_35 : hex?.ownerTeam ? TEAM_COLOURS[hex.ownerTeam] + ALPHA_35 : 'transparent';
       const strokeColor = !hex || hex.masked || !hex.ownerTeam ? GREY : TEAM_COLOURS[hex.ownerTeam];
       return <Polygon key={cell} coordinates={coordinates} fillColor={fillColor} strokeColor={strokeColor} strokeWidth={cell === currentCell ? 3 : 1} />;
     });
-  }, [boundaries, hexes, currentCell]);
+  }, [boundaries, hexes, owners, currentCell]);
 
   if (!fix) {
     return (
       <View style={styles.centre}>
+        <Text style={styles.status}>{connected ? 'connected' : 'not connected'}</Text>
         <Text style={styles.text}>Finding your location</Text>
       </View>
     );
@@ -76,6 +119,7 @@ export function PlayScreen() {
       >
         {polygons}
       </MapView>
+      <Text style={styles.status}>{connected ? 'connected' : 'not connected'}</Text>
       {failed && (
         <View style={styles.error}>
           <Text style={styles.text}>Could not load hexes</Text>
@@ -91,6 +135,7 @@ export function PlayScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, alignSelf: 'stretch' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  status: { position: 'absolute', top: 48, left: 16, fontSize: 14, padding: 4, backgroundColor: '#fff' },
   text: { fontSize: 18, textAlign: 'center' },
   error: {
     position: 'absolute',
