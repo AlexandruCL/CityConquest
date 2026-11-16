@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayHello.schema.json",
+  "title": "PlayHello",
+  "description": "DRAFT. First frame on WS /play, client to server. lastDeviceSeq is 0 in Week 1.",
+  "type": "object",
+  "required": ["type", "playerId", "lastDeviceSeq"],
+  "properties": {
+    "type": { "const": "hello" },
+    "playerId": { "type": "string" },
+    "lastDeviceSeq": { "type": "integer", "minimum": 0 }
+  },
+  "examples": [
+    { "type": "hello", "playerId": "pl_0417", "lastDeviceSeq": 0 }
+  ]
+}

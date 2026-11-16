@@ -8,6 +8,8 @@ The design is at the repo root: `C-CityConquest-design.pdf` (gitignored). Read i
 | ID | What | Verify summary | Commit | Day |
 |---|---|---|---|---|
 | WK1-0 | Toolchain, AVD, baseline. `make up` and the Testcontainers baseline wait for the WSL machine | `java -version` → 25.0.5; `make --version` → 4.4.1; `gh --version` → 2.104.0; `node -v` → v24.11.1; `adb devices` → `emulator-5554 device`; `docker info` → 500 (no WSL); ledger `./mvnw -B verify` → `Tests run: 24, Failures: 0, Errors: 24` (no Docker) | `w5/base` | 1 |
+| WK1-1.a | `/play` frame schemas and `contracts/play-draft.md` (W5 draft) | `python -c "...glob('contracts/schemas/Play*.json')..."` → `4 play schemas parse`; the session also checked each `examples` entry validates (jsonschema, draft 2020-12) and that progress 101 and a non-`Z` `deviceTs` are rejected | `w5/contracts` | 1 |
+| WK1-1.b | 11 MCP tool schemas in `contracts/mcp/tools.json` (W5 draft, with W4) | `python -c "...tools.json..."` → `11 tools 5 read 6 propose`; the session checked every bound of the task, that `limit` 201 is rejected and that the seam's case validates against the `list_suspicion_cases` output | `w5/contracts` | 1 |
 
 ## Changes
 Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
@@ -19,6 +21,9 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | 1 | WK1-0 | Section 1 was wrong about WSL: `wsl -l -v` answers "The Windows Subsystem for Linux is not installed", so the Docker engine never starts (`docker info`: 500 from `dockerDesktopLinuxEngine`). Installing WSL needs administrator rights, which the session could not get | machine only | Found in WK1-0 |
 | 1 | WK1-0 | Baseline without Docker: `ledger` `./mvnw -B verify` → `Tests run: 24, Failures: 0, Errors: 24` in Failsafe, every IT with "Could not find a valid Docker environment". Already there, not caused by W5. `make up` not run (no Docker). After Alex ran `gh auth login`: `gh run list --limit 3` shows three green `build` runs, the last on `main` for `9fe5679`; `gh pr list` is empty | none | Recorded, not fixed |
 | 1 | WK1-0 | AVD `cityconquest` uses `system-images;android-35;google_apis;x86_64` (device `pixel_8`), not android-36.1. On android-36.1 with emulator 37.2.13 SurfaceFlinger aborts ("Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma") in the GPU modes `auto`, `swiftshader_indirect` and `angle_indirect`, and the AVD never finishes booting. On android-35 it boots in about 1 minute and `adb exec-out screencap -p` works | machine only | Alex chose android-35 (see Decisions) |
+| 1 | WK1-1.a | Schema values the task did not give: `$id` `https://cityconquest/contracts/schemas/<Name>.schema.json` (as `HexOwner`); `type` fixed with `const`; `h3` pattern `^[0-9a-f]{15}$`; `playerId` a plain string; `lat`, `lon`, `accuracyM`, `speedKmh` numbers without range; `steps` minimum 0; `deviceTs` `format: date-time` plus `pattern: "Z$"`; `progress` and `presence` require all three team keys. `play-draft.md` adds that W2 decides how the token handshake and `hello` meet, and that the mock answers 400 above 400 cells | `contracts/schemas/Play*.schema.json`, `contracts/play-draft.md` | Needed to write the drafts; to be shown at the workshop |
+| 1 | WK1-1.a | Five lines added to Ionut's `contracts/README.md` (Layout and "Open for the workshop"), nothing else changed | `contracts/README.md` | Asked by the prompt |
+| 1 | WK1-1.b | Tool schema values the task did not give: every `inputSchema` has `additionalProperties: false` (outputs allow extra fields); all inputs required except `region` and `status`; item fields of the four open outputs: `days` (`distance`, `speedPercentiles`, `jumps`, `accuracyProfile`, `priorSanctions`), `hexes` (`h3`, `timeShare`, `captures`, `visits`), `zones` (`zone`, `rules`), `proposals` (`proposalId`, `status`, `outcome`), all required; `status` in and out is a plain string (`propose_capture_hold` is auto-approved, so not always `PENDING`); `region` a plain string; `newValue` a number without bounds (the design says "bounded" without values); ID arrays without `minItems` or pattern; `modelScore` 0 to 1; `duplicateOf` string or null; descriptions written from §3.9 and §3.10 | `contracts/mcp/tools.json` | Needed to write the draft; field names need W4 at the workshop |
 
 ## Decisions
 The owner's answers only.
@@ -54,3 +59,5 @@ The owner's answers only.
 What other lanes can use now: endpoints, topics, schemas, fixtures, scripts, env vars, builds.
 | Day | Name | Where | Used by |
 |---|---|---|---|
+| 1 | `/play` frame drafts and the `GET /v1/hexes` response, not frozen | `contracts/play-draft.md`, `contracts/schemas/Play{Hello,Position,Welcome,HexProgress}.schema.json` (branch `w5/contracts`) | W2, W4 |
+| 1 | MCP tool schema drafts (11 tools), not frozen | `contracts/mcp/tools.json` (branch `w5/contracts`) | W4 |
