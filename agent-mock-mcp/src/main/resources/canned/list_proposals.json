@@ -1,0 +1,4 @@
+{ "proposals": [
+  { "proposalId": "prop_mock_0001", "status": "APPROVED", "outcome": "APPLIED" },
+  { "proposalId": "prop_mock_0002", "status": "REJECTED", "outcome": null }
+] }
