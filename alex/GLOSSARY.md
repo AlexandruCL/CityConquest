@@ -1,0 +1,56 @@
+# Glossary: Alex (W5, Mobile + Agent)
+
+Week 1 Day 1: Monday 16 November 2026 (read from `ionut/GLOSSARY.md`; the Week 1 prompt was written on Day 1)
+
+The design is at the repo root: `C-CityConquest-design.pdf` (gitignored). Read it with `pdftotext -raw C-CityConquest-design.pdf <scratch file>`.
+
+## Done
+| ID | What | Verify summary | Commit | Day |
+|---|---|---|---|---|
+| WK1-0 | Toolchain, AVD, baseline. `make up` and the Testcontainers baseline wait for the WSL machine | `java -version` → 25.0.5; `make --version` → 4.4.1; `gh --version` → 2.104.0; `node -v` → v24.11.1; `adb devices` → `emulator-5554 device`; `docker info` → 500 (no WSL); ledger `./mvnw -B verify` → `Tests run: 24, Failures: 0, Errors: 24` (no Docker) | `w5/base` | 1 |
+
+## Changes
+Anything that differs from the plan, the design or the contract, and any file outside this lane that was touched.
+| Day | ID | What changed | Files | Why |
+|---|---|---|---|---|
+| 1 | - | Owner of W5 set to Alex | `IMPLEMENTATION_PLAN.md`, `plan/W5-mobile-agent.md` | Alex took the mobile and agent lane |
+| 1 | - | Week 1 "Done when" for W5 now reads "On the Android emulator, a scripted GPS route into a hex fills the ring (via the stub or real gateway)."; the real-phone walk is added to the Week 2 "Done when". **The team needs to see this** | `IMPLEMENTATION_PLAN.md`, `plan/W5-mobile-agent.md` | Alex tests on the emulator only this week (see Decisions) |
+| 1 | WK1-0 | The session installed Temurin JDK 25.0.5, GNU make 4.4.1 (`ezwinports.make`), GitHub CLI 2.104.0 and Docker Desktop with winget. JDK 17 stays installed; commands of this session set `JAVA_HOME` to `C:\Program Files\Eclipse Adoptium\jdk-25.0.5.8-hotspot` | machine only | Alex's Day 1 decision |
+| 1 | WK1-0 | Section 1 was wrong about WSL: `wsl -l -v` answers "The Windows Subsystem for Linux is not installed", so the Docker engine never starts (`docker info`: 500 from `dockerDesktopLinuxEngine`). Installing WSL needs administrator rights, which the session could not get | machine only | Found in WK1-0 |
+| 1 | WK1-0 | Baseline without Docker: `ledger` `./mvnw -B verify` → `Tests run: 24, Failures: 0, Errors: 24` in Failsafe, every IT with "Could not find a valid Docker environment". Already there, not caused by W5. `make up` not run (no Docker). After Alex ran `gh auth login`: `gh run list --limit 3` shows three green `build` runs, the last on `main` for `9fe5679`; `gh pr list` is empty | none | Recorded, not fixed |
+| 1 | WK1-0 | AVD `cityconquest` uses `system-images;android-35;google_apis;x86_64` (device `pixel_8`), not android-36.1. On android-36.1 with emulator 37.2.13 SurfaceFlinger aborts ("Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma") in the GPU modes `auto`, `swiftshader_indirect` and `angle_indirect`, and the AVD never finishes booting. On android-35 it boots in about 1 minute and `adb exec-out screencap -p` works | machine only | Alex chose android-35 (see Decisions) |
+
+## Decisions
+The owner's answers only.
+| Day | Decision | Reason |
+|---|---|---|
+| 1 | The design PDF sits at the repo root | Alex copied it there |
+| 1 | The session installs the toolchain: Temurin JDK 25, GNU make, GitHub CLI, Docker Desktop, with winget | Alex: "Session installs all" |
+| 1 | Week 1 is tested on the Android emulator only. The session creates a new AVD. Alex has an iPhone and a teammate has an Android phone; both are tested later | Alex: "this week just with the emulator. create a new adb device" |
+| 1 | The real-phone walk moves to Week 2, next to the outdoor GPS test with W2 | Follows from the emulator-only week |
+| 1 | Three subagents: `alex-mobile`, `alex-agent`, `alex-tests`. Alex left model and effort to the session: `alex-mobile` Sonnet 5.5 at medium effort, `alex-agent` Opus 5.5 at high effort, `alex-tests` Sonnet 5.5 at medium effort. Confirmed when Alex approves the prompt | Alex: "all 3 including the test one, but find the right model and effort for each". The agent work uses Spring AI 2.0 and the 2026-07-28 MCP spec, both new; the app and test tasks have settled values |
+| 1 | The app talks to Alex's own mock this week: one Node script serving `WS /play` on 8082 and `GET /v1/hexes` on 8085. Alex drafts the frames (`hello`, `position`, `welcome`, `hexProgress`) and the hex list shape, as in the prompt's seam; they go into `contracts/` as drafts for the workshop | The W2 stub and the W4 canned endpoint have not landed, and W2 and W4 have no owner |
+| 1 | Player ID and team come from app config (`EXPO_PUBLIC_PLAYER_ID`, `EXPO_PUBLIC_TEAM_ID`). No join screen in Week 1 | No plan row for W5 names a join screen |
+| 1 | The capture ring is a panel over the map, on one screen | Alex picked the panel layout |
+| 1 | `agent/` is a Spring Boot 4.1 and Spring AI 2.0 service on 8091. `agent-mock-mcp/` is a standalone Spring AI MCP server on 8090 with the design's 11 tools returning canned JSON. The 11 tool schemas are drafted in `contracts/mcp/` for the workshop with W4 | The mock can be run by hand in Weeks 2 and 3 |
+| 1 | The agent uses Spring AI's OpenAI-compatible starter. No live LLM call this week; tests and runs use a canned `ChatModel` | All four providers of the design's chain offer OpenAI-compatible endpoints |
+| 1 | `agent` and `agent-mock-mcp` join `docker-compose.yml` under the profile `w5`; plain `make up` is unchanged | The file is Ionut's; the other lanes keep their memory budget |
+| 1 | A `mobile` job (typecheck and Jest) is added to `.github/workflows/build.yml` in Alex's PR; Ionut reviews it | CI builds only Maven folders today |
+| 1 | Approved libraries beyond the stack: `react-native-svg` 15.x, `jest-expo`, `@testing-library/react-native`, `ws` 8.x, `expo-dev-client` (used only if Expo Go cannot show the map) | All MIT, last releases between 8 October and 12 November 2026 |
+| 1 | Day budgets and order as in the prompt's "Plan coverage" (4.75 days). If the week runs late, the compose profile and the CI job (WK1-8.b, WK1-8.c) move to Week 2 first | Alex approved the table |
+| 1 | Branches `w5/base`, `w5/contracts`, `w5/mobile`, `w5/agent`; `w5/base` holds `alex/` and the two plan files. PR order: base, contracts, mobile, agent. Alex merges | `main` is the team's |
+| 1 | Week 1 failure states: permission refused shows a full screen with an "Open settings" button; a dropped socket shows "not connected" and retries every 5 s, positions are dropped; a failed hex fetch shows the map without colours and a "Retry" button; a bad frame is ignored and logged | Reconnect with jitter and the banner are Week 2 work |
+| 1 | WSL is missing on this machine. The session carries on with the implementation here; everything that needs Docker (`make up`, the Testcontainers baseline, WK1-8.b, the compose part of WK1-last) is run later by Alex on another machine that has WSL | Alex: "continue with the implementation and i will resume the work on a different machine that has wsl" |
+| 1 | AVD `cityconquest` is recreated on the android-35 image, because android-36.1 does not boot on this machine | Alex picked the recommendation |
+
+## Blocked
+| Since day | ID | Question | Recommendation | Waiting on |
+|---|---|---|---|---|
+| 1 | WK1-1.c | The contracts workshop and the v1 freeze (Alex's own; not an agent task) | Take the points listed in the prompt's WK1-1.c to the team | Alex, workshop |
+| 1 | - | No week of the plan gives W5 a join screen (`POST /v1/players` exists in the ledger) | Add "join screen (handle, team)" to the W5 Week 2 row | Alex, team |
+| 1 | - | The design says the WebSocket handshake carries the access token. The draft `hello` frame carries `playerId` instead | Keep `playerId` in `hello` while `AUTH=dev`; move to the token in the handshake with Keycloak in Week 2 | Workshop, with W2 |
+
+## Hand-offs
+What other lanes can use now: endpoints, topics, schemas, fixtures, scripts, env vars, builds.
+| Day | Name | Where | Used by |
+|---|---|---|---|

@@ -3,7 +3,7 @@
 Source: `C-CityConquest-design.pdf` (section numbers like §3.4 refer to it).
 The PDF plans 8 weeks. This plan compresses it to **4 weeks** by keeping the MVP scope the PDF defines (§4.4), pulling the stretch items in only where they are cheap, and removing waiting between people (see "How we avoid blocking each other").
 
-> **Status: DRAFT.** Workstreams are labelled **W1 to W5**. W1 is assigned to Ionut; W2 to W5 are not assigned yet. Fill the "Owner" line below once we agree.
+> **Status: DRAFT.** Workstreams are labelled **W1 to W5**. W1 is assigned to Ionut and W5 to Alex; W2 to W4 are not assigned yet. Fill the "Owner" line below once we agree.
 > The default split follows the PDF's M1 to M5 ownership (§4.1), because it already balances the load and gives each person one primary service.
 
 | Workstream | Owner (TBD) | Primary services | Secondary duty |
@@ -12,7 +12,7 @@ The PDF plans 8 weeks. This plan compresses it to **4 weeks** by keeping the MVP
 | **W2 Edge + Fair-play** | _TBD_ | `presence-gateway` (Vert.x, H3, hysteresis), `fairplay-detector` (Kafka Streams, ONNX) | offline classifier notebook |
 | **W3 Engine + Bots** | _TBD_ | `zone-engine` (Pekko HexActors), `bot-swarm` with labelled cheaters | load and chaos tests H1 to H15 |
 | **W4 Read side + Console** | _TBD_ | `arena-query` (WebFlux, Redis), web console, `arena-mcp` | OpenAPI and AsyncAPI quality |
-| **W5 Mobile + Agent** | _TBD_ | React Native app, `fair-play steward` agent, match recap | LLM provider chain, demo fallback |
+| **W5 Mobile + Agent** | Alex | React Native app, `fair-play steward` agent, match recap | LLM provider chain, demo fallback |
 
 Per-person views (tasks, contracts, dependencies, hazard tests for one workstream): [W1](plan/W1-ledger.md), [W2](plan/W2-edge-fairplay.md), [W3](plan/W3-engine-bots.md), [W4](plan/W4-readside-console.md), [W5](plan/W5-mobile-agent.md). This file stays the source of truth.
 
@@ -83,7 +83,7 @@ Each week ends with a **demo checkpoint**: one thing runs end to end on `make up
 | **W2 Edge + Fair-play** | Vert.x 5 `/play` WebSocket (hello/resume with `deviceSeq`), H3 mapping with `com.uber:h3`, rate limit, publish `presence.pings.v1` keyed by player; malformed frames to `presence.pings.dlt`. Hysteresis (15 m or 2 consecutive positions). **Spike:** Kafka Streams with `TopologyTestDriver` (one windowed speed feature). | Fake client sends positions and they appear on the topic; border-jitter unit test passes. |
 | **W3 Engine + Bots** | Pekko Typed spike; `HexActor` (presence map, tick every 1 s, tug-of-war v1, deterministic tie-break); consume `presence.pings.v1`, emit `hex.progress.v1` and `CaptureCompleted`; bounded mailbox keeping newest position per player. Bot swarm v0: 50 bots on virtual threads, simple OSM path walk, WebSocket client. | 50 bots in one hex produce one capture command; ActorTestKit tests for tick and tie-break. |
 | **W4 Read side + Console** | `arena-query` skeleton: consume `hex.owners.v1` and `hex.progress.v1` into Redis hashes; `GET /v1/hexes?bbox&res=9`; SSE `/v1/stream/console`. Web console: MapLibre with H3 layer coloured by owner. MCP tool list and schemas drafted with W5. | Console shows hexes recolouring from fixtures, then from real events. |
-| **W5 Mobile + Agent** | Expo project, location permission, map with `react-native-maps` polygons, `h3-js` cells around you, position sending every 2 s over the WebSocket, capture ring screen. Pick the agent framework skeleton (Spring AI `ChatClient`) with a mock MCP server. | On a real phone, walking into a hex fills the ring (via the stub or real gateway). |
+| **W5 Mobile + Agent** | Expo project, location permission, map with `react-native-maps` polygons, `h3-js` cells around you, position sending every 2 s over the WebSocket, capture ring screen. Pick the agent framework skeleton (Spring AI `ChatClient`) with a mock MCP server. | On the Android emulator, a scripted GPS route into a hex fills the ring (via the stub or real gateway). |
 
 ### Week 2: Full MVP behaviour
 **Goal / checkpoint:** *Teams score points, leaderboards update live, and fair-play flags a cheating bot.* MVP feature-complete by end of week.
@@ -94,7 +94,7 @@ Each week ends with a **demo checkpoint**: one thing runs end to end on `make up
 | **W2 Edge + Fair-play** | Gateway fan-out: subscribe to `hex.progress.v1` / `game.events.v1`, per-connection write queues with conflation (latest per hex). Kafka Streams detector: 30-min per-player windows, features (speed, acceleration, jump distance, accuracy, step vs distance, mock flag), rule hits, `SuspicionRaised` to `fairplay.signals.v1`. Standby replica config. | Teleport bot yields `SuspicionRaised` within seconds; slow-socket test keeps heap flat. |
 | **W3 Engine + Bots** | Passivation after 5 min idle; engine re-sync from `hex.owners.v1` on start; handle `CaptureRejected` and `CaptureReverted`; bots to 500 with OSM walking paths, 5% labelled cheaters (teleport, speed, mock flag) with ground-truth labels file; chaos mode v1 (duplicate and replay positions). | 500 bots run for 10 min; cheat labels are written; engine restarts without double capture. |
 | **W4 Read side + Console** | Redis sorted sets for team/player leaderboards; `capture_history`, `hex_dominance_daily`; `suspicion_case` and `player_daily` read models from signals and pings; DLQ mirror; `detector_quality` model (precision/recall vs labels); console panels: leaderboards, cases list, DLQ viewer. `arena-mcp` with 5 read tools, OAuth scopes. | Leaderboard and cases visible in console; MCP read tools return real data. |
-| **W5 Mobile + Agent** | Team screen (points, top hexes, alerts), profile screen, safety screen at >20 km/h, offline "disconnected" banner, reconnect with jitter backoff and `deviceSeq` resume, pedometer steps with positions. Agent v0: rule-only loop (gather, pre-group in Java, validate, act) calling MCP tools; `dedupe_key`, run lease, `agentdb` runs and steps. | App survives airplane-mode toggle; rule-only agent files proposals against seeded cases. |
+| **W5 Mobile + Agent** | Team screen (points, top hexes, alerts), profile screen, safety screen at >20 km/h, offline "disconnected" banner, reconnect with jitter backoff and `deviceSeq` resume, pedometer steps with positions. Agent v0: rule-only loop (gather, pre-group in Java, validate, act) calling MCP tools; `dedupe_key`, run lease, `agentdb` runs and steps. | App survives airplane-mode toggle; on a real phone, walking into a hex fills the ring (moved from Week 1); rule-only agent files proposals against seeded cases. |
 
 ### Week 3: Concurrency hardening, safety, and the agent
 **Goal / checkpoint:** *Every hazard H1 to H15 has a passing test, and the agent proposes sanctions that a moderator approves in the console.*
