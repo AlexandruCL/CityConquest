@@ -1,0 +1,56 @@
+server:
+  port: 8091
+spring:
+  application:
+    name: fairplay-steward
+  threads:
+    virtual:
+      enabled: true
+  web:
+    # Error texts are always English: Accept-Language is ignored.
+    locale: en
+    locale-resolver: fixed
+  mvc:
+    problemdetails:
+      enabled: true
+  ai:
+    model:
+      # The ChatModel bean is CannedChatModel. No OpenAI model is built in Week 1: each needs a key.
+      chat: none
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    openai:
+      chat:
+        temperature: 0.1
+    mcp:
+      client:
+        type: SYNC
+        request-timeout: 20s
+        # Connect on the first tool call, so the agent starts while the MCP server is down.
+        initialized: false
+        # The agent calls MCP tools itself; the model gets no tools.
+        toolcallback:
+          enabled: false
+        streamable-http:
+          connections:
+            arena:
+              url: ${agent.mcp.url}
+              endpoint: /mcp
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health
+agent:
+  mcp:
+    url: ${MCP_URL:http://localhost:8090}
+  llm:
+    mode: ${LLM_MODE:canned}
