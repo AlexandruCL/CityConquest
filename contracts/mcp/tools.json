@@ -1,0 +1,709 @@
+[
+  {
+    "name": "list_suspicion_cases",
+    "kind": "read",
+    "description": "Suspicion cases of one day with score at least minScore: rule hits, model score, feature summary, evidence IDs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "string",
+          "format": "date"
+        },
+        "minScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "day",
+        "minScore",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "cases"
+      ],
+      "properties": {
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "caseId",
+              "playerId",
+              "day",
+              "ruleHits",
+              "modelScore",
+              "featureSummary",
+              "evidenceIds"
+            ],
+            "properties": {
+              "caseId": {
+                "type": "string"
+              },
+              "playerId": {
+                "type": "string"
+              },
+              "day": {
+                "type": "string",
+                "format": "date"
+              },
+              "ruleHits": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "modelScore": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "featureSummary": {
+                "type": "string"
+              },
+              "evidenceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "cases": [
+            {
+              "caseId": "case_0193c8a1",
+              "playerId": "pl_0417",
+              "day": "2026-12-09",
+              "ruleHits": [
+                "TELEPORT",
+                "MOCK_FLAG"
+              ],
+              "modelScore": 0.97,
+              "featureSummary": "jump 5.2 km in 8 s, mock flag on",
+              "evidenceIds": [
+                "pos_88213",
+                "pos_88214"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "get_player_movement_summary",
+    "kind": "read",
+    "description": "Aggregates only, per day for the last `days` days: distance, speed percentiles, jumps, accuracy profile, prior sanctions. Item field types are open in this draft (each item is an object with the named fields); W4 fixes them at the workshop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string"
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        }
+      },
+      "required": [
+        "playerId",
+        "days"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "days"
+      ],
+      "properties": {
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "distance",
+              "speedPercentiles",
+              "jumps",
+              "accuracyProfile",
+              "priorSanctions"
+            ],
+            "properties": {
+              "distance": {},
+              "speedPercentiles": {},
+              "jumps": {},
+              "accuracyProfile": {},
+              "priorSanctions": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "get_hex_dominance",
+    "kind": "read",
+    "description": "Per hex between from and to, optionally within one region: share of time per team, captures, visits. Item field types are open in this draft (each item is an object with the named fields); W4 fixes them at the workshop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date"
+        },
+        "to": {
+          "type": "string",
+          "format": "date"
+        },
+        "region": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "hexes"
+      ],
+      "properties": {
+        "hexes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "h3",
+              "timeShare",
+              "captures",
+              "visits"
+            ],
+            "properties": {
+              "h3": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{15}$"
+              },
+              "timeShare": {},
+              "captures": {},
+              "visits": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "get_known_false_positive_zones",
+    "kind": "read",
+    "description": "Masked and noisy zones (tram corridors, old-town multipath areas) with their rules. Item field types are open in this draft (each item is an object with the named fields); W4 fixes them at the workshop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "zones"
+      ],
+      "properties": {
+        "zones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "zone",
+              "rules"
+            ],
+            "properties": {
+              "zone": {},
+              "rules": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "list_proposals",
+    "kind": "read",
+    "description": "Proposals of the last sinceDays days, optionally with one status, and their outcomes. Item field types are open in this draft (each item is an object with the named fields); W4 fixes them at the workshop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "sinceDays": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "sinceDays"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposals"
+      ],
+      "properties": {
+        "proposals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "proposalId",
+              "status",
+              "outcome"
+            ],
+            "properties": {
+              "proposalId": {},
+              "status": {},
+              "outcome": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_sanction",
+    "kind": "propose",
+    "description": "Proposes a sanction for up to 10 players, backed by suspicion cases. Files a proposal; a moderator approves it and game-ledger applies it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "playerIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 10
+        },
+        "level": {
+          "enum": [
+            "WARN",
+            "SHADOW_FLAG",
+            "SUSPEND_24H",
+            "SUSPEND_7D"
+          ]
+        },
+        "caseIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "rationale": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "playerIds",
+        "level",
+        "caseIds",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_sanction",
+          "duplicateOf": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "propose_case_dismissal",
+    "kind": "propose",
+    "description": "Proposes dismissing up to 50 cases as one known false-positive pattern. Files a proposal; a moderator approves it and game-ledger applies it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "caseIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "caseIds",
+        "pattern",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_case_dismissal",
+          "duplicateOf": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "propose_detector_rule",
+    "kind": "propose",
+    "description": "Proposes a new value for one detector rule parameter, optionally for one zone. Files a proposal; a moderator approves it and game-ledger applies it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "parameter": {
+          "type": "string"
+        },
+        "newValue": {
+          "type": "number"
+        },
+        "zone": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "rule",
+        "parameter",
+        "newValue",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_detector_rule",
+          "duplicateOf": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "propose_hex_mask",
+    "kind": "propose",
+    "description": "Proposes masking up to 30 hexes from play. Files a proposal; a moderator approves it and game-ledger applies it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hexes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{15}$"
+          },
+          "minItems": 1,
+          "maxItems": 30
+        },
+        "reason": {
+          "enum": [
+            "TRANSIT",
+            "UNSAFE",
+            "PRIVATE"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "hexes",
+        "reason",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_hex_mask",
+          "duplicateOf": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "propose_hex_weight",
+    "kind": "propose",
+    "description": "Proposes a capture weight for up to 30 hexes until a given time. Files a proposal; a moderator approves it and game-ledger applies it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hexes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{15}$"
+          },
+          "minItems": 1,
+          "maxItems": 30
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 3
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "hexes",
+        "weight",
+        "until",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_hex_weight",
+          "duplicateOf": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "propose_capture_hold",
+    "kind": "propose",
+    "description": "Proposes ignoring one player's capture contributions for up to 10 minutes. Reversible, not a sanction; game-ledger auto-approves it within bounds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string"
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "caseId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "playerId",
+        "minutes",
+        "caseId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "proposalId",
+        "status",
+        "dedupeKey",
+        "duplicateOf"
+      ],
+      "properties": {
+        "proposalId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "dedupeKey": {
+          "type": "string"
+        },
+        "duplicateOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "proposalId": "prop_mock_0001",
+          "status": "PENDING",
+          "dedupeKey": "mock:propose_capture_hold",
+          "duplicateOf": null
+        }
+      ]
+    }
+  }
+]
