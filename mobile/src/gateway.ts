@@ -65,7 +65,7 @@ export function connectGateway(
           lat: fix.lat,
           lon: fix.lon,
           accuracyM: fix.accuracyM,
-          speedKmh: fix.speedKmh,
+          speedKmh: Number.isFinite(fix.speedKmh) && fix.speedKmh > 0 ? fix.speedKmh : 0,
           steps: 0,
           mockFlag: fix.mockFlag,
           deviceTs: new Date().toISOString(),
