@@ -66,6 +66,7 @@ The owner's answers only.
 | 1 | WK1-1.c | The contracts workshop and the v1 freeze (Alex's own; not an agent task) | Take the points listed in the prompt's WK1-1.c to the team | Alex, workshop |
 | 1 | - | No week of the plan gives W5 a join screen (`POST /v1/players` exists in the ledger) | Add "join screen (handle, team)" to the W5 Week 2 row | Alex, team |
 | 1 | - | The design says the WebSocket handshake carries the access token. The draft `hello` frame carries `playerId` instead | Keep `playerId` in `hello` while `AUTH=dev`; move to the token in the handshake with Keycloak in Week 2 | Workshop, with W2 |
+| 1 | WK1-4.a | Code written (`hexes.ts`, `api.ts`, map with 37 polygons in `PlayScreen`, `react-native-maps 1.29.11`); `npm run typecheck` exit 0. Not done: the `h3-js`-on-Hermes check, the three AVD checks (colours, "Could not load hexes"/"Retry", Retry brings colours). Stopped when Alex moved machines | Run the AVD checks first; if `h3-js` or the map fails in Expo Go, stop and ask (dev client needs a Maps key) | Alex, other machine |
 
 ## Hand-offs
 What other lanes can use now: endpoints, topics, schemas, fixtures, scripts, env vars, builds.
@@ -74,3 +75,13 @@ What other lanes can use now: endpoints, topics, schemas, fixtures, scripts, env
 | 1 | `/play` frame drafts and the `GET /v1/hexes` response, not frozen | `contracts/play-draft.md`, `contracts/schemas/Play{Hello,Position,Welcome,HexProgress}.schema.json` (branch `w5/contracts`) | W2, W4 |
 | 1 | Mock gateway: `npm run mock` in `mobile/` serves `WS /play` on 8082 and `GET /v1/hexes` on 8085 as in `contracts/play-draft.md`; `MOCK_TICK_MS`, `MOCK_TEAM`; `npm run walk` drives the emulator's GPS (branch `w5/mobile`) | W2, W3, W4 |
 | 1 | MCP tool schema drafts (11 tools), not frozen | `contracts/mcp/tools.json` (branch `w5/contracts`) | W4 |
+
+## Resume here (end of Day 1, written when Alex moved to another machine)
+- Branches pushed: `w5/base` (PR #9), `w5/contracts` (PR #10, based on `w5/base`), `w5/mobile` (no PR yet; the prompt opens it after WK1-6.b). `w5/agent` does not exist yet.
+- Done: WK1-0 (except the Docker parts), WK1-1.a, WK1-1.b, WK1-2.a, WK1-2.b, WK1-3.a. WK1-1.c is Alex's workshop.
+- In progress: WK1-4.a.1, committed unverified as the last commit on `w5/mobile` (see Blocked). Next in order: WK1-4.a AVD checks, WK1-4.b.1, WK1-5, WK1-6, WK1-7, WK1-8, WK1-last.
+- Waiting for a machine with WSL and Docker: `make up` baseline, the ledger Testcontainers baseline (24 ITs), WK1-8.b, the compose part of WK1-last.
+- On a new machine: `cd mobile && npm ci && cp .env.example .env`; JDK 25 for the Maven work (`JAVA_HOME`); an AVD named `cityconquest` on android-35, `pixel_8` (android-36.1 did not boot here); `gh auth login`.
+- Running the app: `cd mobile && CI=1 npx expo start --android --port 8081`; with `CI=1` Metro does not watch files, restart it with `--clear` after a change. Metro's 8081 is also the ledger's host port under `make up`: pick another Metro port (`--port 8083`) when the stack is up.
+- Expo Go hides a grant made in the system settings after "Don't allow" (see Changes, WK1-2.b); clear Expo Go's data on the AVD (`adb shell pm clear host.exp.exponent`) to see the permission dialog again.
+- Screenshots: `adb -s emulator-5554 exec-out screencap -p > shot.png` (in Git Bash set `MSYS_NO_PATHCONV=1`).
