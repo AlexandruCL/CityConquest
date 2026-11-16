@@ -4,10 +4,11 @@ import * as Location from 'expo-location';
 import MapView, { Polygon } from 'react-native-maps';
 import { fetchHexes } from '../api';
 import { config } from '../config';
+import { CaptureRing, PANEL_HEIGHT } from '../components/CaptureRing';
 import { connectGateway } from '../gateway';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
-import type { Fix as GatewayFix, HexState, TeamId } from '../types';
+import type { Fix as GatewayFix, HexProgress, HexState, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
 const ALPHA_35 = '59';
@@ -21,13 +22,17 @@ export function PlayScreen() {
   const [attempt, setAttempt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [owners, setOwners] = useState<Record<string, TeamId | null>>({});
+  const [frame, setFrame] = useState<HexProgress | null>(null);
   const lastFix = useRef<GatewayFix | null>(null);
   const gateway = useRef<ReturnType<typeof connectGateway> | null>(null);
 
   useEffect(() => {
     const g = connectGateway(config.gatewayWsUrl, config.playerId, {
       onStatus: setConnected,
-      onHexProgress: (f) => setOwners((o) => (o[f.h3] === f.owner ? o : { ...o, [f.h3]: f.owner })),
+      onHexProgress: (f) => {
+        setFrame(f);
+        setOwners((o) => (o[f.h3] === f.owner ? o : { ...o, [f.h3]: f.owner }));
+      },
     });
     gateway.current = g;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -116,10 +121,12 @@ export function PlayScreen() {
         style={StyleSheet.absoluteFill}
         initialRegion={{ latitude: fix.latitude, longitude: fix.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
         showsUserLocation
+        mapPadding={{ top: 0, left: 0, right: 0, bottom: PANEL_HEIGHT }}
       >
         {polygons}
       </MapView>
       <Text style={styles.status}>{connected ? 'connected' : 'not connected'}</Text>
+      <CaptureRing cell={currentCell} frame={frame} />
       {failed && (
         <View style={styles.error}>
           <Text style={styles.text}>Could not load hexes</Text>
@@ -141,7 +148,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 32,
+    bottom: PANEL_HEIGHT + 16, // error box sits just above the capture panel
     padding: 16,
     gap: 12,
     alignItems: 'center',
