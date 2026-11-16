@@ -160,3 +160,13 @@ test('ignoresAnUnknownFrameType', () => {
   expect(handlers.onHexProgress).not.toHaveBeenCalled();
   expect(handlers.onStatus).not.toHaveBeenCalled();
 });
+
+test('negativeOrMissingSpeedBecomesZero', () => {
+  const { gw, ws, welcomed } = setup();
+  welcomed();
+  gw.sendPosition({ ...FIX, speedKmh: -3 });
+  gw.sendPosition({ ...FIX, speedKmh: undefined } as unknown as Fix);
+  gw.sendPosition({ ...FIX, speedKmh: 4.2 });
+  const speeds = ws().sent.map((s) => JSON.parse(s)).filter((f) => f.type === 'position').map((f) => f.speedKmh);
+  expect(speeds).toEqual([0, 0, 4.2]);
+});
