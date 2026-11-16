@@ -118,6 +118,45 @@ services:
       timeout: 3s
       retries: 10
 
+  agent-mock-mcp:
+    build: ./agent-mock-mcp
+    profiles: ["w5"]
+    mem_limit: 300m
+    ports: ["127.0.0.1:8090:8090"]
+    networks: [internal]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/localhost/8090 && printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  agent:
+    build: ./agent
+    profiles: ["w5"]
+    environment:
+      MCP_URL: http://agent-mock-mcp:8090
+      LLM_MODE: canned
+    mem_limit: 300m
+    ports: ["127.0.0.1:8091:8091"]
+    networks: [internal]
+    depends_on:
+      agent-mock-mcp: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/localhost/8091 && printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
 volumes:
   redpanda-data: {}
   gamedb-data: {}

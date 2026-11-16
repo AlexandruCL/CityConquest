@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 const LAT = 45.75372, LON0 = 21.22571;
 const fixes = [];
-for (let i = 0; i < 10; i++) fixes.push(LON0 + i * 0.0003);
+for (let i = 0; i < 10; i++) fixes.push(LON0 + i * 0.0010);
 for (let i = 0; i < 15; i++) fixes.push(fixes[9]);
 
 for (const [i, lon] of fixes.entries()) {

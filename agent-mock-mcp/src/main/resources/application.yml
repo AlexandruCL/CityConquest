@@ -1,0 +1,24 @@
+server:
+  port: 8090
+spring:
+  application:
+    name: agent-mock-mcp
+  threads:
+    virtual:
+      enabled: true
+  ai:
+    mcp:
+      server:
+        # Streamable HTTP without sessions (design §1.4, §3.8).
+        protocol: STATELESS
+        streamable-http:
+          mcp-endpoint: /mcp
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health

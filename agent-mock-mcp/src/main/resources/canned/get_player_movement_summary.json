@@ -1,0 +1,4 @@
+{ "days": [
+  { "distance": 4.2, "speedPercentiles": { "p50": 4.1, "p95": 6.3 }, "jumps": 0, "accuracyProfile": { "p50": 8, "p95": 21 }, "priorSanctions": 0 },
+  { "distance": 9.8, "speedPercentiles": { "p50": 4.4, "p95": 38.0 }, "jumps": 1, "accuracyProfile": { "p50": 9, "p95": 25 }, "priorSanctions": 0 }
+] }
