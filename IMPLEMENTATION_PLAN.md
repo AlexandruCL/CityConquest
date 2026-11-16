@@ -3,12 +3,12 @@
 Source: `C-CityConquest-design.pdf` (section numbers like §3.4 refer to it).
 The PDF plans 8 weeks. This plan compresses it to **4 weeks** by keeping the MVP scope the PDF defines (§4.4), pulling the stretch items in only where they are cheap, and removing waiting between people (see "How we avoid blocking each other").
 
-> **Status: DRAFT.** Workstreams are labelled **W1 to W5**. Names are not assigned yet. Fill the "Owner" line below once we agree.
+> **Status: DRAFT.** Workstreams are labelled **W1 to W5**. W1 is assigned to Ionut; W2 to W5 are not assigned yet. Fill the "Owner" line below once we agree.
 > The default split follows the PDF's M1 to M5 ownership (§4.1), because it already balances the load and gives each person one primary service.
 
 | Workstream | Owner (TBD) | Primary services | Secondary duty |
 |---|---|---|---|
-| **W1 Ledger** | _TBD_ | `game-ledger` (captures, fencing, points, sanctions, proposals, outbox) | docker compose base, Keycloak, CI |
+| **W1 Ledger** | Ionut | `game-ledger` (captures, fencing, points, sanctions, proposals, outbox) | docker compose base, Keycloak, CI |
 | **W2 Edge + Fair-play** | _TBD_ | `presence-gateway` (Vert.x, H3, hysteresis), `fairplay-detector` (Kafka Streams, ONNX) | offline classifier notebook |
 | **W3 Engine + Bots** | _TBD_ | `zone-engine` (Pekko HexActors), `bot-swarm` with labelled cheaters | load and chaos tests H1 to H15 |
 | **W4 Read side + Console** | _TBD_ | `arena-query` (WebFlux, Redis), web console, `arena-mcp` | OpenAPI and AsyncAPI quality |

@@ -1,6 +1,6 @@
 # W1 Ledger
 
-**Owner:** _TBD_
+**Owner:** Ionut
 **Primary service:** `game-ledger` (captures, fencing, points, sanctions, proposals, outbox)
 **Secondary duty:** docker compose base, Keycloak, CI
 
