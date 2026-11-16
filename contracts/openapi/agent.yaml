@@ -1,0 +1,133 @@
+# DRAFT until the v1 freeze at the workshop. Week 1 covers the two run endpoints (built, dry run only); the trace is planned.
+openapi: 3.1.0
+info:
+  title: agent API
+  version: 0.1.0-draft
+  description: >-
+    HTTP surface of the fair-play steward agent. Errors are application/problem+json (RFC 9457).
+    The endpoints carry no auth until Keycloak in Week 2.
+servers:
+  - url: http://localhost:8091
+tags:
+  - name: runs
+  - name: planned
+    description: Listed from design section 3.8, not built yet, no schemas.
+security: []
+paths:
+  /v1/runs:
+    post:
+      tags: [runs]
+      operationId: createRun
+      summary: Start a run; Week 1 accepts only a dry run, which counts the MCP suspicion cases and answers with a canned summary.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunRequest'
+      responses:
+        '201':
+          description: Run completed and stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          description: >-
+            Body missing, or dryRun false or absent. Detail "Only dryRun=true is supported in Week 1".
+          $ref: '#/components/responses/Problem400'
+        '502':
+          description: >-
+            The MCP server is unreachable, timed out or returned an error. Detail "MCP server unavailable";
+            no run is stored.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/runs/{id}:
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: A stored run.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The run, as POST /v1/runs returned it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '404':
+          description: No run with this id. Detail "Run <id> not found".
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/runs/{id}/trace:
+    get:
+      tags: [planned]
+      summary: The trace of a run.
+components:
+  responses:
+    Problem400:
+      description: Bad request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    RunRequest:
+      type: object
+      required: [dryRun]
+      properties:
+        dryRun:
+          type: boolean
+          description: Must be true in Week 1.
+    Run:
+      type: object
+      required: [runId, status, dryRun, caseCount, summary]
+      properties:
+        runId:
+          type: string
+          description: '"run_" followed by a UUID.'
+          pattern: '^run_'
+        status:
+          type: string
+          description: COMPLETED in Week 1; other values are not specified yet.
+        dryRun:
+          type: boolean
+        caseCount:
+          type: integer
+          minimum: 0
+          description: Number of cases list_suspicion_cases returned for yesterday (UTC).
+        summary:
+          type: string
+          description: 'The model''s answer; with the canned model, "CANNED: <caseCount> cases reviewed".'
+      example:
+        runId: run_3f2c9a1e-5b7d-4c1a-9e8f-2d6b4a7c0e11
+        status: COMPLETED
+        dryRun: true
+        caseCount: 3
+        summary: 'CANNED: 3 cases reviewed'
+    Problem:
+      type: object
+      description: Spring ProblemDetail body.
+      required: [status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
