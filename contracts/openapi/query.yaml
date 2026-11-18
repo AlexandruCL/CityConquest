@@ -1,0 +1,440 @@
+openapi: 3.1.0
+info:
+  title: arena-query
+  version: 0.1.0
+  description: Game read projections and scoped moderation data. All dates and ranges use UTC.
+servers:
+  - url: http://localhost:8085
+security:
+  - realmBearer: []
+  - devBearer: []
+paths:
+  /v1/hexes:
+    get:
+      operationId: listHexes
+      summary: Projected resolution-9 hexes whose centres are inside the bounding box.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BBox'
+        - $ref: '#/components/parameters/Resolution'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Hex' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/leaderboards/teams:
+    get:
+      operationId: rankTeams
+      summary: Ranked team points awarded by the ledger.
+      security: []
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Rank' }
+  /v1/leaderboards/players:
+    get:
+      operationId: rankPlayers
+      summary: Ranked players by contributions to captures that have not been reverted.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PlayerLimit'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Rank' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/hexes/{h3}/history:
+    get:
+      operationId: getCaptureHistory
+      summary: Capture attempts and outcomes for a hex, newest first.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/HexId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Capture' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/cases:
+    get:
+      operationId: listCases
+      summary: Suspicion cases by score within a UTC day.
+      parameters:
+        - $ref: '#/components/parameters/Day'
+        - $ref: '#/components/parameters/MinScore'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Case' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/cases/{id}:
+    get:
+      operationId: getCase
+      summary: Evidence and detector outcome for one case.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Case'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Case ID is unknown.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/stats/dominance:
+    get:
+      operationId: getDominance
+      summary: Share of observed ownership time by team, capture count and visits by hex.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Region'
+        - $ref: '#/components/parameters/DominanceLimit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Dominance' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/detector/quality:
+    get:
+      operationId: getDetectorQuality
+      summary: Confusion counts for labeled UTC player-days. A case counts as a flag.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quality'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/dlq:
+    get:
+      operationId: listDeadLetters
+      summary: Recent dead-letter records. Moderator or administrator access required.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DeadLetter' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/proposals:
+    get:
+      operationId: listProposals
+      summary: Latest known status of ledger proposals, newest first.
+      parameters:
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/SinceDays'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/players/{id}/movement:
+    get:
+      operationId: getMovementSummary
+      summary: Recent UTC daily movement summaries. Distance is in meters.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movement'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/detector/false-positive-zones:
+    get:
+      operationId: listFalsePositiveZones
+      summary: Configured false-positive zones and detector rules.
+      responses:
+        '200':
+          description: Projection snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zones'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/stream/console:
+    get:
+      operationId: streamConsole
+      summary: Moderator console invalidations and refresh heartbeats.
+      description: >
+        Named events are hexes, history, capture, leaderboards, cases, proposals, dlq and refresh.
+        A change carries a JSON object with id (aggregate ID). A refresh carries an empty JSON object.
+        Refresh is sent upon connection and every 15 seconds. Slow clients may miss individual invalidations.
+        Fetch the relevant HTTP snapshot after an invalidation, on refresh, and after reconnecting.
+      responses:
+        '200':
+          description: Live invalidation stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                event: hexes
+                data: {"id":"891ec2a1d23ffff"}
+
+                event: refresh
+                data: {}
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    realmBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Keycloak access token from the configured issuer. Moderator and admin realm roles grant access.
+        MCP scopes mcp:read and mcp:propose grant access to the internal read tools' data only.
+    devBearer:
+      type: http
+      scheme: bearer
+      description: AUTH=dev only. Send dev-moderator or dev-admin for console access, or dev-mcp for tool reads.
+  responses:
+    BadRequest:
+      description: Missing or invalid path or query parameter.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Bearer authentication is required or the token is invalid.
+    Forbidden:
+      description: The token lacks the applicable role or scope.
+  parameters:
+    BBox:
+      name: bbox
+      in: query
+      required: true
+      description: West,south,east,north in decimal degrees. Antimeridian crossings are invalid. Maximum 400 active cells.
+      schema: { type: string, example: '21.19,45.72,21.27,45.79' }
+    Resolution: { name: res, in: query, schema: { type: integer, const: 9, default: 9 } }
+    HexId: { name: h3, in: path, required: true, schema: { $ref: '#/components/schemas/H3' } }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,180}$' }
+    PlayerLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 25 } }
+    DominanceLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    Offset: { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+    Day: { name: day, in: query, required: true, schema: { type: string, format: date } }
+    From: { name: from, in: query, required: true, schema: { type: string, format: date } }
+    To:
+      name: to
+      in: query
+      required: true
+      description: Inclusive UTC date. The difference between from and to may be up to 90 days.
+      schema: { type: string, format: date }
+    MinScore: { name: minScore, in: query, schema: { type: number, minimum: 0, maximum: 1, default: 0 } }
+    Region: { name: region, in: query, schema: { $ref: '#/components/schemas/H3' }, description: Resolution-6 parent cell. }
+    Status: { name: status, in: query, schema: { $ref: '#/components/schemas/ProposalStatus' } }
+    SinceDays: { name: sinceDays, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 90 } }
+    Days: { name: days, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 7 } }
+  schemas:
+    H3: { type: string, pattern: '^[0-9a-f]{15}$', examples: ['891ec2a1d23ffff'] }
+    Team: { type: string, enum: [RED, BLUE, GREEN] }
+    Hex:
+      type: object
+      required: [h3, ownerTeam, ownerVersion, weight, masked, contested, progress]
+      properties:
+        h3: { $ref: '#/components/schemas/H3' }
+        ownerTeam: { enum: [RED, BLUE, GREEN, null] }
+        ownerVersion: { type: integer, minimum: 0 }
+        weight: { type: number, minimum: 0 }
+        masked: { type: boolean }
+        contested: { type: boolean }
+        progress:
+          type: object
+          additionalProperties: { type: number, minimum: 0, maximum: 100 }
+      examples:
+        - { h3: '891ec2a1d23ffff', ownerTeam: BLUE, ownerVersion: 1, weight: 1, masked: false, contested: true,
+            progress: { BLUE: 0, RED: 40, GREEN: 0 } }
+    Rank:
+      type: object
+      required: [rank, id, score]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        id: { type: string }
+        score: { type: number }
+    Capture:
+      type: object
+      required: [eventId, type, h3, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string }
+        type: { enum: [HexCaptured, CaptureRejected, CaptureReverted] }
+        h3: { $ref: '#/components/schemas/H3' }
+        aggregateId: { $ref: '#/components/schemas/H3' }
+        aggregateVersion: { type: integer, minimum: 0 }
+        captureId: { type: string }
+        ledgerTs: { type: string, format: date-time }
+        fromTeam: { enum: [RED, BLUE, GREEN, null] }
+        toTeam: { enum: [RED, BLUE, GREEN, null] }
+        contributors: { type: array, items: { type: string } }
+        reason: { type: string }
+    Case:
+      type: object
+      required: [caseId, playerId, day, ruleHits, modelScore, featureSummary, evidenceIds]
+      properties:
+        caseId: { type: string }
+        playerId: { type: string }
+        day: { type: string, format: date }
+        ruleHits: { type: array, items: { type: string } }
+        modelScore: { type: number, minimum: 0, maximum: 1 }
+        featureSummary: { type: string }
+        evidenceIds: { type: array, items: { type: string } }
+    Dominance:
+      type: object
+      required: [h3, timeShare, captures, visits]
+      properties:
+        h3: { $ref: '#/components/schemas/H3' }
+        timeShare:
+          type: object
+          additionalProperties: { type: number, minimum: 0, maximum: 1 }
+        captures: { type: integer, minimum: 0 }
+        visits: { type: integer, minimum: 0 }
+    Quality:
+      type: object
+      required: [labeled, truePositives, falsePositives, falseNegatives, trueNegatives, precision, recall]
+      properties:
+        labeled: { type: integer, minimum: 0 }
+        truePositives: { type: integer, minimum: 0 }
+        falsePositives: { type: integer, minimum: 0 }
+        falseNegatives: { type: integer, minimum: 0 }
+        trueNegatives: { type: integer, minimum: 0 }
+        precision: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        recall: { type: [number, 'null'], minimum: 0, maximum: 1 }
+    ProposalStatus: { enum: [PENDING, APPROVED, REJECTED, APPLIED, EXPIRED] }
+    Proposal:
+      type: object
+      required: [proposalId, status, outcome]
+      properties:
+        proposalId: { type: string }
+        status: { $ref: '#/components/schemas/ProposalStatus' }
+        outcome: {}
+        rationale: { type: string }
+        caseIds: { type: array, items: { type: string } }
+        playerIds: { type: array, items: { type: string } }
+        level: { type: string }
+    DeadLetter:
+      type: object
+      required: [id, topic, key, receivedAt, payload]
+      properties:
+        id: { type: string }
+        topic: { type: string }
+        key: { type: [string, 'null'] }
+        receivedAt: { type: string, format: date-time }
+        payload: { type: [string, 'null'], maxLength: 8192 }
+        originalTopic: { type: string }
+        error: { type: string }
+    Movement:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, positions, distance, speedPercentiles, jumps, accuracyProfile, priorSanctions]
+            properties:
+              day: { type: string, format: date }
+              positions: { type: integer, minimum: 0 }
+              distance: { type: [number, 'null'], minimum: 0 }
+              speedPercentiles:
+                type: object
+                properties:
+                  p50: { type: [number, 'null'], minimum: 0 }
+                  p95: { type: [number, 'null'], minimum: 0 }
+              jumps: { type: integer, minimum: 0 }
+              accuracyProfile:
+                type: object
+                properties:
+                  meanM: { type: [number, 'null'], minimum: 0 }
+              priorSanctions: { type: integer, minimum: 0 }
+    Zones:
+      type: object
+      required: [zones]
+      properties:
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone, rules]
+            properties:
+              zone: { type: string }
+              rules: { type: array, items: {} }
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }

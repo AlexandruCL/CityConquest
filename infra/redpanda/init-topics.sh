@@ -18,3 +18,6 @@ mk hex.owners.v1 12 cleanup.policy=compact
 mk fairplay.signals.v1 6 retention.ms=$D30
 mk proposal.events.v1 3 retention.ms=$D90
 mk game.commands.v1.cc-ledger.dlt 3 retention.ms=$D14
+for source in presence.pings.v1 hex.progress.v1 game.events.v1 hex.owners.v1 fairplay.signals.v1 proposal.events.v1; do
+  mk "$source.cc-query.dlt" 3 retention.ms=$D14
+done

@@ -1,0 +1,29 @@
+server:
+  port: 8090
+spring:
+  application:
+    name: arena-mcp
+  threads:
+    virtual:
+      enabled: true
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: 2s
+  ai:
+    mcp:
+      server:
+        name: arena-mcp
+        protocol: STATELESS
+        type: SYNC
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+arena:
+  auth: ${AUTH:oidc}
+  issuer: ${OIDC_ISSUER:}
+  query-url: ${QUERY_URL:http://localhost:8085}
+  ledger-url: ${LEDGER_URL:http://localhost:8081}
+  proposals-enabled: ${LEDGER_PROPOSALS_ENABLED:false}

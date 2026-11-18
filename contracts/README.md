@@ -11,6 +11,8 @@ Status: DRAFT, not frozen.
 - `play-draft.md`: the `/play` frames and `GET /v1/hexes`, W5 draft.
 - `schemas/Play*.schema.json`: the four `/play` frames.
 - `mcp/tools.json`: the MCP tool schemas, W5 draft.
+- `openapi/query.yaml`: the implemented arena-query HTTP and SSE API.
+- `asyncapi/arena-query.yaml`: arena-query Kafka inputs and draft expectations for upcoming producers.
 
 ## Freeze rule
 
