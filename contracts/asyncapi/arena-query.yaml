@@ -1,0 +1,191 @@
+asyncapi: 3.0.0
+info:
+  title: Arena query Kafka inputs
+  version: 0.1.0
+  description: >
+    Read-side consumer contract. Repository ledger schemas remain the producer reference.
+    Progress, presence, detector, proposal, and points fields record the W4 reader's draft expectations
+    for upstreams that are still in development. Kafka keys are strings.
+servers:
+  local:
+    host: 127.0.0.1:19092
+    protocol: kafka
+channels:
+  owners:
+    address: hex.owners.v1
+    messages:
+      HexOwner:
+        name: HexOwner
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'h3' }
+        payload:
+          $ref: '../schemas/HexOwner.schema.json'
+  progress:
+    address: hex.progress.v1
+    messages:
+      HexProgress:
+        name: HexProgress
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'resolution-6 H3 parent' }
+        payload:
+          $ref: '#/components/schemas/Progress'
+  game:
+    address: game.events.v1
+    messages:
+      LedgerEvent:
+        name: LedgerEvent
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'region for captures, aggregate ID otherwise' }
+        payload:
+          $ref: '#/components/schemas/LedgerEvent'
+  presence:
+    address: presence.pings.v1
+    messages:
+      PlayerPosition:
+        name: PlayerPosition
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'playerId' }
+        payload:
+          $ref: '#/components/schemas/Position'
+  cases:
+    address: fairplay.signals.v1
+    messages:
+      SuspicionRaised:
+        name: SuspicionRaised
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'playerId' }
+        payload:
+          $ref: '#/components/schemas/Suspicion'
+  proposals:
+    address: proposal.events.v1
+    messages:
+      ProposalEvent:
+        name: ProposalEvent
+        contentType: application/json
+        bindings:
+          kafka:
+            key: { type: string, description: 'proposalId' }
+        payload:
+          $ref: '#/components/schemas/Proposal'
+  deadLetters:
+    address: '{topic}'
+    description: The mirror subscribes to topic names ending in .dlt.
+    parameters:
+      topic:
+        description: Dead-letter topic, for example hex.owners.v1.cc-query.dlt.
+    messages:
+      DeadLetter:
+        name: DeadLetter
+        contentType: text/plain
+        payload: { type: string }
+operations:
+  receiveOwners:
+    action: receive
+    channel: { $ref: '#/channels/owners' }
+  receiveProgress:
+    action: receive
+    channel: { $ref: '#/channels/progress' }
+  receiveGame:
+    action: receive
+    channel: { $ref: '#/channels/game' }
+  receivePresence:
+    action: receive
+    channel: { $ref: '#/channels/presence' }
+  receiveCases:
+    action: receive
+    channel: { $ref: '#/channels/cases' }
+  receiveProposals:
+    action: receive
+    channel: { $ref: '#/channels/proposals' }
+  receiveDeadLetters:
+    action: receive
+    channel: { $ref: '#/channels/deadLetters' }
+components:
+  schemas:
+    H3: { type: string, pattern: '^[0-9a-f]{15}$' }
+    Id: { type: string, minLength: 1, maxLength: 180 }
+    Version: { type: integer, minimum: 0 }
+    Team: { type: string, enum: [RED, BLUE, GREEN] }
+    Progress:
+      type: object
+      required: [h3, contested, progress]
+      properties:
+        h3: { $ref: '#/components/schemas/H3' }
+        version: { $ref: '#/components/schemas/Version' }
+        ownerVersion: { $ref: '#/components/schemas/Version' }
+        occurredAt: { type: string, format: date-time }
+        contested: { type: boolean }
+        progress:
+          type: object
+          required: [RED, BLUE, GREEN]
+          additionalProperties: { type: number, minimum: 0, maximum: 100 }
+      description: If version is omitted, the consumer uses the offset in the hex's fixed Kafka partition.
+    LedgerEvent:
+      oneOf:
+        - $ref: '../schemas/HexCaptured.schema.json'
+        - $ref: '../schemas/CaptureRejected.schema.json'
+        - $ref: '#/components/schemas/ExtendedLedgerEvent'
+    ExtendedLedgerEvent:
+      type: object
+      required: [type, eventId, aggregateId, aggregateVersion]
+      properties:
+        type: { enum: [CaptureReverted, TeamPointsAwarded, PlayerSanctioned] }
+        eventId: { $ref: '#/components/schemas/Id' }
+        aggregateId: { $ref: '#/components/schemas/Id' }
+        aggregateVersion: { $ref: '#/components/schemas/Version' }
+        ledgerTs: { type: string, format: date-time }
+        h3: { $ref: '#/components/schemas/H3' }
+        captureId: { $ref: '#/components/schemas/Id' }
+        toTeam: { enum: [RED, BLUE, GREEN, null] }
+        teamId: { $ref: '#/components/schemas/Team' }
+        points: { type: number, minimum: -1000000, maximum: 1000000 }
+      description: Reverts require h3 and captureId. Point awards require teamId and points (increment).
+    Position:
+      type: object
+      required: [playerId, h3, deviceSeq]
+      properties:
+        playerId: { $ref: '#/components/schemas/Id' }
+        h3: { $ref: '#/components/schemas/H3' }
+        sessionId: { $ref: '#/components/schemas/Id' }
+        deviceSeq: { $ref: '#/components/schemas/Version' }
+        deviceTs: { type: string, format: date-time }
+        speedKmh: { type: number, minimum: 0 }
+        accuracyM: { type: number, minimum: 0 }
+        distanceM: { type: number, minimum: 0 }
+        jump: { type: boolean }
+    Suspicion:
+      type: object
+      required: [caseId, playerId, modelScore, ruleHits, evidenceIds]
+      properties:
+        caseId: { $ref: '#/components/schemas/Id' }
+        playerId: { $ref: '#/components/schemas/Id' }
+        day: { type: string, format: date }
+        occurredAt: { type: string, format: date-time }
+        aggregateVersion: { $ref: '#/components/schemas/Version' }
+        modelScore: { type: number, minimum: 0, maximum: 1 }
+        ruleHits: { type: array, maxItems: 100, items: { type: string } }
+        evidenceIds: { type: array, maxItems: 200, items: { type: string } }
+        featureSummary: { type: string }
+    Proposal:
+      type: object
+      required: [type, proposalId, aggregateVersion]
+      properties:
+        type: { enum: [ProposalCreated, ProposalApproved, ProposalRejected, ProposalApplied, ProposalExpired] }
+        proposalId: { $ref: '#/components/schemas/Id' }
+        aggregateVersion: { $ref: '#/components/schemas/Version' }
+        occurredAt: { type: string, format: date-time }
+        outcome: {}
+        rationale: { type: string }
+        caseIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        playerIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        level: { type: string }

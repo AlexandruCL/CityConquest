@@ -176,3 +176,28 @@ Each week ends with a **demo checkpoint**: one thing runs end to end on `make up
 2. W1 and W3 carry the most distributed-systems risk (the ledger's fencing/saga and the Pekko engine). Do we want to pair each of them with a backup?
 3. Week 1 has the heaviest cross-team coordination; are we fine with a half-day together on Day 1 to 2?
 4. Demo machine (32 GB) and phones: who owns them and the campus test?
+
+---
+
+## 8. Notes for W2 and W3 from W4's delivery
+
+Added on Day 4 of Week 1 (Thursday 19 November 2026). W2 and W3 have not started. W4 (Capa) has pushed `arena-query`, `arena-mcp` and the web console on branch `w4` (PR #17, not merged yet), and `arena-query` already consumes topics that W2 and W3 will produce. Build the producers to match the fields below, or change them together with W4 in a PR labelled `contract-change` (section 2). W4's side is written up in `contracts/asyncapi/arena-query.yaml`. A record that fails these checks goes to `<topic>.cc-query.dlt` and shows in the console's Dead letters view.
+
+### W2 Edge + Fair-play
+
+| Item | What W4 expects | What W2 does |
+|---|---|---|
+| `presence.pings.v1` (group `cc-query-live`) | Required: `playerId`, `deviceSeq` (integer, at least 0), `h3` (resolution 9). Optional: `deviceTs` (ISO-8601), `speedKmh`, `accuracyM`, `distanceM` (0 to 1,000,000), `jump` (boolean), `sessionId`. Deduplicated on `playerId:sessionId:deviceSeq`, with `deviceTs` in place of `sessionId` when it is missing | Use the `/play` names `speedKmh` and `accuracyM` (`contracts/topics.md` says "accuracy, speed"). Send `sessionId` if `deviceSeq` restarts on reconnect. Without `distanceM`, W4 estimates distance from H3 centres; `jump` feeds the jump count of `get_player_movement_summary` |
+| `fairplay.signals.v1` `SuspicionRaised` (group `cc-query-cases`) | Required: `caseId`, `playerId`, `ruleHits` (strings, at most 100), `evidenceIds` (strings, at most 200), `modelScore` (0 to 1). Optional: `occurredAt`, `day` (UTC `YYYY-MM-DD`, else taken from `occurredAt`), `featureSummary` (text) or `features` (object, shown as text), `aggregateVersion` (integer; a higher one replaces the case) | Emit `caseId` and `evidenceIds` (neither is named in `contracts/topics.md`). A case with no `evidenceIds` cannot back a proposal: `arena-mcp` refuses it |
+| Known noisy zones (W2 Week 3 accuracy gate) | The MCP tool `get_known_false_positive_zones` reads table `arena_read.false_positive_zone` (`zone`, `rules` as a JSON array) in `readdb`. Nothing fills it yet | Agree with W4 who fills it from W2's zone list |
+| Detector quality (W4 Week 2) | Precision and recall compare W2's cases with W3's labels: any case for a player on a UTC day counts as a flag | None; the precision and recall W2 reports in Week 4 can come from here |
+| `presence.pings.dlt` | `arena-query` reads every topic ending in `.dlt`, so W2's dead letters appear in the console | None |
+
+### W3 Engine + Bots
+
+| Item | What W4 expects | What W3 does |
+|---|---|---|
+| `hex.progress.v1` (group `cc-query-tiles`) | Required: `h3` (resolution 9), `progress` with `RED`, `BLUE` and `GREEN` numbers from 0 to 100, `contested` (boolean). Optional: `version` (integer; without it the Kafka offset is used, which relies on the region key), `ownerVersion` (integer; when present, the progress is shown only while it equals the hex's current owner version), `occurredAt`. Progress older than 1 hour is hidden, and stored progress is deleted after 1 day | `contracts/schemas/` has no `HexProgress` schema yet (only the `/play` frame). Add it with W2 and W4 and keep these names, or change them through `contract-change` |
+| Ground-truth cheat labels (W3 Week 2) | `detector_quality` reads table `arena_read.detector_label` in `readdb`: `day` (UTC date), `player_id`, `cheating` (boolean), one row per player and day. Nothing loads W3's labels file yet | Agree the file format and who loads it (W3 or W4) |
+| Demo seed data, the "seeded night" (W3 Week 4) | The console and `arena-mcp` show only what `arena-query` projected from Kafka | Seed by publishing to the topics (for example with `make replay-fixtures`), not by writing to `readdb`. Labels and noisy zones are the exception: they are `readdb` tables |
+| `GET /v1/hexes` | Returns at most 400 active hexes per viewport, and only hexes that have had an event | None |

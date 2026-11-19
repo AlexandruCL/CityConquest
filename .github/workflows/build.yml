@@ -20,7 +20,7 @@ jobs:
             found=1
             d=$(dirname "$p")
             echo "== $d"
-            (cd "$d" && ./mvnw -B verify) || exit 1
+            (cd "$d" && sh ./mvnw -B verify) || exit 1
           done
           [ "$found" = 1 ] || echo "no Maven projects yet"
   mobile:
@@ -40,3 +40,18 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:mock
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

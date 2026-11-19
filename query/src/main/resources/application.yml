@@ -1,0 +1,44 @@
+server:
+  port: 8085
+spring:
+  application:
+    name: arena-query
+  webflux:
+    problemdetails:
+      enabled: true
+  r2dbc:
+    url: ${READDB_URL:r2dbc:postgresql://localhost:5433/readdb}
+    username: ${READDB_USER:cc}
+    password: ${READDB_PASSWORD:dev}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/V1__arena_read.sql
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 100
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    listener:
+      ack-mode: record
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,r2dbc,redis
+arena:
+  auth: ${AUTH:oidc}
+  issuer: ${OIDC_ISSUER:}
+  origins: ${CONSOLE_ORIGINS:http://localhost:5173}

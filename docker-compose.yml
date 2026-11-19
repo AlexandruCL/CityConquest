@@ -118,6 +118,74 @@ services:
       timeout: 3s
       retries: 10
 
+  arena-query:
+    build: { context: ., dockerfile: query/Dockerfile }
+    profiles: ["w4"]
+    environment:
+      READDB_URL: r2dbc:postgresql://readdb:5432/readdb
+      READDB_PASSWORD: ${READDB_PASSWORD}
+      REDIS_URL: redis://redis:6379
+      KAFKA_BOOTSTRAP: redpanda:9092
+      AUTH: ${AUTH:-dev}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+    ports: ["127.0.0.1:8085:8085"]
+    mem_limit: 380m
+    networks: [internal]
+    depends_on:
+      readdb: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8085 && printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  arena-mcp:
+    build: { context: ., dockerfile: mcp/Dockerfile }
+    profiles: ["w4"]
+    environment:
+      QUERY_URL: http://arena-query:8085
+      LEDGER_URL: http://game-ledger:8081
+      REDIS_URL: redis://redis:6379
+      AUTH: ${AUTH:-dev}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      LEDGER_PROPOSALS_ENABLED: ${LEDGER_PROPOSALS_ENABLED:-false}
+    ports: ["127.0.0.1:${ARENA_MCP_PORT:-8090}:8090"]
+    mem_limit: 320m
+    networks: [internal]
+    depends_on:
+      arena-query: { condition: service_healthy }
+      game-ledger: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8090 && printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  arena-console:
+    build:
+      context: ./web
+      args:
+        VITE_LEDGER_PROPOSALS: ${LEDGER_PROPOSALS_ENABLED:-false}
+        VITE_LEDGER_MATCH_CONTROL: ${LEDGER_MATCH_CONTROL_ENABLED:-false}
+        VITE_MAP_STYLE: ${VITE_MAP_STYLE:-https://tiles.openfreemap.org/styles/positron}
+    profiles: ["w4"]
+    ports: ["127.0.0.1:5173:80"]
+    mem_limit: 64m
+    networks: [internal]
+    depends_on:
+      arena-query: { condition: service_healthy }
+      game-ledger: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   agent-mock-mcp:
     build: ./agent-mock-mcp
     profiles: ["w5"]
@@ -139,7 +207,8 @@ services:
     build: ./agent
     profiles: ["w5"]
     environment:
-      MCP_URL: http://agent-mock-mcp:8090
+      MCP_URL: ${STEWARD_MCP_URL:-http://agent-mock-mcp:8090}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       LLM_MODE: canned
     mem_limit: 300m
     ports: ["127.0.0.1:8091:8091"]
