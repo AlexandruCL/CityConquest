@@ -138,7 +138,7 @@ class ProjectionIT {
         var center = h3.cellToLatLng(CELL);
         String bbox = (center.lng - 0.01) + "," + (center.lat - 0.01) + "," + (center.lng + 0.01) + "," + (center.lat + 0.01);
         await().atMost(WAIT).untilAsserted(() -> {
-            var hex = get("/v1/hexes?bbox={bbox}&res=9", bbox).get(0);
+            var hex = get("/v1/hexes?bbox={bbox}&res=9", bbox).path(0);
             assertThat(hex.path("ownerVersion").asLong()).isEqualTo(2);
             assertThat(hex.path("ownerTeam").asText()).isEqualTo("BLUE");
             assertThat(hex.path("progress").path("RED").asInt()).isEqualTo(40);
