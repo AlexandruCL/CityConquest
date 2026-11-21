@@ -186,6 +186,38 @@ services:
       timeout: 3s
       retries: 10
 
+  zone-engine:
+    build: ./engine
+    profiles: ["w3"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+    mem_limit: 500m
+    ports: ["127.0.0.1:8083:8083"]
+    networks: [internal]
+    depends_on:
+      redpanda: { condition: service_healthy }
+      redpanda-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8083 && printf 'GET /health HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  # one-off runs: docker compose run --rm bot-swarm --bots 50 --sink kafka; or make up-bots N=500
+  bot-swarm:
+    build: ./bots
+    profiles: ["bots"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      LEDGER_URL: http://game-ledger:8081
+      BOTS_WS_URL: ${BOTS_WS_URL:-ws://host.docker.internal:8082/play}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 700m
+    networks: [internal, public]
+    depends_on:
+      redpanda-init: { condition: service_completed_successfully }
+
   agent-mock-mcp:
     build: ./agent-mock-mcp
     profiles: ["w5"]
