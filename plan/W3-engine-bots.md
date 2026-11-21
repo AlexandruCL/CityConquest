@@ -1,6 +1,6 @@
 # W3 Engine + Bots
 
-**Owner:** _TBD_
+**Owner:** Fabi
 **Primary services:** `zone-engine` (Pekko HexActors), `bot-swarm` with labelled cheaters
 **Secondary duty:** load and chaos tests H1 to H15
 
@@ -26,9 +26,9 @@ Extracted from [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md). Scope, defin
 
 H1, H5, H6 (Week 3).
 
-> H6 is in the Week 3 "done when" but no task names it. Check the PDF for what H6 covers before Week 3.
+> H6 is in the Week 3 "done when" but no task names it. Checked in the design (§3.6): H6 is the hot hex, 400 players in one hex, which the "hot-hex test" task covers. Prevention: an O(1) presence map, progress computed once per tick from counts, a mailbox that keeps only the newest position per player. Test: 400 bots in Piața Victoriei, tick p99 under 20 ms, other hexes unaffected.
 >
-> Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Agree with W5 who seeds what, and when.
+> Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Resolved by the design (§3.10, §4.3): the night is bot play with set patterns, and M5 runs the agent on it. W3 delivers the seeded-night bot scenario by the end of Week 2, with the labelled cheaters, and W5 runs it in Week 3. Week 4 keeps only the demo-machine tuning.
 
 ## Dependencies
 
