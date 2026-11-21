@@ -1,0 +1,12 @@
+{
+  "type": "HexProgress",
+  "h3": "891e1928ecfffff",
+  "region": "861e1928fffffff",
+  "owner": null,
+  "ownerVersion": 0,
+  "progress": { "RED": 0, "BLUE": 40, "GREEN": 0 },
+  "presence": { "RED": 0, "BLUE": 2, "GREEN": 0 },
+  "contested": true,
+  "version": 1794823204000,
+  "occurredAt": "2026-11-16T10:00:04.000Z"
+}

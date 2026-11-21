@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/HexProgress.schema.json",
+  "title": "HexProgress",
+  "description": "DRAFT by W3, for W2 and W4. Record on hex.progress.v1, key = region. Published by zone-engine after a tick when the hex changed. contested is true when a team other than the owner has progress above 0. version is the tick time in epoch milliseconds and rises per hex, also across engine restarts. ownerVersion is the owner version the engine had when it ticked.",
+  "type": "object",
+  "required": ["type", "h3", "region", "owner", "ownerVersion", "progress", "presence", "contested", "version", "occurredAt"],
+  "properties": {
+    "type": { "const": "HexProgress" },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "owner": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "ownerVersion": { "type": "integer", "minimum": 0 },
+    "progress": {
+      "type": "object",
+      "required": ["RED", "BLUE", "GREEN"],
+      "properties": {
+        "RED": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "BLUE": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "GREEN": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "presence": {
+      "type": "object",
+      "required": ["RED", "BLUE", "GREEN"],
+      "properties": {
+        "RED": { "type": "integer", "minimum": 0 },
+        "BLUE": { "type": "integer", "minimum": 0 },
+        "GREEN": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "contested": { "type": "boolean" },
+    "version": { "type": "integer", "minimum": 0 },
+    "occurredAt": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  },
+  "examples": [
+    { "type": "HexProgress", "h3": "891e1928ecfffff", "region": "861e1928fffffff", "owner": null, "ownerVersion": 0,
+      "progress": { "RED": 0, "BLUE": 40, "GREEN": 0 }, "presence": { "RED": 0, "BLUE": 2, "GREEN": 0 },
+      "contested": true, "version": 1795255204000, "occurredAt": "2026-11-21T10:00:04Z" }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "PlayerPosition",
+  "playerId": "pl_0417",
+  "deviceSeq": 1,
+  "h3": "891e1928ecfffff",
+  "lat": 45.75372,
+  "lon": 21.22571,
+  "accuracyM": 8.5,
+  "speedKmh": 4.2,
+  "steps": 0,
+  "mockFlag": false,
+  "deviceTs": "2026-11-16T10:00:00.000Z",
+  "serverTs": "2026-11-16T10:00:00.150Z",
+  "sessionId": "s-0417-1",
+  "team": "BLUE",
+  "sanctionVersion": 0
+}

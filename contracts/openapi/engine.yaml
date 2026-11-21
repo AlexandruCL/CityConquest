@@ -1,0 +1,109 @@
+openapi: 3.1.0
+info:
+  title: zone-engine
+  version: 0.2.0
+  description: >-
+    DRAFT by W3, following design section 3.8 ("zone-engine (:8083): GET /v1/hexes/{h3}/live (presence and
+    progress); GET /v1/stats (active hexes, tick p99)") and the /health check of section 3.13. The engine works on
+    Kafka (presence.pings.v1, hex.owners.v1 and game.events.v1 in; hex.progress.v1 and game.commands.v1 out; see
+    contracts/topics.md).
+servers:
+  - url: http://127.0.0.1:8083
+paths:
+  /health:
+    get:
+      summary: Ready (Kafka streams started, not shutting down)
+      responses:
+        '200':
+          description: Up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /v1/hexes/{h3}/live:
+    get:
+      summary: Presence and progress of an active hex
+      parameters:
+        - name: h3
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{15}$' }
+      responses:
+        '200':
+          description: The hex's state after its last tick, with the positions applied since
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiveHex' }
+        '404':
+          description: No actor for this hex (never active, or a malformed cell)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /v1/stats:
+    get:
+      summary: Active hexes, tick p99 and counters since start
+      responses:
+        '200':
+          description: Counters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { enum: [UP, DOWN] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    PerTeam:
+      type: object
+      required: [RED, BLUE, GREEN]
+      properties:
+        RED: { type: integer, minimum: 0 }
+        BLUE: { type: integer, minimum: 0 }
+        GREEN: { type: integer, minimum: 0 }
+    LiveHex:
+      type: object
+      required: [h3, region, owner, ownerVersion, progress, presence, contested]
+      properties:
+        h3: { type: string, pattern: '^[0-9a-f]{15}$' }
+        region: { type: string, pattern: '^[0-9a-f]{15}$' }
+        owner: { enum: [RED, BLUE, GREEN, null] }
+        ownerVersion: { type: integer, minimum: 0 }
+        progress: { $ref: '#/components/schemas/PerTeam' }
+        presence: { $ref: '#/components/schemas/PerTeam' }
+        contested: { type: boolean }
+      examples:
+        - { h3: 891e1928ecfffff, region: 861e1928fffffff, owner: BLUE, ownerVersion: 1,
+            progress: { RED: 0, BLUE: 0, GREEN: 0 }, presence: { RED: 0, BLUE: 50, GREEN: 0 }, contested: false }
+    Stats:
+      type: object
+      required: [activeHexes, tickP99Ms, ticks, trackedPlayers, pingsConsumed, pingsDeadLettered, pingsStale,
+                 pingsWithoutTeam, pingsTooFast, ownersConsumed, eventsConsumed, stateDeadLettered, progressPublished,
+                 capturesPublished, publishFailures, mailboxDropped]
+      properties:
+        activeHexes: { type: integer, minimum: 0, description: 'hex actors alive (no passivation in Week 1)' }
+        tickP99Ms: { type: number, minimum: 0, description: 'p99 of the last 8,192 hex ticks; H6 needs < 20' }
+        ticks: { type: integer, minimum: 0 }
+        trackedPlayers: { type: integer, minimum: 0 }
+        pingsConsumed: { type: integer, minimum: 0 }
+        pingsDeadLettered: { type: integer, minimum: 0 }
+        pingsStale: { type: integer, minimum: 0, description: 'deviceSeq not newer than the last (H5)' }
+        pingsWithoutTeam: { type: integer, minimum: 0, description: 'no PlayerJoined and no interim team' }
+        pingsTooFast: { type: integer, minimum: 0, description: 'faster than 20 km/h' }
+        ownersConsumed: { type: integer, minimum: 0 }
+        eventsConsumed: { type: integer, minimum: 0 }
+        stateDeadLettered: { type: integer, minimum: 0 }
+        progressPublished: { type: integer, minimum: 0 }
+        capturesPublished: { type: integer, minimum: 0, description: 'CaptureCompleted sends, re-sends included' }
+        publishFailures: { type: integer, minimum: 0 }
+        mailboxDropped: { type: integer, minimum: 0, description: 'positions dropped by full hex mailboxes' }

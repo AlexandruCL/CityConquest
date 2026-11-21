@@ -11,6 +11,9 @@ Status: DRAFT, not frozen.
 - `play-draft.md`: the `/play` frames and `GET /v1/hexes`, W5 draft.
 - `schemas/Play*.schema.json`: the four `/play` frames.
 - `mcp/tools.json`: the MCP tool schemas, W5 draft.
+- `schemas/HexProgress.schema.json`: the `hex.progress.v1` record, W3 draft (co-owned with W2).
+- `schemas/PlayerPosition.schema.json`: the `presence.pings.v1` record, W3 draft for W2, who owns it.
+- `openapi/engine.yaml`: zone-engine `/health`, `/v1/stats` and `/v1/hexes/{h3}/live` (design 3.8), W3 draft.
 - `openapi/query.yaml`: the implemented arena-query HTTP and SSE API.
 - `asyncapi/arena-query.yaml`: arena-query Kafka inputs and draft expectations for upcoming producers.
 
@@ -25,3 +28,6 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - the proposal payloads
 - the `/play` frames and the `GET /v1/hexes` response (W5 drafts, owned by W2 and W4)
 - the MCP tool schemas (W5 draft, with W4)
+- `PlayerPosition` (W3 draft, owned by W2): the design's sample fields; `team` and `sanctionVersion` are interim, until the ledger emits `PlayerJoined` and `PlayerSanctioned`
+- `PlayerJoined` and `PlayerSanctioned` (W1): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
+- `HexProgress` (W3 draft, with W2 and W4)
