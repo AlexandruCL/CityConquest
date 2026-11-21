@@ -1,0 +1,141 @@
+package cityconquest.engine.kafka;
+
+import static cityconquest.engine.Team.BLUE;
+import static cityconquest.engine.Team.RED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import cityconquest.engine.Team;
+import cityconquest.engine.hex.Capture;
+import cityconquest.engine.hex.Contributor;
+import cityconquest.engine.hex.HexManager;
+import cityconquest.engine.hex.HexOutbound;
+import cityconquest.engine.hex.HexSnapshot;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class JsonTest {
+    final Json json = new Json();
+    final JsonMapper mapper = JsonMapper.builder().build();
+    static final Path CONTRACTS = Path.of("..", "contracts");
+
+    @Test
+    void readsAPingWithTheFieldsTheEngineNeeds() {
+        String ping = """
+                {"playerId":"pl_0417","team":"BLUE","sanctionVersion":2,"h3":"891e1928ecfffff","deviceSeq":7,
+                 "lat":45.75372,"lon":21.22571,"extra":"ignored"}""";
+        assertThat(json.ping(ping)).isEqualTo(new HexManager.Ping("pl_0417", "891e1928ecfffff", BLUE, 2L, 7L, null));
+        // the design's sample frame (§3.5) has no team: the engine takes it from PlayerJoined
+        String design = """
+                { "type": "PlayerPosition", "playerId": "pl_0417", "deviceSeq": 88213,
+                  "h3": "891e1928ecfffff", "lat": 45.75372, "lon": 21.22571,
+                  "accuracyM": 8.5, "speedKmh": 4.2, "steps": 6, "mockFlag": false,
+                  "deviceTs": "2026-12-09T18:02:11.240Z", "serverTs": "2026-12-09T18:02:11.390Z" }""";
+        assertThat(json.ping(design)).isEqualTo(new HexManager.Ping("pl_0417", "891e1928ecfffff", null, null, 88213L, 4.2));
+    }
+
+    @Test
+    void readsThePlayerEventsTheEngineUsesAndSkipsTheRest() {
+        assertThat(json.event("{\"type\":\"PlayerJoined\",\"aggregateId\":\"pl_1\",\"teamId\":\"GREEN\"}"))
+                .contains(new HexManager.PlayerJoined("pl_1", Team.GREEN));
+        assertThat(json.event("{\"type\":\"PlayerJoined\",\"playerId\":\"pl_2\",\"team\":\"RED\"}"))
+                .contains(new HexManager.PlayerJoined("pl_2", RED));
+        assertThat(json.event("{\"type\":\"PlayerSanctioned\",\"playerId\":\"pl_1\",\"sanctionVersion\":3}"))
+                .contains(new HexManager.PlayerSanctioned("pl_1", 3));
+        assertThat(json.event("{\"type\":\"TeamPointsAwarded\",\"teamId\":\"RED\",\"points\":4}")).isEmpty();
+        assertThatThrownBy(() -> json.event("{\"type\":\"PlayerJoined\",\"playerId\":\"pl_1\",\"teamId\":\"PINK\"}"))
+                .isInstanceOf(Json.InvalidRecord.class);
+        assertThatThrownBy(() -> json.event("{\"type\":\"PlayerSanctioned\",\"playerId\":\"pl_1\"}"))
+                .isInstanceOf(Json.InvalidRecord.class);
+        assertThatThrownBy(() -> json.event("{\"aggregateId\":\"x\"}")).isInstanceOf(Json.InvalidRecord.class);
+    }
+
+    @Test
+    void readsTheLedgerEventFixtures() throws Exception {
+        try (var files = Files.list(CONTRACTS.resolve("fixtures/game.events.v1"))) {
+            for (Path f : files.toList()) assertThat(json.event(Files.readString(f))).as(f.toString()).isEmpty();
+        }
+    }
+
+    @Test
+    void readsTheContractPresenceFixtures() throws Exception {
+        try (var files = Files.list(CONTRACTS.resolve("fixtures/presence.pings.v1"))) {
+            List<Path> all = files.toList();
+            assertThat(all).isNotEmpty();
+            for (Path f : all) assertThat(json.ping(Files.readString(f)).playerId()).isNotBlank();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "not json",
+            "[1]",
+            "{\"team\":\"RED\",\"h3\":\"891e1928ecfffff\"}",
+            "{\"playerId\":\" \",\"team\":\"RED\",\"h3\":\"891e1928ecfffff\"}",
+            "{\"playerId\":\"p\",\"team\":\"PURPLE\",\"h3\":\"891e1928ecfffff\"}",
+            "{\"playerId\":\"p\",\"h3\":\"891e1928ecfffff\",\"deviceSeq\":-1}",
+            "{\"playerId\":\"p\",\"h3\":\"891e1928ecfffff\",\"speedKmh\":\"fast\"}",
+            "{\"playerId\":\"p\",\"team\":\"RED\",\"h3\":\"861e1928fffffff\"}",
+            "{\"playerId\":\"p\",\"team\":\"RED\",\"h3\":\"891e1928ecfffff\",\"sanctionVersion\":-1}",
+            "{\"playerId\":\"p\",\"team\":\"RED\",\"h3\":\"891e1928ecfffff\",\"sanctionVersion\":\"1\"}"
+    })
+    void rejectsPingsItCannotUse(String value) {
+        assertThatThrownBy(() -> json.ping(value)).isInstanceOf(Json.InvalidRecord.class);
+    }
+
+    @Test
+    void readsTheLedgerOwnerFixture() throws Exception {
+        String fixture = Files.readString(CONTRACTS.resolve("fixtures/hex.owners.v1/891ec2a1d23ffff__hex-owner.json"));
+        assertThat(json.owner(fixture)).isEqualTo(new HexManager.Owner("891ec2a1d23ffff", BLUE, 1, false));
+        assertThat(json.owner("{\"h3\":\"891ec2a1d23ffff\",\"ownerTeam\":\"RED\",\"ownerVersion\":4,\"masked\":true}").masked())
+                .isTrue();
+        assertThat(json.owner("{\"h3\":\"891ec2a1d23ffff\",\"ownerTeam\":null,\"ownerVersion\":0}").owner()).isNull();
+        assertThatThrownBy(() -> json.owner("{\"h3\":\"891ec2a1d23ffff\",\"ownerTeam\":\"RED\"}"))
+                .isInstanceOf(Json.InvalidRecord.class);
+    }
+
+    @Test
+    void writesHexProgressWithTheFieldsArenaQueryReads() {
+        var snapshot = new HexSnapshot("891e1928ecfffff", "861e1928fffffff", null, 0,
+                Map.of(RED, 0, BLUE, 40, Team.GREEN, 0), Map.of(RED, 0, BLUE, 2, Team.GREEN, 0), true);
+        JsonNode n = mapper.readTree(json.progress(new HexOutbound.HexProgress(snapshot, 1795255200000L, "2026-11-21T10:00:00Z")));
+
+        assertThat(n.get("type").stringValue()).isEqualTo("HexProgress");
+        assertThat(n.get("h3").stringValue()).isEqualTo("891e1928ecfffff");
+        assertThat(n.get("region").stringValue()).isEqualTo("861e1928fffffff");
+        assertThat(n.get("owner").isNull()).isTrue();
+        assertThat(n.get("ownerVersion").longValue()).isZero();
+        assertThat(n.get("progress").toString()).isEqualTo("{\"RED\":0,\"BLUE\":40,\"GREEN\":0}");
+        assertThat(n.get("presence").toString()).isEqualTo("{\"RED\":0,\"BLUE\":2,\"GREEN\":0}");
+        assertThat(n.get("contested").booleanValue()).isTrue();
+        assertThat(n.get("version").longValue()).isEqualTo(1795255200000L);
+        assertThat(n.get("occurredAt").stringValue()).isEqualTo("2026-11-21T10:00:00Z");
+    }
+
+    @Test
+    void writesCaptureCompletedLikeTheLedgerFixture() throws Exception {
+        var capture = new Capture("cap-891ec2a1d23ffff-0-BLUE", "891ec2a1d23ffff", "861ec2a17ffffff", BLUE, null, 0,
+                List.of(new Contributor("pl_0417", 0), new Contributor("pl_1102", 0)));
+        JsonNode ours = mapper.readTree(json.capture(new HexOutbound.CaptureCompleted(capture, "2026-12-09T18:03:30.004Z")));
+        JsonNode fixture = mapper.readTree(Files.readString(
+                CONTRACTS.resolve("fixtures/game.commands.v1/861ec2a17ffffff__capture-completed-first.json")));
+
+        assertThat(fieldNames(ours)).isEqualTo(fieldNames(fixture));
+        assertThat(ours.get("contributors")).isEqualTo(fixture.get("contributors"));
+        assertThat(ours.get("seenOwnerVersion")).isEqualTo(fixture.get("seenOwnerVersion"));
+        assertThat(ours.get("toTeam")).isEqualTo(fixture.get("toTeam"));
+        assertThat(ours.get("fromTeam")).isEqualTo(fixture.get("fromTeam"));
+    }
+
+    private static List<String> fieldNames(JsonNode n) {
+        return n.propertyNames().stream().sorted().toList();
+    }
+}
