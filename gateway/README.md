@@ -1,0 +1,65 @@
+# presence-gateway (W2)
+
+Phones and bots connect on WS `/play` (port 8082). The gateway turns their positions into `presence.pings.v1` records (design §3.2, §3.12). Vert.x 5, one event loop per core, `com.uber:h3` for the cells.
+
+| Direction | Where | What |
+|---|---|---|
+| in | WS `/play` | `hello`, then `position` frames (`contracts/play-draft.md`, `contracts/asyncapi/play.yaml`) |
+| out | WS `/play` | `welcome` with the resume point (`lastDeviceSeq`, `sessionId`); Week 1 stub `hexProgress` per position |
+| out | `presence.pings.v1`, key playerId | `PlayerPosition` (`contracts/schemas/PlayerPosition.schema.json`) with the cell after hysteresis, `rawH3`, `distanceM`, `serverTs`, `sessionId`, and the interim `team`/`sanctionVersion` from the ledger |
+| out | `presence.pings.dlt` | refused frames as received, reason in `kafka_dlt-exception-message` |
+| call | ledger `GET /v1/players/me` | the player's team, once per player, before `welcome` (`LEDGER_URL`; dev token `Bearer dev-<playerId>`) |
+
+HTTP on the same port: `GET /health`, `GET /v1/stats` (counters: connections, published, dead-lettered, rate-limited, replayed, cell changes).
+
+## Rules
+
+1. The first frame must be `hello`, or the socket is closed with 1008. A second socket of the same player replaces the first (closed with 4000).
+2. `welcome.lastDeviceSeq` is the later of the gateway's last accepted `deviceSeq` and the hello's. A position at or below it is dropped (H5). The gateway keeps this per player across reconnects. It does not survive a gateway restart, so the client's `hello.lastDeviceSeq` matters then.
+3. Rate limit per socket: burst 5, then 1 frame per second. A phone sends every 2 s. Frames over 4 KB close the socket.
+4. Cell: resolution 9 of `lat`/`lon`. Hysteresis: the player moves to a new cell when a position is at least 15 m past the border of the current one, or when 2 positions in a row fall in the same new cell (`Hysteresis`).
+5. A frame that fails the schema checks (not JSON, no `type`, wrong types, `lat` out of range, `deviceTs` not ending in `Z`, …) goes to `presence.pings.dlt`; the socket stays open.
+
+| Variable | Default |
+|---|---|
+| `GATEWAY_PORT` | 8082 |
+| `KAFKA_BOOTSTRAP` | 127.0.0.1:19092 |
+| `LEDGER_URL` | none (no team in the pings) |
+| `GATEWAY_RATE_PER_S`, `GATEWAY_RATE_BURST` | 1, 5 |
+| `GATEWAY_HYSTERESIS_M`, `GATEWAY_HYSTERESIS_FIXES` | 15, 2 |
+| `GATEWAY_STUB_ECHO` | true (Week 1 stub; false once the Week 2 fan-out lands) |
+| `GATEWAY_INSTANCES` | number of cores |
+
+## Run
+
+```sh
+docker compose --env-file .env.example --profile w2 up -d --build --wait
+curl -s http://127.0.0.1:8082/v1/stats
+```
+
+With the engine and W3's bots on the gateway:
+
+```sh
+docker compose --env-file .env.example --profile w2 --profile w3 up -d --build --wait
+docker compose --env-file .env.example --profile bots run --rm bot-swarm --bots 50 --sink ws \
+  --ws-url ws://presence-gateway:8082/play --scenario hex --team BLUE --duration-s 30
+```
+
+The app (`mobile/.env`): `EXPO_PUBLIC_GATEWAY_WS_URL=ws://<host>:8082/play`.
+
+## Verify
+
+Needs JDK 25 and Docker; `GatewayIT` starts Redpanda with Testcontainers.
+
+```sh
+cd gateway && ./mvnw -B clean verify
+```
+
+Without a local JDK 25:
+
+```sh
+docker run --rm --network host -v "$PWD:/src" -v cc-m2:/root/.m2 -v /var/run/docker.sock:/var/run/docker.sock \
+  -e TESTCONTAINERS_HOST_OVERRIDE=localhost -w /src/gateway eclipse-temurin:25-jdk sh ./mvnw -B clean verify
+```
+
+`HysteresisTest` is the Week 1 border-jitter test. `GatewayIT.positionsFromAFakeClientAppearOnTheTopic` is the Week 1 done-when.

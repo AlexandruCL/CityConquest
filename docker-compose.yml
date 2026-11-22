@@ -186,6 +186,27 @@ services:
       timeout: 3s
       retries: 10
 
+  presence-gateway:
+    build: ./gateway
+    profiles: ["w2"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      LEDGER_URL: http://game-ledger:8081
+      GATEWAY_STUB_ECHO: ${GATEWAY_STUB_ECHO:-true}
+    mem_limit: 400m
+    ports: ["127.0.0.1:8082:8082"]
+    networks: [internal]
+    depends_on:
+      redpanda: { condition: service_healthy }
+      redpanda-init: { condition: service_completed_successfully }
+      game-ledger: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8082 && printf 'GET /health HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
   zone-engine:
     build: ./engine
     profiles: ["w3"]
