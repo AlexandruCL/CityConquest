@@ -10,14 +10,14 @@ Phones and bots connect on WS `/play` (port 8082). The gateway turns their posit
 | out | `presence.pings.dlt` | refused frames as received, reason in `kafka_dlt-exception-message` |
 | call | ledger `GET /v1/players/me` | the player's team, once per player, before `welcome` (`LEDGER_URL`; dev token `Bearer dev-<playerId>`) |
 
-HTTP on the same port: `GET /health`, `GET /v1/stats` (counters: connections, published, dead-lettered, rate-limited, replayed, cell changes).
+HTTP on the same port: `GET /health`, `GET /v1/connections/stats` (design §3.8; counters: connections, published, dead-lettered, rate-limited, replayed, cell changes).
 
 ## Rules
 
 1. The first frame must be `hello`, or the socket is closed with 1008. A second socket of the same player replaces the first (closed with 4000).
 2. `welcome.lastDeviceSeq` is the later of the gateway's last accepted `deviceSeq` and the hello's. A position at or below it is dropped (H5). The gateway keeps this per player across reconnects. It does not survive a gateway restart, so the client's `hello.lastDeviceSeq` matters then.
 3. Rate limit per socket: burst 5, then 1 frame per second. A phone sends every 2 s. Frames over 4 KB close the socket.
-4. Cell: resolution 9 of `lat`/`lon`. Hysteresis: the player moves to a new cell when a position is at least 15 m past the border of the current one, or when 2 positions in a row fall in the same new cell (`Hysteresis`).
+4. Cell: resolution 9 of `lat`/`lon`. Hysteresis (design §3.4, H4): the player moves to a new cell after 2 positions in a row at least 15 m inside it (`Hysteresis`). The design's "15 m inside or 2 consecutive positions", read with "or", fails its own H4 test (55 changes in 10 minutes), so both must hold.
 5. A frame that fails the schema checks (not JSON, no `type`, wrong types, `lat` out of range, `deviceTs` not ending in `Z`, …) goes to `presence.pings.dlt`; the socket stays open.
 
 | Variable | Default |
@@ -34,7 +34,7 @@ HTTP on the same port: `GET /health`, `GET /v1/stats` (counters: connections, pu
 
 ```sh
 docker compose --env-file .env.example --profile w2 up -d --build --wait
-curl -s http://127.0.0.1:8082/v1/stats
+curl -s http://127.0.0.1:8082/v1/connections/stats
 ```
 
 With the engine and W3's bots on the gateway:
@@ -62,4 +62,4 @@ docker run --rm --network host -v "$PWD:/src" -v cc-m2:/root/.m2 -v /var/run/doc
   -e TESTCONTAINERS_HOST_OVERRIDE=localhost -w /src/gateway eclipse-temurin:25-jdk sh ./mvnw -B clean verify
 ```
 
-`HysteresisTest` is the Week 1 border-jitter test. `GatewayIT.positionsFromAFakeClientAppearOnTheTopic` is the Week 1 done-when.
+`HysteresisTest` is the Week 1 border-jitter test and H4 (§3.6: 10 m of noise on a border for 10 minutes, at most 2 changes). `GatewayIT.positionsFromAFakeClientAppearOnTheTopic` is the Week 1 done-when.

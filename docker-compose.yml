@@ -195,7 +195,7 @@ services:
       GATEWAY_STUB_ECHO: ${GATEWAY_STUB_ECHO:-true}
     mem_limit: 400m
     ports: ["127.0.0.1:8082:8082"]
-    networks: [internal]
+    networks: [internal, public]
     depends_on:
       redpanda: { condition: service_healthy }
       redpanda-init: { condition: service_completed_successfully }

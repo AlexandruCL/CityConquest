@@ -2,7 +2,7 @@ package cityconquest.gateway;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Counters for {@code GET /v1/stats}. */
+/** Counters for {@code GET /v1/connections/stats}. */
 public final class GatewayMetrics {
     public final AtomicLong connections = new AtomicLong();
     public final AtomicLong hellos = new AtomicLong();

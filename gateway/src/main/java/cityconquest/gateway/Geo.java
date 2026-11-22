@@ -27,8 +27,8 @@ public final class Geo {
     }
 
     /**
-     * How far the point lies from the border of {@code cell}: the shortest distance to any of its edges. Callers ask
-     * for a point outside the cell, so this is how far the player has gone past the border.
+     * How far the point lies from the border of {@code cell}: the shortest distance to any of its edges. For a point
+     * in the cell, how deep inside it is.
      */
     public double metresFromBorder(String cell, double lat, double lon) {
         List<LatLng> ring = h3.cellToBoundary(cell);

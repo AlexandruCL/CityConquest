@@ -41,8 +41,8 @@ operations:
     channel:
       $ref: '#/channels/play'
     summary: >-
-      A position, every 2 s. The gateway computes the resolution-9 cell with hysteresis (15 m or 2 positions in a
-      row) and publishes PlayerPosition on presence.pings.v1, key = playerId. A deviceSeq at or below the resume point
+      A position, every 2 s. The gateway computes the resolution-9 cell with hysteresis (2 positions in a row at
+      least 15 m inside the new cell) and publishes PlayerPosition on presence.pings.v1, key = playerId. A deviceSeq at or below the resume point
       is dropped. A malformed frame goes to presence.pings.dlt. 5 frames at once, then 1 per second.
     messages:
       - $ref: '#/channels/play/messages/position'

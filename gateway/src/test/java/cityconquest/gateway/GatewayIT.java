@@ -201,7 +201,7 @@ class GatewayIT {
                     HttpResponse.BodyHandlers.ofString());
             assertThat(health.statusCode()).isEqualTo(200);
             assertThat(health.body()).contains("\"UP\"");
-            HttpResponse<String> stats = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/stats")).build(),
+            HttpResponse<String> stats = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/connections/stats")).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(JSON.readTree(stats.body()).has("published")).isTrue();
         }

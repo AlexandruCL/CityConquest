@@ -69,6 +69,7 @@ class HysteresisTest {
         assertThat(geo.cell(in[0], in[1])).isEqualTo(a);
         assertThat(geo.cell(out[0], out[1])).isEqualTo(b);
         assertThat(geo.metresFromBorder(a, out[0], out[1])).isBetween(2.5, 3.5);
+        assertThat(geo.metresFromBorder(b, out[0], out[1])).isBetween(2.5, 3.5);
     }
 
     @Test
@@ -80,24 +81,33 @@ class HysteresisTest {
     }
 
     @Test
-    void twoFixesInARowInTheNewCellMoveThePlayer() {
+    void twoFixesInARowFifteenMetresInsideMoveThePlayer() {
         assertThat(fix(-5)).isEqualTo(a);
-        assertThat(fix(5)).isEqualTo(a);
-        assertThat(fix(6)).isEqualTo(b);
+        assertThat(fix(16)).isEqualTo(a);
+        assertThat(fix(17)).isEqualTo(b);
     }
 
     @Test
-    void oneFixFifteenMetresPastTheBorderMovesThePlayer() {
+    void shallowFixesInTheNewCellNeverMoveThePlayer() {
         assertThat(fix(-5)).isEqualTo(a);
-        assertThat(fix(14)).isEqualTo(a);
+        for (int i = 0; i < 20; i++) assertThat(fix(14)).isEqualTo(a);
+    }
+
+    @Test
+    void aShallowFixBreaksTheRun() {
         assertThat(fix(-5)).isEqualTo(a);
-        assertThat(fix(16)).isEqualTo(b);
+        assertThat(fix(20)).isEqualTo(a);
+        assertThat(fix(10)).isEqualTo(a);
+        assertThat(fix(20)).isEqualTo(a);
+        assertThat(fix(20)).isEqualTo(b);
     }
 
     @Test
     void jitterBackFromTheNewCellKeepsTheNewCell() {
         fix(-5);
         fix(20);
+        fix(20);
+        assertThat(h.cell()).isEqualTo(b);
         for (int i = 0; i < 20; i++) {
             assertThat(fix(i % 2 == 0 ? -4 : 3)).isEqualTo(b);
         }
@@ -107,5 +117,22 @@ class HysteresisTest {
     void theFirstFixSetsTheCell() {
         assertThat(fix(2)).isEqualTo(b);
         assertThat(h.cell()).isEqualTo(b);
+    }
+
+    @Test
+    void h4ABotOnTheBorderWithTenMetresOfNoiseForTenMinutesChangesCellAtMostTwice() {
+        // design §3.6 H4; a position every 2 s (§3.12) for 10 minutes, each within 10 m of a point on the border
+        java.util.Random random = new java.util.Random(4);
+        double cos = Math.cos(Math.toRadians(midLat));
+        String last = null;
+        int changes = 0;
+        for (int i = 0; i < 300; i++) {
+            double r = 10 * Math.sqrt(random.nextDouble()), a = 2 * Math.PI * random.nextDouble();
+            double lat = midLat + r * Math.sin(a) / M_PER_DEG, lon = midLon + r * Math.cos(a) / (M_PER_DEG * cos);
+            String cell = h.update(geo.cell(lat, lon), lat, lon);
+            if (last != null && !cell.equals(last)) changes++;
+            last = cell;
+        }
+        assertThat(changes).isLessThanOrEqualTo(2);
     }
 }

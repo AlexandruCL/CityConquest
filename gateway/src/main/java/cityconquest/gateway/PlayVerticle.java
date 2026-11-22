@@ -8,7 +8,7 @@ import io.vertx.core.http.HttpServerRequest;
 
 /**
  * One HTTP server on the gateway port; Vert.x spreads connections over the instances, one event loop each.
- * WS /play, {@code GET /health} and {@code GET /v1/stats}.
+ * WS /play, {@code GET /health} and {@code GET /v1/connections/stats} (design §3.8).
  */
 final class PlayVerticle extends VerticleBase {
     static final int MAX_FRAME_BYTES = 4096; // a position frame is about 200 bytes
@@ -37,7 +37,7 @@ final class PlayVerticle extends VerticleBase {
     private void http(HttpServerRequest req) {
         String body = switch (req.path()) {
             case "/health" -> "{\"status\":\"UP\"}";
-            case "/v1/stats" -> shared.metrics().json();
+            case "/v1/connections/stats" -> shared.metrics().json();
             default -> null;
         };
         if (body == null) {

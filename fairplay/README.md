@@ -8,7 +8,7 @@ What the spike showed:
 
 - `TopologyTestDriver` runs the windowed aggregate with no broker, in about a second for the whole suite.
 - Jackson 3 needs the `tools.jackson:jackson-bom` import: `kafka-streams` brings an older `jackson-annotations`.
-- With tumbling windows, a jump between the last position of one window and the first of the next is missed (`aJumpAcrossAWindowBorderIsMissed`). Week 2 must use hopping windows, or keep the last position per player in a store outside the window.
+- With tumbling windows, a jump between the last position of one window and the first of the next is missed (`aJumpAcrossAWindowBorderIsMissed`). The design asks for per-player sliding windows (§1.1, 30 minutes, §3.6 H12), which Week 2 uses, or it keeps the last position per player in a store outside the window.
 - A late position (inside the grace period) counts but gives no speed.
 
 ```sh
