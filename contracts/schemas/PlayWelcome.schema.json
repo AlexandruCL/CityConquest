@@ -2,14 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/PlayWelcome.schema.json",
   "title": "PlayWelcome",
-  "description": "DRAFT. Reply to hello on WS /play, server to client.",
+  "description": "DRAFT. Reply to hello on WS /play, server to client. presence-gateway (W2) adds the resume point: lastDeviceSeq is the last deviceSeq it took from this player (the later of its own and the hello's), so the client continues above it; positions at or below it are dropped. sessionId is the gateway's id for this socket, copied into every PlayerPosition.",
   "type": "object",
   "required": ["type", "playerId"],
   "properties": {
     "type": { "const": "welcome" },
-    "playerId": { "type": "string" }
+    "playerId": { "type": "string" },
+    "lastDeviceSeq": { "type": "integer", "minimum": 0 },
+    "sessionId": { "type": "string", "minLength": 1 }
   },
   "examples": [
-    { "type": "welcome", "playerId": "pl_0417" }
+    { "type": "welcome", "playerId": "pl_0417", "lastDeviceSeq": 0, "sessionId": "pl_0417-3f9a1c2e" }
   ]
 }

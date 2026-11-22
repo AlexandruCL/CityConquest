@@ -16,6 +16,8 @@ Source: design section 3.5.
 
 zone-engine's own groups and dead letters (W3 draft): `cc-zone-engine` reads `presence.pings.v1` from the latest offset. `cc-zone-engine-bootstrap` reads all of `hex.owners.v1` and `game.events.v1` on every start and commits nothing; the design's "cc-zone-engine (bootstrap)". From `game.events.v1` the engine uses `PlayerJoined` (team) and `PlayerSanctioned` (sanction version). Records it cannot parse go to `presence.pings.v1.cc-zone-engine.dlt`, `hex.owners.v1.cc-zone-engine.dlt` and `game.events.v1.cc-zone-engine.dlt`.
 
+presence-gateway's dead letters (W2 draft): frames it refuses go to `presence.pings.dlt` (3 partitions, 14 days, already in `init-topics.sh`), key = playerId (none before `hello`), value = the frame as received, with the Spring Kafka headers `kafka_dlt-original-topic` (`presence.pings.v1`) and `kafka_dlt-exception-message` (the reason), so arena-query's dead-letter view shows them.
+
 ## Region key
 
 `region` is the H3 resolution-6 parent of the hex (about 36 km2): `h3ToParent(h3, 6)`.

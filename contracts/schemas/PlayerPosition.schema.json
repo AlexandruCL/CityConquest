@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/PlayerPosition.schema.json",
   "title": "PlayerPosition",
-  "description": "DRAFT by W3, for W2 (owner) and W4. Record on presence.pings.v1, key = playerId, written by presence-gateway from a /play position frame. The required fields are the design's sample (section 3.5); h3 is the gateway's cell after hysteresis and serverTs, the receive time, is authoritative (section 3.4). zone-engine reads playerId, h3, deviceSeq (it drops anything not newer, H5) and speedKmh (no captures above 20 km/h); it takes the team from PlayerJoined and the sanction version from PlayerSanctioned on game.events.v1 (section 3.7). team and sanctionVersion are optional interim fields the engine uses until the ledger emits PlayerJoined. W4 also reads sessionId, distanceM and jump (IMPLEMENTATION_PLAN.md section 8). Extra fields are allowed.",
+  "description": "DRAFT by W3, for W2 (owner) and W4. Record on presence.pings.v1, key = playerId, written by presence-gateway from a /play position frame. The required fields are the design's sample (section 3.5); h3 is the gateway's cell after hysteresis and serverTs, the receive time, is authoritative (section 3.4). zone-engine reads playerId, h3, deviceSeq (it drops anything not newer, H5) and speedKmh (no captures above 20 km/h); it takes the team from PlayerJoined and the sanction version from PlayerSanctioned on game.events.v1 (section 3.7). team and sanctionVersion are optional interim fields the engine uses until the ledger emits PlayerJoined. W4 also reads sessionId, distanceM and jump (IMPLEMENTATION_PLAN.md section 8). presence-gateway (W2) writes sessionId (one per socket), rawH3 (the cell before hysteresis), distanceM (metres from the player's previous position, absent on the first) and, from the ledger's GET /v1/players/me, the interim team and sanctionVersion; jump is left to the detector. Extra fields are allowed.",
   "type": "object",
   "required": ["type", "playerId", "deviceSeq", "h3", "lat", "lon", "accuracyM", "speedKmh", "steps", "mockFlag", "deviceTs", "serverTs"],
   "properties": {
@@ -19,6 +19,8 @@
     "deviceTs": { "type": "string", "format": "date-time", "pattern": "Z$" },
     "serverTs": { "type": "string", "format": "date-time", "pattern": "Z$" },
     "sessionId": { "type": "string", "minLength": 1 },
+    "rawH3": { "type": "string", "pattern": "^[0-9a-f]{15}$", "description": "the cell of lat/lon before hysteresis" },
+    "distanceM": { "type": "number", "minimum": 0, "description": "metres from the previous position of the player" },
     "team": { "enum": ["RED", "BLUE", "GREEN"], "description": "interim, until PlayerJoined" },
     "sanctionVersion": { "type": "integer", "minimum": 0, "description": "interim, until PlayerSanctioned" }
   },

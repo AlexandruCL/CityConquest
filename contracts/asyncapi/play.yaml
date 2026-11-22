@@ -1,0 +1,71 @@
+asyncapi: 3.0.0
+info:
+  title: presence-gateway /play
+  version: 0.1.0-draft
+  description: >-
+    DRAFT by W2 (Week 1), finished in Week 3. The WebSocket phones and bots use to send positions and receive hex
+    updates (contracts/play-draft.md). Message schemas are the JSON Schemas in contracts/schemas. Under AUTH=dev the
+    player is named in hello; Keycloak moves it to the handshake token in Week 2.
+servers:
+  local:
+    host: 127.0.0.1:8082
+    protocol: ws
+    description: docker compose profile w2
+channels:
+  play:
+    address: /play
+    messages:
+      hello:
+        $ref: '#/components/messages/hello'
+      position:
+        $ref: '#/components/messages/position'
+      welcome:
+        $ref: '#/components/messages/welcome'
+      hexProgress:
+        $ref: '#/components/messages/hexProgress'
+operations:
+  sendHello:
+    action: receive
+    channel:
+      $ref: '#/channels/play'
+    summary: First frame after the socket opens. Any other first frame closes the socket with 1008.
+    messages:
+      - $ref: '#/channels/play/messages/hello'
+    reply:
+      channel:
+        $ref: '#/channels/play'
+      messages:
+        - $ref: '#/channels/play/messages/welcome'
+  sendPosition:
+    action: receive
+    channel:
+      $ref: '#/channels/play'
+    summary: >-
+      A position, every 2 s. The gateway computes the resolution-9 cell with hysteresis (15 m or 2 positions in a
+      row) and publishes PlayerPosition on presence.pings.v1, key = playerId. A deviceSeq at or below the resume point
+      is dropped. A malformed frame goes to presence.pings.dlt. 5 frames at once, then 1 per second.
+    messages:
+      - $ref: '#/channels/play/messages/position'
+  receiveHexProgress:
+    action: send
+    channel:
+      $ref: '#/channels/play'
+    summary: >-
+      Week 1 stub: one per accepted position, for the player's cell, no progress, "stub": true. Week 2: the fan-out
+      of hex.progress.v1, latest per hex per connection.
+    messages:
+      - $ref: '#/channels/play/messages/hexProgress'
+components:
+  messages:
+    hello:
+      payload:
+        $ref: '../schemas/PlayHello.schema.json'
+    position:
+      payload:
+        $ref: '../schemas/PlayPosition.schema.json'
+    welcome:
+      payload:
+        $ref: '../schemas/PlayWelcome.schema.json'
+    hexProgress:
+      payload:
+        $ref: '../schemas/PlayHexProgress.schema.json'
