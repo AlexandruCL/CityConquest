@@ -1,6 +1,6 @@
 # W2 Edge + Fair-play
 
-**Owner:** _TBD_
+**Owner:** Abud
 **Primary services:** `presence-gateway` (Vert.x, H3, hysteresis), `fairplay-detector` (Kafka Streams, ONNX)
 **Secondary duty:** offline classifier notebook
 
