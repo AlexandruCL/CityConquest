@@ -1,6 +1,6 @@
 # W2 Edge + Fair-play
 
-**Owner:** _TBD_
+**Owner:** Abud
 **Primary services:** `presence-gateway` (Vert.x, H3, hysteresis), `fairplay-detector` (Kafka Streams, ONNX)
 **Secondary duty:** offline classifier notebook
 
@@ -26,7 +26,7 @@ Extracted from [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md). Scope, defin
 
 H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
-> H4 is in the Week 3 "done when" but no task names it. Check the PDF for what H4 covers before Week 3.
+> H4 is in the Week 3 "done when" but no task names it. Checked in the design (§3.6): H4 is GPS jitter at hex borders, prevented by the gateway's hysteresis. Test: a bot standing on a border with 10 m of noise for 10 minutes changes hex at most twice. It is already in Week 1 (`HysteresisTest`). The rule "15 m inside the new cell or 2 consecutive positions" read with "or" fails that test (55 changes), so the gateway requires both: 2 consecutive positions at least 15 m inside the new cell.
 
 ## Dependencies
 

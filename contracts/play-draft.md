@@ -52,6 +52,17 @@ Rules:
 
 A missing or malformed `bbox`, or `res` other than 9, gives 400. The mock also gives 400 for more than 400 cells in the bbox.
 
+## What presence-gateway does (W2, Week 1)
+
+The real gateway (`gateway/`, port 8082) serves the frames above; the AsyncAPI draft is `asyncapi/play.yaml`.
+
+- `welcome` also carries `lastDeviceSeq` and `sessionId` (`schemas/PlayWelcome.schema.json`). `lastDeviceSeq` is the resume point: the later of the gateway's last accepted `deviceSeq` for the player and the `hello`'s `lastDeviceSeq`. A position at or below it is dropped as a replay, so a client that restarts its counter must continue above `welcome.lastDeviceSeq`.
+- Before `welcome` the gateway asks the ledger for the player's team (`GET /v1/players/me`, dev token); positions sent before `welcome` are dropped.
+- A first frame other than `hello` closes the socket with 1008. After `welcome`, a frame that is not JSON, has no `type`, has an unexpected `type` or fails the `position` checks goes to `presence.pings.dlt` with the reason; the socket stays open.
+- A second socket that says `hello` for the same player replaces the first, which is closed with 4000.
+- Rate limit per socket: 5 frames at once, then 1 per second (`GATEWAY_RATE_*`); extra frames are dropped. Frames over 4 KB close the socket.
+- Week 1 stub: after each position the gateway answers a `hexProgress` for the player's cell with `owner` null, no progress, the player present and `"stub": true`. Week 2 replaces it with the fan-out from `hex.progress.v1` (`GATEWAY_STUB_ECHO=false` turns it off).
+
 ## Open point
 
-The design puts the access token in the WebSocket handshake, while `hello` carries `playerId` under `AUTH=dev`. W2 decides how the two meet once Keycloak lands.
+The design puts the access token in the WebSocket handshake, while `hello` carries `playerId` under `AUTH=dev`. W2 decides how the two meet once Keycloak lands (Week 2): the plan is to read the token from the handshake and check that `hello.playerId` matches it.
