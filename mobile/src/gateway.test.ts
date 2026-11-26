@@ -282,3 +282,14 @@ test('lateCloseAfterNetworkLossDoesNotRetryTwice', async () => {
   jest.advanceTimersByTime(60000);
   expect(FakeWebSocket.instances).toHaveLength(2);
 });
+
+test('positionCarriesSteps', async () => {
+  const { gw, ws, welcomed } = setup();
+  await welcomed();
+  gw.sendPosition(FIX, 7);
+  gw.sendPosition(FIX, 3.9);
+  gw.sendPosition(FIX, -2);
+  gw.sendPosition(FIX, NaN);
+  gw.sendPosition(FIX);
+  expect(positions(ws()).map((p) => p.steps)).toEqual([7, 3, 0, 0, 0]);
+});
