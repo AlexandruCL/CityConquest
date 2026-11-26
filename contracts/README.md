@@ -33,3 +33,4 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - `PlayerPosition` (W3 draft, owned by W2): the design's sample fields; `team` and `sanctionVersion` are interim, until the ledger emits `PlayerJoined` and `PlayerSanctioned`. W2 keeps the draft and adds `rawH3` and `distanceM`
 - `PlayerJoined` and `PlayerSanctioned` (W1): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
 - `HexProgress` (W3 draft, with W2 and W4)
+- `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves)
