@@ -3,6 +3,8 @@ package cityconquest.stub;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -13,6 +15,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +25,7 @@ import org.springframework.stereotype.Component;
  * Outside cityconquest.agent so the agent's component scan skips it.
  */
 @Configuration
-@EnableAutoConfiguration
+@EnableAutoConfiguration(exclude = { DataSourceAutoConfiguration.class, FlywayAutoConfiguration.class })
 public class McpStubApplication {
 
     /** Command-line arguments: the agent's application.yml would override plain default properties (server.port). */
@@ -37,6 +41,10 @@ public class McpStubApplication {
 
     /** list_suspicion_cases sleeps this long before answering. */
     public static volatile long delayMs = 0;
+
+    /** When set, list_suspicion_cases counts `entered` down and waits (at most 5 s) for `hold`. */
+    public static volatile CountDownLatch entered;
+    public static volatile CountDownLatch hold;
 
     static final String CASES = """
             { "cases": [
@@ -64,7 +72,27 @@ public class McpStubApplication {
             if (delayMs > 0) {
                 Thread.sleep(delayMs);
             }
+            CountDownLatch e = entered;
+            CountDownLatch h = hold;
+            if (e != null) {
+                e.countDown();
+            }
+            if (h != null) {
+                h.await(5, TimeUnit.SECONDS);
+            }
             return CASES;
+        }
+
+        @McpTool(name = "propose_sanction", description = "Accepts a sanction proposal.")
+        public String proposeSanction(@McpToolParam java.util.List<String> playerIds, @McpToolParam String level,
+                @McpToolParam java.util.List<String> caseIds, @McpToolParam String rationale) {
+            return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
+        }
+
+        @McpTool(name = "propose_case_dismissal", description = "Accepts a dismissal proposal.")
+        public String proposeDismissal(@McpToolParam String pattern, @McpToolParam java.util.List<String> caseIds,
+                @McpToolParam String rationale) {
+            return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
         }
 
         @McpTool(name = "get_known_false_positive_zones", description = "Two canned zones.")

@@ -2,17 +2,21 @@ package cityconquest.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.lang.reflect.Field;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.Map;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -25,12 +29,24 @@ import tools.jackson.databind.json.JsonMapper;
 import cityconquest.stub.McpStubApplication;
 
 /** The agent on a random port against a stub MCP server (the four read tools, three canned cases) started in the test on another random port. */
+@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         // The test classpath carries the MCP server starter; keep it from opening /mcp on the agent.
         properties = "spring.ai.mcp.server.enabled=false")
 class AgentRunIT {
 
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
+
     private static ConfigurableApplicationContext stub;
+
+    /** Command-line arguments that point a second agent context at the test's Postgres. */
+    private static String[] withDb(String... args) {
+        String[] db = { "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                "--spring.datasource.password=" + POSTGRES.getPassword() };
+        return java.util.stream.Stream.concat(java.util.Arrays.stream(args), java.util.Arrays.stream(db)).toArray(String[]::new);
+    }
 
     @BeforeAll
     static void startStub() {
@@ -116,8 +132,8 @@ class AgentRunIT {
     void gatherDeadlineGives502() throws Exception {
         McpStubApplication.delayMs = 5000;
         try (ConfigurableApplicationContext slow = SpringApplication.run(AgentApplication.class,
-                "--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.gather-deadline=500ms",
-                "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port"))) {
+                withDb("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.gather-deadline=500ms",
+                "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port")))) {
             int slowPort = Integer.parseInt(slow.getEnvironment().getProperty("local.server.port"));
 
             HttpResponse<String> response = send(slowPort, "POST", "/v1/runs", "{\"dryRun\":true}");
@@ -174,25 +190,25 @@ class AgentRunIT {
         assertProblem(response);
     }
 
-    /** No run ID comes back on an error and the store is private, so the test reads the controller's map by reflection. */
+    /** No run ID comes back on an error, so the test reads the FAILED run from agentdb. */
     @Test
     void mcpServerDownReturns502AndStoresFailedRun() throws Exception {
         int closedPort;
         try (ServerSocket s = new ServerSocket(0)) {
             closedPort = s.getLocalPort();
         }
+        JdbcClient db = JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        db.sql("DELETE FROM agent_step").update();
+        db.sql("DELETE FROM agent_run").update();
         try (ConfigurableApplicationContext down = SpringApplication.run(AgentApplication.class,
-                "--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.mcp.url=http://localhost:" + closedPort)) {
+                withDb("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.mcp.url=http://localhost:" + closedPort))) {
             int downPort = Integer.parseInt(down.getEnvironment().getProperty("local.server.port"));
 
             HttpResponse<String> response = send(downPort, "POST", "/v1/runs", "{\"dryRun\":true}");
 
             assertThat(response.statusCode()).isEqualTo(502);
             assertProblem(response);
-            Field runs = RunController.class.getDeclaredField("runs");
-            runs.setAccessible(true);
-            assertThat((Map<?, ?>) runs.get(down.getBean(RunController.class))).hasSize(1)
-                    .allSatisfy((id, run) -> assertThat(((RuleLoop.Run) run).status()).isEqualTo("FAILED"));
+            assertThat(db.sql("SELECT status FROM agent_run").query(String.class).list()).containsExactly("FAILED");
         }
     }
 

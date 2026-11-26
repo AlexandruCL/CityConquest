@@ -1,0 +1,207 @@
+package cityconquest.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import cityconquest.stub.McpStubApplication;
+
+/** What a run leaves in agentdb and how the one-run lease behaves, on a real Postgres and the stub MCP server. */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.ai.mcp.server.enabled=false")
+class AgentDbIT {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
+
+    private static ConfigurableApplicationContext stub;
+
+    @BeforeAll
+    static void startStub() {
+        stub = SpringApplication.run(McpStubApplication.class, McpStubApplication.ARGS);
+    }
+
+    @AfterAll
+    static void stopStub() {
+        stub.close();
+    }
+
+    @DynamicPropertySource
+    static void mcpUrl(DynamicPropertyRegistry registry) {
+        registry.add("agent.mcp.url", () -> "http://localhost:" + stub.getEnvironment().getProperty("local.server.port"));
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JdbcClient db;
+
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    @BeforeEach
+    void cleanTables() {
+        for (String table : List.of("agent_step", "agent_run", "proposal_link", "agent_lease")) {
+            db.sql("DELETE FROM " + table).update();
+        }
+    }
+
+    private HttpResponse<String> post(int port, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs"))
+                .header("Accept", "application/json").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> run(String day, boolean dryRun) throws Exception {
+        return post(port, "{\"dryRun\":" + dryRun + ",\"day\":\"" + day + "\"}");
+    }
+
+    private CompletableFuture<HttpResponse<String>> runAsync(String day) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return run(day, true);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private int count(String table) {
+        return db.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
+    }
+
+    @Test
+    void runAndStepsAreStored() throws Exception {
+        HttpResponse<String> response = run("2026-12-09", false);
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        JsonNode created = json.readTree(response.body());
+        String runId = created.get("runId").asString();
+        assertThat(db.sql("SELECT status || '|' || case_count || '|' || dry_run FROM agent_run WHERE id = ?").param(runId)
+                .query(String.class).single()).isEqualTo("COMPLETED|3|false");
+        assertThat(db.sql("SELECT kind || ':' || coalesce(tool, '-') FROM agent_step WHERE run_id = ? ORDER BY seq")
+                .param(runId).query(String.class).list())
+                .containsExactly("GATHER:list_suspicion_cases", "GATHER:get_known_false_positive_zones",
+                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "VALIDATE:-",
+                        "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:-", "REPORT:-");
+        assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);
+        assertThat(db.sql("SELECT dedupe_key FROM proposal_link WHERE run_id = ? ORDER BY dedupe_key").param(runId)
+                .query(String.class).list()).containsExactly("dismiss:ACCURACY@old_town:2026-12-09",
+                        "sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+        HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(json.readTree(get.body())).isEqualTo(created);
+    }
+
+    @Test
+    void secondRunSkipsLinkedKeys() throws Exception {
+        JsonNode first = json.readTree(run("2026-12-10", false).body());
+        JsonNode second = json.readTree(run("2026-12-10", false).body());
+
+        assertThat(first.get("proposals")).hasSize(2);
+        assertThat(second.get("proposals")).isEmpty();
+        assertThat(second.get("skipped")).extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder("sanction:MOCK_FLAG+TELEPORT:2026-12-10", "dismiss:ACCURACY@old_town:2026-12-10");
+        assertThat(second.get("summary").asString()).isEqualTo("3 cases, 0 proposals, 1 unclear, 2 skipped");
+        assertThat(count("proposal_link")).isEqualTo(2);
+    }
+
+    @Test
+    void dryRunStoresNoLinks() throws Exception {
+        JsonNode dry = json.readTree(run("2026-12-11", true).body());
+
+        assertThat(dry.get("proposals")).hasSize(2);
+        assertThat(count("proposal_link")).isZero();
+        assertThat(count("agent_run")).isEqualTo(1);
+        // A later real run for the same day is not skipped.
+        assertThat(json.readTree(run("2026-12-11", false).body()).get("skipped")).isEmpty();
+    }
+
+    @Test
+    void twoConcurrentRunsOneWins() throws Exception {
+        McpStubApplication.entered = new CountDownLatch(1);
+        McpStubApplication.hold = new CountDownLatch(1);
+        try {
+            CompletableFuture<HttpResponse<String>> first = runAsync("2026-12-12");
+            assertThat(McpStubApplication.entered.await(10, TimeUnit.SECONDS)).as("first run reached the stub").isTrue();
+
+            HttpResponse<String> loser = runAsync("2026-12-12").get(10, TimeUnit.SECONDS);
+
+            assertThat(loser.statusCode()).isEqualTo(409);
+            assertThat(json.readTree(loser.body()).get("detail").asString()).isEqualTo("Another run is in progress");
+            McpStubApplication.hold.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+            assertThat(count("agent_run")).isEqualTo(1);
+            assertThat(count("agent_lease")).isZero();
+        } finally {
+            McpStubApplication.hold.countDown();
+            McpStubApplication.entered = null;
+            McpStubApplication.hold = null;
+        }
+    }
+
+    @Test
+    void expiredLeaseIsTakenOver() throws Exception {
+        db.sql("INSERT INTO agent_lease(name, run_id, expires_at) VALUES ('steward', 'run_live', now() + interval '10 minutes')").update();
+        assertThat(run("2026-12-13", true).statusCode()).isEqualTo(409);
+        assertThat(db.sql("SELECT run_id FROM agent_lease").query(String.class).single()).isEqualTo("run_live");
+
+        db.sql("UPDATE agent_lease SET run_id = 'run_dead', expires_at = now() - interval '1 minute'").update();
+
+        assertThat(run("2026-12-13", true).statusCode()).isEqualTo(201);
+        assertThat(count("agent_lease")).isZero();
+    }
+
+    @Test
+    void failedRunReleasesLeaseAndIsStoredFailed() throws Exception {
+        int closedPort;
+        try (ServerSocket s = new ServerSocket(0)) {
+            closedPort = s.getLocalPort();
+        }
+        String[] args = Stream.of("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.mcp.url=http://localhost:" + closedPort,
+                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                "--spring.datasource.password=" + POSTGRES.getPassword()).toArray(String[]::new);
+        try (ConfigurableApplicationContext down = SpringApplication.run(AgentApplication.class, args)) {
+            int downPort = Integer.parseInt(down.getEnvironment().getProperty("local.server.port"));
+
+            assertThat(post(downPort, "{\"dryRun\":true,\"day\":\"2026-12-14\"}").statusCode()).isEqualTo(502);
+        }
+
+        assertThat(db.sql("SELECT status || '|' || summary FROM agent_run").query(String.class).list())
+                .containsExactly("FAILED|MCP server unavailable");
+        assertThat(count("agent_lease")).isZero();
+        // The lease is free again: the next run is not refused.
+        assertThat(run("2026-12-14", true).statusCode()).isEqualTo(201);
+    }
+}
