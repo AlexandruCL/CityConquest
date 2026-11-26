@@ -5,9 +5,10 @@ import { PlayScreen } from './PlayScreen';
 import { fetchHexes } from '../api';
 import { connectGateway } from '../gateway';
 
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 // Jest does not load mobile/.env, so config gets the .env.example values.
 jest.mock('../config', () => ({
-  config: { gatewayWsUrl: 'ws://10.0.2.2:8082/play', queryUrl: 'http://10.0.2.2:8085', playerId: 'pl_0417', teamId: 'BLUE' },
+  config: { gatewayWsUrl: 'ws://10.0.2.2:8082/play', queryUrl: 'http://10.0.2.2:8085', ledgerUrl: 'http://10.0.2.2:8081' },
 }));
 jest.mock('expo-location', () => ({
   Accuracy: { High: 5 },
@@ -54,7 +55,7 @@ test('refusedPermissionShowsThePermissionScreenAndNoMap', async () => {
 });
 
 test('showsFindingYourLocationBeforeTheFirstFix', async () => {
-  await render(<PlayScreen />);
+  await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   expect(screen.getByText('Finding your location')).toBeTruthy();
   expect(screen.queryByTestId('map')).toBeNull();
   await firstFix();
@@ -64,7 +65,7 @@ test('showsFindingYourLocationBeforeTheFirstFix', async () => {
 
 test('failedHexFetchShowsRetryAndRetryFetchesAgain', async () => {
   fetchHexesMock.mockRejectedValueOnce(new Error('HTTP 500'));
-  await render(<PlayScreen />);
+  await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   await firstFix();
   expect(await screen.findByText('Could not load hexes')).toBeTruthy();
   expect(fetchHexesMock).toHaveBeenCalledTimes(1);
@@ -76,7 +77,7 @@ test('failedHexFetchShowsRetryAndRetryFetchesAgain', async () => {
 });
 
 test('showsNotConnectedUntilTheGatewayReportsConnected', async () => {
-  await render(<PlayScreen />);
+  await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   await firstFix();
   expect(screen.getByText('not connected')).toBeTruthy();
   await act(async () => connectMock.mock.calls[0][2].onStatus(true));

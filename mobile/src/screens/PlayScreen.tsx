@@ -8,14 +8,14 @@ import { CaptureRing, PANEL_HEIGHT } from '../components/CaptureRing';
 import { connectGateway } from '../gateway';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
-import type { Fix as GatewayFix, HexProgress, HexState, TeamId } from '../types';
+import type { Fix as GatewayFix, HexProgress, HexState, Player, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
 const ALPHA_35 = '59';
 
 type Fix = { latitude: number; longitude: number };
 
-export function PlayScreen() {
+export function PlayScreen({ player }: { player: Player }) {
   const [fix, setFix] = useState<Fix | null>(null);
   const [hexes, setHexes] = useState<HexState[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -27,7 +27,7 @@ export function PlayScreen() {
   const gateway = useRef<ReturnType<typeof connectGateway> | null>(null);
 
   useEffect(() => {
-    const g = connectGateway(config.gatewayWsUrl, config.playerId, {
+    const g = connectGateway(config.gatewayWsUrl, player.playerId, {
       onStatus: setConnected,
       onHexProgress: (f) => {
         setFrame(f);
@@ -82,7 +82,7 @@ export function PlayScreen() {
     let stale = false;
     setFailed(false);
     setHexes(null);
-    fetchHexes(bboxOf(cells)).then(
+    fetchHexes(bboxOf(cells), player.playerId).then(
       (list) => {
         if (stale) return;
         setOwners({});

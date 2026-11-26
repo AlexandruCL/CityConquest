@@ -1,13 +1,40 @@
 import { config } from './config';
-import type { HexState } from './types';
+import type { HexState, Player } from './types';
 
-export async function fetchHexes(bbox: [number, number, number, number]): Promise<HexState[]> {
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function fetchHexes(bbox: [number, number, number, number], playerId: string): Promise<HexState[]> {
   const res = await fetch(`${config.queryUrl}/v1/hexes?bbox=${bbox.join(',')}&res=9`, {
-    headers: { Authorization: `Bearer dev-${config.playerId}` },
+    headers: { Authorization: `Bearer dev-${playerId}` },
     signal: AbortSignal.timeout(5000),
   });
   if (res.status !== 200) throw new Error(`Hex fetch failed: HTTP ${res.status}`);
   const body: unknown = await res.json();
   if (!Array.isArray(body)) throw new Error('Hex fetch failed: body is not an array');
   return body as HexState[];
+}
+
+export async function joinPlayer(player: Player): Promise<Player> {
+  const res = await fetch(`${config.ledgerUrl}/v1/players`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer dev-${player.playerId}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handle: player.handle, teamId: player.teamId }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.status !== 201 && res.status !== 200) throw new ApiError(res.status, `Join failed: HTTP ${res.status}`);
+  return player;
+}
+
+export async function fetchMe(playerId: string): Promise<Player> {
+  const res = await fetch(`${config.ledgerUrl}/v1/players/me`, {
+    headers: { Authorization: `Bearer dev-${playerId}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.status !== 200) throw new ApiError(res.status, `Profile fetch failed: HTTP ${res.status}`);
+  const b = (await res.json()) as { id: string; handle: string; teamId: Player['teamId'] };
+  return { playerId: b.id, handle: b.handle, teamId: b.teamId };
 }
