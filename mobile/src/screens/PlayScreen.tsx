@@ -8,7 +8,8 @@ import { CaptureRing, PANEL_HEIGHT } from '../components/CaptureRing';
 import { connectGateway } from '../gateway';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
-import type { Fix as GatewayFix, HexProgress, HexState, Player, TeamId } from '../types';
+import { Banner } from '../components/Banner';
+import type { Fix as GatewayFix, GatewayStatus, HexProgress, HexState, Player, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
 const ALPHA_35 = '59';
@@ -20,7 +21,8 @@ export function PlayScreen({ player }: { player: Player }) {
   const [hexes, setHexes] = useState<HexState[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [connected, setConnected] = useState(false);
+  const [status, setStatus] = useState<GatewayStatus>('connecting');
+  const connected = status === 'connected';
   const [owners, setOwners] = useState<Record<string, TeamId | null>>({});
   const [frame, setFrame] = useState<HexProgress | null>(null);
   const lastFix = useRef<GatewayFix | null>(null);
@@ -28,7 +30,7 @@ export function PlayScreen({ player }: { player: Player }) {
 
   useEffect(() => {
     const g = connectGateway(config.gatewayWsUrl, player.playerId, {
-      onStatus: setConnected,
+      onStatus: setStatus,
       onHexProgress: (f) => {
         setFrame(f);
         setOwners((o) => (o[f.h3] === f.owner ? o : { ...o, [f.h3]: f.owner }));
@@ -125,7 +127,8 @@ export function PlayScreen({ player }: { player: Player }) {
       >
         {polygons}
       </MapView>
-      <Text style={styles.status}>{connected ? 'connected' : 'not connected'}</Text>
+      {connected && <Text style={styles.status}>connected</Text>}
+      {status === 'disconnected' && <Banner />}
       <CaptureRing cell={currentCell} frame={frame} />
       {failed && (
         <View style={styles.error}>

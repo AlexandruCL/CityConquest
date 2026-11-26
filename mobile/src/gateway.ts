@@ -1,20 +1,34 @@
-import type { Fix, HexProgress } from './types';
+import { loadDeviceSeq, saveDeviceSeq } from './storage';
+import type { Fix, GatewayStatus, HexProgress } from './types';
 
-export type GatewayHandlers = { onStatus(connected: boolean): void; onHexProgress(frame: HexProgress): void };
+export type GatewayHandlers = { onStatus(status: GatewayStatus): void; onHexProgress(frame: HexProgress): void };
+export type GatewayDeps = {
+  WebSocketImpl?: typeof WebSocket;
+  random?: () => number;
+  loadDeviceSeq?: () => Promise<number>;
+  saveDeviceSeq?: (n: number) => Promise<void>;
+};
 
-const RETRY_MS = 5000;
+export const BACKOFF_BASE_MS = 1000;
+export const BACKOFF_CAP_MS = 30000;
 
 export function connectGateway(
   url: string,
   playerId: string,
   handlers: GatewayHandlers,
-  WebSocketImpl: typeof WebSocket = WebSocket,
+  deps: GatewayDeps = {},
 ): { sendPosition(fix: Fix): void; close(): void } {
+  const WebSocketImpl = deps.WebSocketImpl ?? WebSocket;
+  const random = deps.random ?? Math.random;
+  const load = deps.loadDeviceSeq ?? loadDeviceSeq;
+  const save = deps.saveDeviceSeq ?? saveDeviceSeq;
   let ws: WebSocket | null = null;
   let welcomed = false;
   let closed = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  let deviceSeq = 1;
+  let attempt = 0;
+  let stored = 0; // last deviceSeq sent or loaded
+  let nextSeq = 1;
 
   function open() {
     const socket = new WebSocketImpl(url);
@@ -28,14 +42,24 @@ export function connectGateway(
         welcomed = false;
       }
       if (closed) return;
-      handlers.onStatus(false);
-      retry = setTimeout(open, RETRY_MS);
+      handlers.onStatus('disconnected');
+      retry = setTimeout(open, Math.floor(random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt)));
+      attempt++;
     };
-    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', playerId, lastDeviceSeq: 0 }));
+    socket.onopen = async () => {
+      try {
+        stored = Math.max(stored, await load());
+      } catch {
+        console.warn('gateway: could not load deviceSeq');
+      }
+      if (ws === socket && socket.readyState === 1) {
+        socket.send(JSON.stringify({ type: 'hello', playerId, lastDeviceSeq: stored }));
+      }
+    };
     socket.onclose = lose;
     socket.onerror = lose;
     socket.onmessage = (e) => {
-      let frame: { type?: string };
+      let frame: { type?: string; lastDeviceSeq?: number };
       try {
         frame = JSON.parse(String(e.data));
       } catch {
@@ -43,8 +67,11 @@ export function connectGateway(
         return;
       }
       if (frame?.type === 'welcome') {
+        const server = typeof frame.lastDeviceSeq === 'number' ? frame.lastDeviceSeq : 0;
+        nextSeq = Math.max(stored + 1, server + 1);
+        attempt = 0;
         welcomed = true;
-        handlers.onStatus(true);
+        handlers.onStatus('connected');
       } else if (frame?.type === 'hexProgress') {
         handlers.onHexProgress(frame as HexProgress);
       } else {
@@ -53,15 +80,19 @@ export function connectGateway(
     };
   }
 
+  handlers.onStatus('connecting');
   open();
 
   return {
     sendPosition(fix) {
       if (!ws || !welcomed || ws.readyState !== 1) return;
+      const deviceSeq = nextSeq++;
+      stored = deviceSeq;
+      save(deviceSeq).catch(() => console.warn('gateway: could not save deviceSeq'));
       ws.send(
         JSON.stringify({
           type: 'position',
-          deviceSeq: deviceSeq++,
+          deviceSeq,
           lat: fix.lat,
           lon: fix.lon,
           accuracyM: fix.accuracyM,
