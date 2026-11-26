@@ -138,6 +138,7 @@ The owner's answers only.
 | W2 D1 | One branch `w5/week-2`, one PR; subagents `alex-mobile`, `alex-agent`, `alex-tests` reused with the Week 1 models; mobile and agent tracks in parallel; Alex starts Docker Desktop before WK2-9 | Alex picked the recommendation |
 | W2 D1 | Approved libraries: `@react-navigation/native` 7.x, `@react-navigation/bottom-tabs` 7.x, `react-native-screens`, `react-native-safe-area-context`, `@react-native-async-storage/async-storage`, `expo-sensors` (all MIT, latest releases May to November 2026); the ledger's Postgres, Flyway and Testcontainers stack in `agent/` | Alex's answers above |
 | W2 D1 | A case with exactly `TELEPORT`+`MOCK_FLAG` inside a known false-positive zone whose rules cover both gets the sanction (`SUSPEND_24H`), not a dismissal | Alex picked the recommendation: the mock flag comes from the device, so a zone cannot explain it. `RuleLoop` (`521f1c6`) already checks the sanction rule first |
+| W2 D1 | `expo-network` approved (installed with `npx expo install`). Its network-state listener closes the socket and shows the banner as soon as the phone loses the network; the socket's own close stays the fallback for a dead server | On the AVD, airplane mode gave the WebSocket no close or error event for 4 to 8+ s, so the banner missed "within 3 s"; a no-frame watchdog could flap, since the real gateway sends `hexProgress` only as a fan-out of `hex.progress.v1`. Alex picked the recommendation |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
