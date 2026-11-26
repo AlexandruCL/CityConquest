@@ -103,7 +103,8 @@ export function PlayScreen({ player }: { player: Player }) {
 
   const currentCell = fix ? cellOf(fix.latitude, fix.longitude) : null;
   const cells = useMemo(() => (currentCell ? cellsAround(currentCell) : []), [currentCell]);
-  const boundaries = useMemo(() => cells.map((c) => ({ cell: c, coordinates: boundaryOf(c) })), [cells]);
+  // Sorted so a kept polygon is never moved: react-native-maps Android re-adds a moved one from its cached first-mount options (MapPolygon.getPolygonOptions).
+  const boundaries = useMemo(() => [...cells].sort().map((c) => ({ cell: c, coordinates: boundaryOf(c) })), [cells]);
 
   useEffect(() => {
     if (!cells.length) return;
