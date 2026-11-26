@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
@@ -9,8 +9,9 @@ import { JoinScreen } from './src/screens/JoinScreen';
 import { PlayScreen } from './src/screens/PlayScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { TeamScreen } from './src/screens/TeamScreen';
+import { nextAlerts, type AlertState } from './src/alerts';
 import { loadPlayer } from './src/storage';
-import type { Player } from './src/types';
+import type { HexProgress, Player } from './src/types';
 
 type Permission = 'pending' | 'granted' | 'denied';
 
@@ -19,6 +20,13 @@ const Tab = createBottomTabNavigator();
 export default function App() {
   const [permission, setPermission] = useState<Permission>('pending');
   const [player, setPlayer] = useState<Player | null | undefined>(undefined);
+  const [alertState, setAlertState] = useState<AlertState>({ alerts: [], lastContested: {} });
+  const onFrame = useCallback(
+    (f: HexProgress) => {
+      if (player) setAlertState((s) => nextAlerts(s.alerts, s.lastContested, f, player.teamId, new Date()));
+    },
+    [player],
+  );
 
   useEffect(() => {
     loadPlayer().then(setPlayer, () => setPlayer(null));
@@ -47,8 +55,8 @@ export default function App() {
         <View style={styles.tabs}>
           <NavigationContainer>
             <Tab.Navigator screenOptions={{ tabBarIcon: () => null }}>
-              <Tab.Screen name="Map">{() => <PlayScreen player={player} />}</Tab.Screen>
-              <Tab.Screen name="Team" component={TeamScreen} />
+              <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} />}</Tab.Screen>
+              <Tab.Screen name="Team">{() => <TeamScreen player={player} alerts={alertState.alerts} />}</Tab.Screen>
               <Tab.Screen name="Profile" component={ProfileScreen} />
             </Tab.Navigator>
           </NavigationContainer>

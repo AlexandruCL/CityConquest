@@ -1,5 +1,5 @@
 import { config } from './config';
-import type { HexState, Player } from './types';
+import type { HexState, Player, TeamId } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -38,3 +38,26 @@ export async function fetchMe(playerId: string): Promise<Player> {
   const b = (await res.json()) as { id: string; handle: string; teamId: Player['teamId'] };
   return { playerId: b.id, handle: b.handle, teamId: b.teamId };
 }
+
+export type Rank = { rank: number; id: string; score: number };
+export type Dominance = { h3: string; timeShare: Partial<Record<TeamId, number>>; captures: number; visits: number };
+
+async function getJson<T>(url: string, playerId: string, what: string): Promise<T> {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer dev-${playerId}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.status !== 200) throw new ApiError(res.status, `${what} failed: HTTP ${res.status}`);
+  const body: unknown = await res.json();
+  if (!Array.isArray(body)) throw new Error(`${what} failed: body is not an array`);
+  return body as T;
+}
+
+export const fetchTeamRanks = (playerId: string) =>
+  getJson<Rank[]>(`${config.queryUrl}/v1/leaderboards/teams`, playerId, 'Team ranks');
+
+export const fetchDominance = (from: string, to: string, playerId: string) =>
+  getJson<Dominance[]>(`${config.queryUrl}/v1/stats/dominance?from=${from}&to=${to}&limit=200`, playerId, 'Dominance');
+
+export const fetchPlayerRanks = (playerId: string) =>
+  getJson<Rank[]>(`${config.queryUrl}/v1/leaderboards/players?limit=200`, playerId, 'Player ranks');

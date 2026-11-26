@@ -19,7 +19,7 @@ const ALPHA_35 = '59';
 
 type Fix = { latitude: number; longitude: number };
 
-export function PlayScreen({ player }: { player: Player }) {
+export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: HexProgress) => void }) {
   const [fix, setFix] = useState<Fix | null>(null);
   const [hexes, setHexes] = useState<HexState[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -55,6 +55,7 @@ export function PlayScreen({ player }: { player: Player }) {
       onStatus: setStatus,
       onHexProgress: (f) => {
         setFrame(f);
+        onFrame?.(f);
         setOwners((o) => (o[f.h3] === f.owner ? o : { ...o, [f.h3]: f.owner }));
       },
     });
