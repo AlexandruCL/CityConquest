@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -23,10 +22,13 @@ import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /** Agent v0: gather, group, validate, act. Rule-only, no model call; it only proposes. */
@@ -67,16 +69,23 @@ public class RuleLoop {
 
     record Group(String tool, String level, String pattern, List<Case> cases) {}
 
-    // shortcut: linked dedupe keys live in memory and are lost on restart; WK2-9 moves them to proposal_link.
-    private final Set<String> linked = ConcurrentHashMap.newKeySet();
     private final McpSyncClient mcp;
     private final JsonMapper json;
     private final Duration gatherDeadline;
+    private final AgentStore store;
 
-    public RuleLoop(List<McpSyncClient> mcpClients, JsonMapper json, @Value("${agent.gather-deadline}") Duration gatherDeadline) {
+    @Autowired
+    public RuleLoop(List<McpSyncClient> mcpClients, JsonMapper json, @Value("${agent.gather-deadline}") Duration gatherDeadline,
+                    AgentStore store) {
         this.mcp = mcpClients.getFirst();
         this.json = json;
         this.gatherDeadline = gatherDeadline;
+        this.store = store;
+    }
+
+    // shortcut: no store, so no steps and no links, for RuleLoopTest; remove when that test passes a store.
+    RuleLoop(List<McpSyncClient> mcpClients, JsonMapper json, Duration gatherDeadline) {
+        this(mcpClients, json, gatherDeadline, null);
     }
 
     public Run run(String runId, LocalDate day, boolean dryRun) {
@@ -84,24 +93,34 @@ public class RuleLoop {
         try {
             Gathered gathered = gather(runId, day);
             List<Case> cases = gathered.cases();
+            step(runId, "GATHER", null, null, Map.of("caseCount", cases.size(), "zoneCount", gathered.zones().size()));
             Set<String> unclear = new HashSet<>();
-            List<Group> groups = validate(group(cases, gathered.zones(), unclear), unclear);
+            List<Group> grouped = group(cases, gathered.zones(), unclear);
+            step(runId, "GROUP", null, null, Map.of("groups", grouped, "unclear", List.copyOf(unclear)));
+            List<Group> groups = validate(grouped, unclear);
+            step(runId, "VALIDATE", null, null, Map.of("groups", groups, "unclear", List.copyOf(unclear)));
 
             List<Proposal> proposals = new ArrayList<>();
             List<String> skipped = new ArrayList<>();
             for (Group g : groups) {
                 String key = (g.tool().equals("propose_sanction") ? "sanction:" : "dismiss:") + g.pattern() + ":" + day;
-                if (linked.contains(key)) {
+                if (store != null && store.isLinked(key)) {
                     skipped.add(key);
                 } else if (proposals.size() == MAX_PROPOSALS) {
                     g.cases().forEach(c -> unclear.add(c.caseId()));
                 } else {
-                    proposals.add(dryRun ? proposal(g, key, null, null) : act(g, key));
+                    Proposal p = dryRun ? proposal(g, key, null, null) : act(runId, g, key);
+                    if (p.proposalId() != null && store != null) {
+                        store.link(key, runId, p.tool(), p.proposalId());
+                    }
+                    proposals.add(p);
                 }
             }
+            step(runId, "ACT", null, null, Map.of("proposals", proposals, "skipped", skipped));
             List<String> unclearIds = cases.stream().map(Case::caseId).filter(unclear::contains).toList();
             String summary = cases.size() + " cases, " + proposals.size() + " proposals, "
                     + unclearIds.size() + " unclear, " + skipped.size() + " skipped";
+            step(runId, "REPORT", null, null, Map.of("summary", summary));
             return new Run(runId, "COMPLETED", dryRun, day.toString(), cases.size(), proposals, unclearIds, skipped, summary);
         } finally {
             RUN_ID.remove();
@@ -109,17 +128,23 @@ public class RuleLoop {
     }
 
     Gathered gather(String runId, LocalDate day) {
-        List<Callable<String>> reads = List.of(
-                read(runId, "list_suspicion_cases", Map.of("day", day.toString(), "minScore", 0, "limit", 200)),
-                read(runId, "get_known_false_positive_zones", Map.of()),
-                read(runId, "get_hex_dominance", Map.of("from", day.minusDays(6).toString(), "to", day.toString())),
-                read(runId, "list_proposals", Map.of("sinceDays", 14)));
+        Map<String, Map<String, Object>> args = new LinkedHashMap<>();
+        args.put("list_suspicion_cases", Map.of("day", day.toString(), "minScore", 0, "limit", 200));
+        args.put("get_known_false_positive_zones", Map.of());
+        args.put("get_hex_dominance", Map.of("from", day.minusDays(6).toString(), "to", day.toString()));
+        args.put("list_proposals", Map.of("sinceDays", 14));
+        List<Callable<String>> reads = args.entrySet().stream().map(e -> read(runId, e.getKey(), e.getValue())).toList();
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
         try {
             List<String> out = new ArrayList<>();
             // invokeAll cancels the reads still running at the deadline; get() then throws.
             for (Future<String> f : threads.invokeAll(reads, gatherDeadline.toMillis(), MILLISECONDS)) {
                 out.add(f.get());
+            }
+            // Recorded here, on the run's thread, so seq follows the call order.
+            int i = 0;
+            for (Map.Entry<String, Map<String, Object>> e : args.entrySet()) {
+                step(runId, "GATHER", e.getKey(), e.getValue(), output(out.get(i++)));
             }
             Cases cases = json.readValue(out.get(0), Cases.class);
             Zones zones = json.readValue(out.get(1), Zones.class);
@@ -130,6 +155,9 @@ public class RuleLoop {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new GatherFailed(e);
+        } catch (DataAccessException e) {
+            // agentdb failed while recording a step: not an MCP failure, so not a 502.
+            throw e;
         } catch (Exception e) {
             throw new GatherFailed(e);
         } finally {
@@ -197,7 +225,7 @@ public class RuleLoop {
         return sanctions;
     }
 
-    private Proposal act(Group g, String key) {
+    private Proposal act(String runId, Group g, String key) {
         Map<String, Object> args = new LinkedHashMap<>();
         if (g.level() != null) {
             args.put("playerIds", players(g));
@@ -207,18 +235,37 @@ public class RuleLoop {
         }
         args.put("caseIds", g.cases().stream().map(Case::caseId).toList());
         args.put("rationale", rationale(g));
+        CallToolResult result;
         try {
-            CallToolResult result = mcp.callTool(new CallToolRequest(g.tool(), args));
-            if (Boolean.TRUE.equals(result.isError())) {
-                return proposal(g, key, null, text(result));
-            }
+            result = mcp.callTool(new CallToolRequest(g.tool(), args));
+        } catch (RuntimeException e) {
+            step(runId, "ACT", g.tool(), args, Map.of("error", String.valueOf(e.getMessage())));
+            return proposal(g, key, null, String.valueOf(e.getMessage()));
+        }
+        step(runId, "ACT", g.tool(), args, output(text(result)));
+        if (Boolean.TRUE.equals(result.isError())) {
+            return proposal(g, key, null, text(result));
+        }
+        try {
             String proposalId = json.readTree(text(result)).path("proposalId").asString(null);
-            if (proposalId != null) {
-                linked.add(key);
-            }
             return proposal(g, key, proposalId, proposalId == null ? "No proposalId in the answer" : null);
         } catch (RuntimeException e) {
             return proposal(g, key, null, String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void step(String runId, String kind, String tool, Object input, Object output) {
+        if (store != null) {
+            store.step(runId, kind, tool, input, output);
+        }
+    }
+
+    /** A tool's text as JSON when it parses, else as a JSON string. */
+    private Object output(String text) {
+        try {
+            return json.readTree(text);
+        } catch (JacksonException e) {
+            return text;
         }
     }
 

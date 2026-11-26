@@ -4,10 +4,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,14 +22,12 @@ public class RunController {
 
     public record RunRequest(Boolean dryRun, String day) {}
 
-    // shortcut: runs live in memory and are lost on restart; WK2-9 moves them to agentdb.
-    private final Map<String, Run> runs = new ConcurrentHashMap<>();
-    // shortcut: one run at a time in this process only; WK2-9 replaces it with the agent_lease row.
-    private final AtomicBoolean running = new AtomicBoolean();
     private final RuleLoop loop;
+    private final AgentStore store;
 
-    public RunController(RuleLoop loop) {
+    public RunController(RuleLoop loop, AgentStore store) {
         this.loop = loop;
+        this.store = store;
     }
 
     @PostMapping("/v1/runs")
@@ -47,29 +42,31 @@ public class RunController {
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "day must be YYYY-MM-DD");
         }
-        if (!running.compareAndSet(false, true)) {
+        String runId = "run_" + UUID.randomUUID();
+        if (!store.takeLease(runId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Another run is in progress");
         }
-        String runId = "run_" + UUID.randomUUID();
         try {
-            Run run = loop.run(runId, day, request.dryRun());
-            runs.put(runId, run);
+            store.insertRun(runId, day, request.dryRun());
+            Run run;
+            try {
+                run = loop.run(runId, day, request.dryRun());
+            } catch (RuntimeException e) {
+                boolean mcpDown = e instanceof RuleLoop.GatherFailed;
+                store.finishRun(new Run(runId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(),
+                        mcpDown ? "MCP server unavailable" : "Run failed"));
+                throw mcpDown ? new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e) : e;
+            }
+            store.finishRun(run);
             return run;
-        } catch (RuleLoop.GatherFailed e) {
-            runs.put(runId, new Run(runId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(),
-                    "MCP server unavailable"));
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e);
         } finally {
-            running.set(false);
+            store.releaseLease(runId);
         }
     }
 
     @GetMapping("/v1/runs/{id}")
     public Run get(@PathVariable String id) {
-        Run run = runs.get(id);
-        if (run == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Run " + id + " not found");
-        }
-        return run;
+        return store.findRun(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Run " + id + " not found"));
     }
 }
