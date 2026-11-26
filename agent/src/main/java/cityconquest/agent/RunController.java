@@ -2,19 +2,13 @@ package cityconquest.agent;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import io.modelcontextprotocol.client.McpSyncClient;
-import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
-import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
-import io.modelcontextprotocol.spec.McpSchema.TextContent;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,36 +18,50 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import cityconquest.agent.RuleLoop.Run;
+
 @RestController
 public class RunController {
 
-    public record RunRequest(Boolean dryRun) {}
+    public record RunRequest(Boolean dryRun, String day) {}
 
-    public record Run(String runId, String status, boolean dryRun, int caseCount, String summary) {}
-
-    // shortcut: runs live in memory and are lost on restart; agentdb holds them from Week 2.
+    // shortcut: runs live in memory and are lost on restart; WK2-9 moves them to agentdb.
     private final Map<String, Run> runs = new ConcurrentHashMap<>();
-    private final McpSyncClient mcp;
-    private final ChatClient chat;
-    private final JsonMapper json;
+    // shortcut: one run at a time in this process only; WK2-9 replaces it with the agent_lease row.
+    private final AtomicBoolean running = new AtomicBoolean();
+    private final RuleLoop loop;
 
-    public RunController(List<McpSyncClient> mcpClients, ChatClient.Builder chat, JsonMapper json) {
-        this.mcp = mcpClients.getFirst();
-        this.chat = chat.build();
-        this.json = json;
+    public RunController(RuleLoop loop) {
+        this.loop = loop;
     }
 
     @PostMapping("/v1/runs")
     @ResponseStatus(HttpStatus.CREATED)
     public Run create(@RequestBody(required = false) RunRequest request) {
-        if (request == null || !Boolean.TRUE.equals(request.dryRun())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only dryRun=true is supported in Week 1");
+        if (request == null || request.dryRun() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dryRun is required");
         }
-        int caseCount = countCases();
-        String summary = chat.prompt().user("Review the " + caseCount + " cases listed for yesterday.").call().content();
-        Run run = new Run("run_" + UUID.randomUUID(), "COMPLETED", true, caseCount, summary);
-        runs.put(run.runId(), run);
-        return run;
+        LocalDate day;
+        try {
+            day = request.day() == null ? LocalDate.now(ZoneOffset.UTC).minusDays(1) : LocalDate.parse(request.day());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "day must be YYYY-MM-DD");
+        }
+        if (!running.compareAndSet(false, true)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Another run is in progress");
+        }
+        String runId = "run_" + UUID.randomUUID();
+        try {
+            Run run = loop.run(runId, day, request.dryRun());
+            runs.put(runId, run);
+            return run;
+        } catch (RuleLoop.GatherFailed e) {
+            runs.put(runId, new Run(runId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(),
+                    "MCP server unavailable"));
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e);
+        } finally {
+            running.set(false);
+        }
     }
 
     @GetMapping("/v1/runs/{id}")
@@ -63,22 +71,5 @@ public class RunController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Run " + id + " not found");
         }
         return run;
-    }
-
-    private int countCases() {
-        try {
-            CallToolResult result = mcp.callTool(new CallToolRequest("list_suspicion_cases", Map.of(
-                    "day", LocalDate.now(ZoneOffset.UTC).minusDays(1).toString(), "minScore", 0.5, "limit", 200)));
-            if (Boolean.TRUE.equals(result.isError()) || !(result.content().getFirst() instanceof TextContent text)) {
-                throw new IllegalStateException("list_suspicion_cases failed: " + result.content());
-            }
-            JsonNode cases = json.readTree(text.text()).get("cases");
-            if (cases == null || !cases.isArray()) {
-                throw new IllegalStateException("list_suspicion_cases returned no cases array");
-            }
-            return cases.size();
-        } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e);
-        }
     }
 }

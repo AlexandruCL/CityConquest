@@ -50,6 +50,8 @@ management:
       exposure:
         include: health
 agent:
+  # Total deadline of the four gather reads (design §3.10).
+  gather-deadline: 20s
   mcp:
     url: ${MCP_URL:http://localhost:8090}
   llm:
