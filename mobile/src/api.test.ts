@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { render, waitFor } from '@testing-library/react-native';
+import { TeamScreen } from './screens/TeamScreen';
 import { ApiError, fetchHexes, fetchMe, joinPlayer } from './api';
 import { config } from './config';
 
@@ -5,6 +8,8 @@ import { config } from './config';
 jest.mock('./config', () => ({
   config: { gatewayWsUrl: 'ws://10.0.2.2:8082/play', queryUrl: 'http://10.0.2.2:8085', ledgerUrl: 'http://10.0.2.2:8081' },
 }));
+
+jest.mock('@react-navigation/native', () => ({ useFocusEffect: (cb: () => void) => require('react').useEffect(cb, [cb]) }));
 
 const BBOX: [number, number, number, number] = [21.2, 45.7, 21.3, 45.8];
 const fetchMock = jest.fn();
@@ -64,4 +69,19 @@ test('errorsCarryStatus', async () => {
   await expect(joinPlayer(PLAYER)).rejects.toBeInstanceOf(ApiError);
   reply(404, {});
   await expect(fetchMe('pl_0417')).rejects.toMatchObject({ status: 404 });
+});
+
+test('dominanceAsksSevenDaysUtc', async () => {
+  // Only Date is faked; 23:30 UTC is already the next day in UTC+2, so a local-date bug would show.
+  jest.useFakeTimers({
+    now: new Date('2026-11-26T23:30:00Z'),
+    doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'hrtime'],
+  });
+  try {
+    reply(200, []);
+    await render(createElement(TeamScreen, { player: { playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }, alerts: [] }));
+    await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`${config.queryUrl}/v1/stats/dominance?from=2026-11-20&to=2026-11-26&limit=200`));
+  } finally {
+    jest.useRealTimers();
+  }
 });
