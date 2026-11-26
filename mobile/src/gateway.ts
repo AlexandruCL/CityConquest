@@ -19,7 +19,7 @@ export function connectGateway(
   playerId: string,
   handlers: GatewayHandlers,
   deps: GatewayDeps = {},
-): { sendPosition(fix: Fix): void; close(): void } {
+): { sendPosition(fix: Fix, steps?: number): void; close(): void } {
   const WebSocketImpl = deps.WebSocketImpl ?? WebSocket;
   const random = deps.random ?? Math.random;
   const load = deps.loadDeviceSeq ?? loadDeviceSeq;
@@ -95,7 +95,7 @@ export function connectGateway(
   open();
 
   return {
-    sendPosition(fix) {
+    sendPosition(fix, steps = 0) {
       if (!ws || !welcomed || ws.readyState !== 1) return;
       const deviceSeq = nextSeq++;
       stored = deviceSeq;
@@ -108,7 +108,7 @@ export function connectGateway(
           lon: fix.lon,
           accuracyM: fix.accuracyM,
           speedKmh: Number.isFinite(fix.speedKmh) && fix.speedKmh > 0 ? fix.speedKmh : 0,
-          steps: 0,
+          steps: Number.isFinite(steps) && steps > 0 ? Math.floor(steps) : 0,
           mockFlag: fix.mockFlag,
           deviceTs: new Date().toISOString(),
         }),

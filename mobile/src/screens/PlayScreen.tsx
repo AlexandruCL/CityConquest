@@ -6,6 +6,7 @@ import { fetchHexes } from '../api';
 import { config } from '../config';
 import { CaptureRing, PANEL_HEIGHT } from '../components/CaptureRing';
 import { connectGateway } from '../gateway';
+import { startSteps, type Steps } from '../steps';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
 import { Banner } from '../components/Banner';
@@ -27,6 +28,21 @@ export function PlayScreen({ player }: { player: Player }) {
   const [frame, setFrame] = useState<HexProgress | null>(null);
   const lastFix = useRef<GatewayFix | null>(null);
   const gateway = useRef<ReturnType<typeof connectGateway> | null>(null);
+  const steps = useRef<Steps | null>(null);
+  const [stepsOff, setStepsOff] = useState(false);
+
+  useEffect(() => {
+    let stopped = false;
+    startSteps().then((s) => {
+      if (stopped) return s.stop();
+      steps.current = s;
+      setStepsOff(!s.available);
+    });
+    return () => {
+      stopped = true;
+      steps.current?.stop();
+    };
+  }, []);
 
   useEffect(() => {
     const g = connectGateway(config.gatewayWsUrl, player.playerId, {
@@ -38,7 +54,7 @@ export function PlayScreen({ player }: { player: Player }) {
     });
     gateway.current = g;
     let timer: ReturnType<typeof setInterval> | undefined;
-    const tick = () => lastFix.current && g.sendPosition(lastFix.current);
+    const tick = () => lastFix.current && g.sendPosition(lastFix.current, steps.current?.take() ?? 0);
     const sync = (state: string) => {
       clearInterval(timer);
       timer = state === 'active' ? setInterval(tick, 2000) : undefined;
@@ -113,6 +129,7 @@ export function PlayScreen({ player }: { player: Player }) {
       <View style={styles.centre}>
         {connected && <Text style={styles.status}>connected</Text>}
         {status === 'disconnected' && <Banner />}
+        {stepsOff && <Text style={styles.note}>Step counter off</Text>}
         <Text style={styles.text}>Finding your location</Text>
       </View>
     );
@@ -130,6 +147,7 @@ export function PlayScreen({ player }: { player: Player }) {
       </MapView>
       {connected && <Text style={styles.status}>connected</Text>}
       {status === 'disconnected' && <Banner />}
+      {stepsOff && <Text style={styles.note}>Step counter off</Text>}
       <CaptureRing cell={currentCell} frame={frame} />
       {failed && (
         <View style={styles.error}>
@@ -147,6 +165,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, alignSelf: 'stretch' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   status: { position: 'absolute', top: 48, left: 16, fontSize: 14, padding: 4, backgroundColor: '#fff' },
+  note: { position: 'absolute', top: 76, left: 16, fontSize: 12, padding: 4, backgroundColor: '#fff' },
   text: { fontSize: 18, textAlign: 'center' },
   error: {
     position: 'absolute',
