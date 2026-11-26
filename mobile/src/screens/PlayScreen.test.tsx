@@ -5,7 +5,6 @@ import { PlayScreen } from './PlayScreen';
 import { fetchHexes } from '../api';
 import { connectGateway } from '../gateway';
 
-jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 // Jest does not load mobile/.env, so config gets the .env.example values.
 jest.mock('../config', () => ({
   config: { gatewayWsUrl: 'ws://10.0.2.2:8082/play', queryUrl: 'http://10.0.2.2:8085', ledgerUrl: 'http://10.0.2.2:8081' },
