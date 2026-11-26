@@ -77,6 +77,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "zone": {
+                "type": "string",
+                "description": "Known false-positive zone the case's evidence lies in, by name from get_known_false_positive_zones; absent when none"
               }
             }
           }

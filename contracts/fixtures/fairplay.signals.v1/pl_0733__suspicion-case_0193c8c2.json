@@ -1,0 +1,16 @@
+{
+  "type": "SuspicionRaised",
+  "caseId": "case_0193c8c2",
+  "playerId": "pl_0733",
+  "ruleHits": [
+    "ACCURACY"
+  ],
+  "evidenceIds": [
+    "pos_91007"
+  ],
+  "modelScore": 0.62,
+  "occurredAt": "2026-12-09T03:00:00Z",
+  "day": "2026-12-09",
+  "featureSummary": "accuracy above 60 m in the old town",
+  "zone": "old_town"
+}

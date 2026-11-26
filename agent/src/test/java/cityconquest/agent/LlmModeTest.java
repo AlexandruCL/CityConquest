@@ -11,7 +11,7 @@ class LlmModeTest {
     void anyModeButCannedRefusesToStart() {
         for (String mode : new String[] {"live", "openai", "CANNED"}) {
             assertThatThrownBy(() -> SpringApplication.run(AgentApplication.class,
-                    "--server.port=0", "--agent.llm.mode=" + mode, "--agent.mcp.url=http://localhost:1"))
+                    "--server.port=0", "--spring.flyway.enabled=false", "--agent.llm.mode=" + mode, "--agent.mcp.url=http://localhost:1"))
                     .rootCause().hasMessage("Only LLM_MODE=canned is supported in Week 1");
         }
     }

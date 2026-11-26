@@ -1,0 +1,16 @@
+{
+  "type": "SuspicionRaised",
+  "caseId": "case_0193c8b7",
+  "playerId": "pl_1102",
+  "ruleHits": [
+    "SPEED"
+  ],
+  "evidenceIds": [
+    "pos_90122",
+    "pos_90123"
+  ],
+  "modelScore": 0.81,
+  "occurredAt": "2026-12-09T03:00:00Z",
+  "day": "2026-12-09",
+  "featureSummary": "38 km/h for 6 min on foot"
+}

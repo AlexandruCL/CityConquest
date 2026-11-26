@@ -2,7 +2,11 @@
 
 Status: DRAFT by W5, for W2 and W4 at the workshop.
 
-The mock in `mobile/dev/` serves exactly this: `/play` on 8082 and `/v1/hexes` on 8085, the design's ports for the gateway and the query service.
+The mock in `mobile/dev/` serves exactly this: `/play` on 8082 and `/v1/hexes` on 8085, the design's ports for the gateway and the query service. It also stands in for the ledger on 8081 and serves three more query routes on 8085:
+
+- Ledger (8081), bearer `dev-<playerId>` required (401 without): `POST /v1/players` body `{handle, teamId}` gives 201 with the ledger `Player`, 409 for a taken handle (compared without case) or a caller who already joined, 400 for a handle outside 3 to 20 characters or an unknown team; `GET /v1/players/me` gives 200 or 404. Errors are `application/problem+json` with `status`, `title` and `detail`.
+- Query (8085): `GET /v1/leaderboards/teams` (RED 120, BLUE 90, GREEN 30), `GET /v1/leaderboards/players` (the joined players, score 0), `GET /v1/stats/dominance` (the cells the mock owns, `timeShare` 1 for the owner).
+- Resume rule: `welcome` carries `lastDeviceSeq` = the later of the last `deviceSeq` the mock accepted for the player and `hello.lastDeviceSeq`, plus `sessionId` `mock-<n>`. A position at or below that point is dropped and logged.
 
 ## WS /play
 

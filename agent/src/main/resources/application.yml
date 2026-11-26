@@ -13,6 +13,13 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  # Runs, steps, proposal links and the run lease live in agentdb on readdb; the agent writes no other database.
+  datasource:
+    url: ${AGENTDB_URL:jdbc:postgresql://localhost:5433/agentdb}
+    username: ${AGENTDB_USER:cc}
+    password: ${READDB_PASSWORD:cc}
+  flyway:
+    locations: classpath:db/migration
   ai:
     model:
       # The ChatModel bean is CannedChatModel. No OpenAI model is built in Week 1: each needs a key.
@@ -50,6 +57,8 @@ management:
       exposure:
         include: health
 agent:
+  # Total deadline of the four gather reads (design §3.10).
+  gather-deadline: 20s
   mcp:
     url: ${MCP_URL:http://localhost:8090}
   llm:

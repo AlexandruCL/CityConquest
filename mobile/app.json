@@ -30,6 +30,12 @@
           "isIosBackgroundLocationEnabled": false,
           "locationWhenInUsePermission": "CityConquest uses your location to show where you are on the map."
         }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "CityConquest counts your steps to check that your moves are real."
+        }
       ]
     ]
   }

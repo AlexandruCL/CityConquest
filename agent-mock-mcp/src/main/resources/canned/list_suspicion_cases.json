@@ -7,5 +7,5 @@
     "featureSummary": "38 km/h for 6 min on foot", "evidenceIds": ["pos_90122", "pos_90123"] },
   { "caseId": "case_0193c8c2", "playerId": "pl_0733", "day": "2026-12-09",
     "ruleHits": ["ACCURACY"], "modelScore": 0.62,
-    "featureSummary": "accuracy above 60 m in the old town", "evidenceIds": ["pos_91007"] }
+    "featureSummary": "accuracy above 60 m in the old town", "evidenceIds": ["pos_91007"], "zone": "old_town" }
 ] }

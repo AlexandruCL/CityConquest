@@ -1,0 +1,17 @@
+{
+  "type": "SuspicionRaised",
+  "caseId": "case_0193c8a1",
+  "playerId": "pl_0417",
+  "ruleHits": [
+    "TELEPORT",
+    "MOCK_FLAG"
+  ],
+  "evidenceIds": [
+    "pos_88213",
+    "pos_88214"
+  ],
+  "modelScore": 0.97,
+  "occurredAt": "2026-12-09T03:00:00Z",
+  "day": "2026-12-09",
+  "featureSummary": "jump 5.2 km in 8 s, mock flag on"
+}

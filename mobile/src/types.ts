@@ -3,3 +3,5 @@ export type HexState = { h3: string; ownerTeam: TeamId | null; ownerVersion: num
 export type HexProgress = { type: 'hexProgress'; h3: string; owner: TeamId | null; contested: boolean;
   progress: Record<TeamId, number>; presence: Record<TeamId, number> };
 export type Fix = { lat: number; lon: number; accuracyM: number; speedKmh: number; mockFlag: boolean };
+export type Player = { playerId: string; handle: string; teamId: TeamId };
+export type GatewayStatus = 'connecting' | 'connected' | 'disconnected';

@@ -1,0 +1,9 @@
+# W5: opens the three services the phones call to the laptop's Wi-Fi, for the real-phone walk only.
+# docker compose -f docker-compose.yml -f docker-compose.lan.yml --profile w2 --profile w3 --profile w4 up -d --wait
+services:
+  game-ledger:
+    ports: !override ["0.0.0.0:8081:8081"]
+  presence-gateway:
+    ports: !override ["0.0.0.0:8082:8082"]
+  arena-query:
+    ports: !override ["0.0.0.0:8085:8085"]

@@ -263,11 +263,14 @@ services:
       MCP_URL: ${STEWARD_MCP_URL:-http://agent-mock-mcp:8090}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       LLM_MODE: canned
+      AGENTDB_URL: jdbc:postgresql://readdb:5432/agentdb
+      READDB_PASSWORD: ${READDB_PASSWORD}
     mem_limit: 300m
     ports: ["127.0.0.1:8091:8091"]
     networks: [internal]
     depends_on:
       agent-mock-mcp: { condition: service_healthy }
+      readdb: { condition: service_healthy }
     healthcheck:
       test:
         - CMD
