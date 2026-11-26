@@ -57,7 +57,7 @@ export default function App() {
             <Tab.Navigator screenOptions={{ tabBarIcon: () => null }}>
               <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} />}</Tab.Screen>
               <Tab.Screen name="Team">{() => <TeamScreen player={player} alerts={alertState.alerts} />}</Tab.Screen>
-              <Tab.Screen name="Profile" component={ProfileScreen} />
+              <Tab.Screen name="Profile">{() => <ProfileScreen player={player} />}</Tab.Screen>
             </Tab.Navigator>
           </NavigationContainer>
         </View>
