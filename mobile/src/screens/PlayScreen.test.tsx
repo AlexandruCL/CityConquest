@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import App from '../../App';
@@ -89,4 +90,34 @@ test('showsBannerWhileDisconnectedAndConnectedLabelWhenConnected', async () => {
   await status('connected');
   expect(banner()).toBeNull();
   expect(screen.getByText('connected')).toBeTruthy();
+});
+
+test('safetyOverlayShowsAndPositionsContinue', async () => {
+  jest.useFakeTimers();
+  const realState = AppState.currentState;
+  (AppState as { currentState: unknown }).currentState = 'active'; // the Jest AppState mock makes it a function, so no send timer would start
+  try {
+    const sendPosition = jest.fn();
+    connectMock.mockReturnValue({ sendPosition, close: jest.fn() });
+    await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
+    const fast = (t: number) =>
+      act(async () => {
+        onFix({ coords: { latitude: 45.75372, longitude: 21.22571, accuracy: 8, speed: 10 }, mocked: false, timestamp: t }); // 36 km/h
+      });
+    await fast(0);
+    expect(screen.queryByText('Captures paused. Look up.')).toBeNull();
+    await fast(2000);
+    expect(screen.getByText('Captures paused. Look up.')).toBeTruthy();
+    expect(screen.getByText('You are moving faster than 20 km/h.')).toBeTruthy();
+    expect(screen.getByText('Captures paused. Look up.').parent?.props.accessibilityRole).toBe('alert'); // a plain View is not an accessible element, so getByRole skips it
+    expect(screen.getByTestId('map')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(4000);
+    });
+    expect(sendPosition).toHaveBeenCalled();
+    expect(sendPosition.mock.calls[0][0]).toMatchObject({ lat: 45.75372, lon: 21.22571 });
+  } finally {
+    jest.useRealTimers();
+    (AppState as { currentState: unknown }).currentState = realState;
+  }
 });
