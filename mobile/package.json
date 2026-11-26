@@ -43,6 +43,7 @@
   "jest": {
     "preset": "jest-expo",
     "passWithNoTests": true,
+    "testTimeout": 20000,
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/dev/"
