@@ -75,11 +75,18 @@ test('failedHexFetchShowsRetryAndRetryFetchesAgain', async () => {
   expect(screen.queryByText('Could not load hexes')).toBeNull();
 });
 
-test('showsNotConnectedUntilTheGatewayReportsConnected', async () => {
+test('showsBannerWhileDisconnectedAndConnectedLabelWhenConnected', async () => {
   await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   await firstFix();
-  expect(screen.getByText('not connected')).toBeTruthy();
-  await act(async () => connectMock.mock.calls[0][2].onStatus(true));
+  const status = (s: string) => act(async () => connectMock.mock.calls[0][2].onStatus(s));
+  const banner = () => screen.queryByText(/Disconnected\. Reconnecting/);
+  await status('connecting');
+  expect(banner()).toBeNull();
+  expect(screen.queryByText('connected')).toBeNull();
+  await status('disconnected');
+  expect(banner()).toBeTruthy();
+  expect(screen.queryByText('connected')).toBeNull();
+  await status('connected');
+  expect(banner()).toBeNull();
   expect(screen.getByText('connected')).toBeTruthy();
-  expect(screen.queryByText('not connected')).toBeNull();
 });
