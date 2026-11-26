@@ -185,3 +185,12 @@ What other lanes built that W5 uses or must match. W4 (Capa) pushed branch `w4` 
 - Expo Go hides a grant made in the system settings after "Don't allow"; `adb shell pm clear host.exp.exponent` brings the permission dialog back.
 - Screenshots: `adb -s emulator-5554 exec-out screencap -p > shot.png` (in Git Bash set `MSYS_NO_PATHCONV=1`).
 - Week 2 additions (Alex): the map follows the player; find and fix the drawing glitch (Changes, WK1-5.a).
+
+## Resume here (Week 2 block, Day 1, paused by Alex)
+- Branch `w5/week-2` (local only, not pushed, no upstream). Prompt: `alex/week_2/week_2_prompt.md`, approved Day 1.
+- Done and checked by the session: WK2-0, WK2-1.a, WK2-1.b, WK2-1.c, WK2-8.a, WK2-8.b, WK2-8.c, WK2-10.a.
+- Mobile track: WK2-2.a.1 code committed (`280d850`, `8ecce88`); the `expo-network` listener (Alex's decision) is being added. `npm run typecheck` and `npm test` stay red (1 TS error, 12 failing tests in `gateway.test.ts` and `PlayScreen.test.tsx`) until WK2-2.b.1 updates those tests to the new `connectGateway` signature, the `GatewayStatus` values and the banner. WK2-2.b.1 should also cover the network listener (a case beyond the prompt's list) and needs `PlayScreen.test.tsx` added to its files (the banner replaces "not connected"). Next after it: WK2-3 to WK2-7.
+- Agent track: WK2-9.a.1 (agentdb, lease, dedupe) in progress; next WK2-9.b.1, then WK2-10.b.1.
+- Then WK2-10.c, WK2-last (rebase on `origin/main`, full verify, the airplane-mode and agent runs, push, PR). Alex: WK2-11.a and WK2-11.b.
+- Machine: Docker Desktop running and `make up` up; AVD `cityconquest` booted by the session (`emulator-5554`); Metro on 8086.
+
