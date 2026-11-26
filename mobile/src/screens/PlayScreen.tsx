@@ -34,6 +34,8 @@ export function PlayScreen({ player }: { player: Player }) {
   const [stepsOff, setStepsOff] = useState(false);
   const prevFix = useRef<TimedFix | null>(null);
   const [safety, setSafety] = useState(INITIAL_SAFETY);
+  const [following, setFollowing] = useState(true);
+  const map = useRef<MapView>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -121,6 +123,10 @@ export function PlayScreen({ player }: { player: Player }) {
     };
   }, [cells, attempt]);
 
+  useEffect(() => {
+    if (following && fix) map.current?.animateCamera({ center: { latitude: fix.latitude, longitude: fix.longitude } }, { duration: 500 });
+  }, [fix, following]);
+
   const polygons = useMemo(() => {
     const byCell = new Map(hexes?.map((h) => [h.h3, h]));
     return boundaries.map(({ cell, coordinates }) => {
@@ -146,6 +152,8 @@ export function PlayScreen({ player }: { player: Player }) {
   return (
     <View style={styles.container}>
       <MapView
+        ref={map}
+        onPanDrag={() => setFollowing(false)}
         style={StyleSheet.absoluteFill}
         initialRegion={{ latitude: fix.latitude, longitude: fix.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
         showsUserLocation
@@ -158,6 +166,11 @@ export function PlayScreen({ player }: { player: Player }) {
       {stepsOff && <Text style={styles.note}>Step counter off</Text>}
       <CaptureRing cell={currentCell} frame={frame} />
       {safety.shown && <SafetyOverlay />}
+      {!following && (
+        <Pressable accessibilityRole="button" onPress={() => setFollowing(true)} style={[styles.button, styles.recentre]}>
+          <Text style={styles.recentreText}>Re-centre</Text>
+        </Pressable>
+      )}
       {failed && (
         <View style={styles.error}>
           <Text style={styles.text}>Could not load hexes</Text>
@@ -196,5 +209,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#1d4ed8',
   },
+  recentre: { position: 'absolute', right: 16, bottom: PANEL_HEIGHT + 16, backgroundColor: '#fff' },
+  recentreText: { color: '#111111', fontSize: 16, fontWeight: '600' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
