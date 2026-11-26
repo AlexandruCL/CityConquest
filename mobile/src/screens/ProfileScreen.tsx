@@ -1,9 +1,85 @@
-import { Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { fetchMe, fetchPlayerRanks, type Rank } from '../api';
+import { TEAM_COLOURS } from '../teams';
+import type { Player } from '../types';
 
-export function ProfileScreen() {
+type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
+
+function useSection<T>(fetcher: () => Promise<T>): [Load<T>, () => void] {
+  const [load, setLoad] = useState<Load<T>>({ state: 'loading' });
+  const run = useCallback(() => {
+    setLoad({ state: 'loading' });
+    fetcher().then(
+      (data) => setLoad({ state: 'ok', data }),
+      () => setLoad({ state: 'error' }),
+    );
+  }, [fetcher]);
+  return [load, run];
+}
+
+function Section<T>({ title, load, retry, children }: {
+  title: string; load: Load<T>; retry: () => void; children: (d: T) => ReactNode;
+}) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Profile</Text>
+    <View style={styles.section}>
+      <Text style={styles.title}>{title}</Text>
+      {load.state === 'loading' && <Text>Loading</Text>}
+      {load.state === 'error' && (
+        <>
+          <Text>Could not load.</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+            <Text>Retry</Text>
+          </Pressable>
+        </>
+      )}
+      {load.state === 'ok' && children(load.data)}
     </View>
   );
 }
+
+export function ProfileScreen({ player }: { player: Player }) {
+  const id = player.playerId;
+  const fetchYou = useCallback(() => fetchMe(id), [id]);
+  const fetchSeason = useCallback(() => fetchPlayerRanks(id), [id]);
+  const [you, runYou] = useSection<Player>(fetchYou);
+  const [season, runSeason] = useSection<Rank[]>(fetchSeason);
+
+  useFocusEffect(
+    useCallback(() => {
+      runYou();
+      runSeason();
+    }, [runYou, runSeason]),
+  );
+
+  return (
+    <ScrollView contentContainerStyle={styles.body}>
+      <Section title="You" load={you} retry={runYou}>
+        {(p) => (
+          <>
+            <Text>{p.handle}</Text>
+            <Text style={{ color: TEAM_COLOURS[p.teamId] }}>{p.teamId}</Text>
+          </>
+        )}
+      </Section>
+      <Section title="Season" load={season} retry={runSeason}>
+        {(rows) => {
+          const mine = rows.find((r) => r.id === id);
+          return mine ? <Text>{`Rank ${mine.rank}  Score ${mine.score}`}</Text> : <Text>Not ranked yet</Text>;
+        }}
+      </Section>
+      <View style={styles.section}>
+        <Text style={styles.title}>Sanctions and warnings</Text>
+        <Text>None</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: 16, gap: 16 },
+  section: { gap: 4 },
+  title: { fontSize: 18, fontWeight: '600' },
+  retry: { minHeight: 44, justifyContent: 'center' },
+});
