@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import cityconquest.stub.McpStubApplication;
 
-/** The agent on a random port against a stub MCP server (one tool, two cases) started in the test on another random port. */
+/** The agent on a random port against a stub MCP server (the four read tools, three canned cases) started in the test on another random port. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         // The test classpath carries the MCP server starter; keep it from opening /mcp on the agent.
         properties = "spring.ai.mcp.server.enabled=false")
@@ -68,15 +68,66 @@ class AgentRunIT {
 
     @Test
     void runCallsListSuspicionCasesAndReturnsACompletedRun() throws Exception {
-        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":true}");
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-09\"}");
 
         assertThat(response.statusCode()).isEqualTo(201);
         JsonNode run = json.readTree(response.body());
         assertThat(run.get("runId").asString()).startsWith("run_");
         assertThat(run.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(run.get("dryRun").asBoolean()).isTrue();
-        assertThat(run.get("caseCount").asInt()).isEqualTo(2);
-        assertThat(run.get("summary").asString()).isEqualTo("CANNED: 2 cases reviewed");
+        assertThat(run.get("day").asString()).isEqualTo("2026-12-09");
+        assertThat(run.get("caseCount").asInt()).isEqualTo(3);
+        assertThat(run.get("summary").asString()).isEqualTo("3 cases, 2 proposals, 1 unclear, 0 skipped");
+    }
+
+    /** The stub serves the mock MCP's three canned cases and two zones: the "Expected rule-only run on the mock" row. */
+    @Test
+    void runOnStubFilesExpectedProposals() throws Exception {
+        JsonNode run = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-09\"}").body());
+
+        JsonNode proposals = run.get("proposals");
+        assertThat(proposals).hasSize(2);
+        JsonNode sanction = proposals.get(0);
+        assertThat(sanction.get("tool").asString()).isEqualTo("propose_sanction");
+        assertThat(sanction.get("level").asString()).isEqualTo("SUSPEND_24H");
+        assertThat(sanction.get("dedupeKey").asString()).isEqualTo("sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+        assertThat(sanction.get("caseIds")).extracting(JsonNode::asString).containsExactly("case_0193c8a1");
+        assertThat(sanction.get("playerIds")).extracting(JsonNode::asString).containsExactly("pl_0417");
+        JsonNode dismissal = proposals.get(1);
+        assertThat(dismissal.get("tool").asString()).isEqualTo("propose_case_dismissal");
+        assertThat(dismissal.get("pattern").asString()).isEqualTo("ACCURACY@old_town");
+        assertThat(dismissal.get("dedupeKey").asString()).isEqualTo("dismiss:ACCURACY@old_town:2026-12-09");
+        assertThat(dismissal.get("caseIds")).extracting(JsonNode::asString).containsExactly("case_0193c8c2");
+        assertThat(run.get("unclear")).extracting(JsonNode::asString).containsExactly("case_0193c8b7");
+        assertThat(run.get("skipped")).isEmpty();
+    }
+
+    @Test
+    void runSendsAgentRunIdHeader() throws Exception {
+        McpStubApplication.RUN_ID_HEADERS.clear();
+
+        JsonNode run = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-09\"}").body());
+
+        assertThat(McpStubApplication.RUN_ID_HEADERS).hasSizeGreaterThanOrEqualTo(4)
+                .containsOnly(run.get("runId").asString());
+    }
+
+    @Test
+    void gatherDeadlineGives502() throws Exception {
+        McpStubApplication.delayMs = 5000;
+        try (ConfigurableApplicationContext slow = SpringApplication.run(AgentApplication.class,
+                "--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.gather-deadline=500ms",
+                "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port"))) {
+            int slowPort = Integer.parseInt(slow.getEnvironment().getProperty("local.server.port"));
+
+            HttpResponse<String> response = send(slowPort, "POST", "/v1/runs", "{\"dryRun\":true}");
+
+            assertThat(response.statusCode()).isEqualTo(502);
+            assertProblem(response);
+            assertThat(json.readTree(response.body()).get("detail").asString()).isEqualTo("MCP server unavailable");
+        } finally {
+            McpStubApplication.delayMs = 0;
+        }
     }
 
     @Test
@@ -98,11 +149,21 @@ class AgentRunIT {
     }
 
     @Test
-    void dryRunFalseReturns400() throws Exception {
-        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":false}");
+    void missingDryRunReturns400() throws Exception {
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"day\":\"2026-12-09\"}");
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertProblem(response);
+        assertThat(json.readTree(response.body()).get("detail").asString()).isEqualTo("dryRun is required");
+    }
+
+    @Test
+    void badDayReturns400() throws Exception {
+        HttpResponse<String> response = send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"09.12.2026\"}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertProblem(response);
+        assertThat(json.readTree(response.body()).get("detail").asString()).isEqualTo("day must be YYYY-MM-DD");
     }
 
     @Test
@@ -115,7 +176,7 @@ class AgentRunIT {
 
     /** No run ID comes back on an error and the store is private, so the test reads the controller's map by reflection. */
     @Test
-    void mcpServerDownReturns502AndStoresNoRun() throws Exception {
+    void mcpServerDownReturns502AndStoresFailedRun() throws Exception {
         int closedPort;
         try (ServerSocket s = new ServerSocket(0)) {
             closedPort = s.getLocalPort();
@@ -130,7 +191,8 @@ class AgentRunIT {
             assertProblem(response);
             Field runs = RunController.class.getDeclaredField("runs");
             runs.setAccessible(true);
-            assertThat((Map<?, ?>) runs.get(down.getBean(RunController.class))).isEmpty();
+            assertThat((Map<?, ?>) runs.get(down.getBean(RunController.class))).hasSize(1)
+                    .allSatisfy((id, run) -> assertThat(((RuleLoop.Run) run).status()).isEqualTo("FAILED"));
         }
     }
 
