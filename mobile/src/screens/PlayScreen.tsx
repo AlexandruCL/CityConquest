@@ -10,6 +10,8 @@ import { startSteps, type Steps } from '../steps';
 import { bboxOf, boundaryOf, cellOf, cellsAround } from '../hexes';
 import { TEAM_COLOURS } from '../teams';
 import { Banner } from '../components/Banner';
+import { SafetyOverlay } from '../components/SafetyOverlay';
+import { INITIAL_SAFETY, nextSafety } from '../safety';
 import type { Fix as GatewayFix, GatewayStatus, HexProgress, HexState, Player, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
@@ -30,6 +32,7 @@ export function PlayScreen({ player }: { player: Player }) {
   const gateway = useRef<ReturnType<typeof connectGateway> | null>(null);
   const steps = useRef<Steps | null>(null);
   const [stepsOff, setStepsOff] = useState(false);
+  const [safety, setSafety] = useState(INITIAL_SAFETY);
 
   useEffect(() => {
     let stopped = false;
@@ -81,6 +84,7 @@ export function PlayScreen({ player }: { player: Player }) {
         mockFlag: loc.mocked ?? false,
       };
       setFix(c);
+      setSafety((s) => nextSafety(s, lastFix.current?.speedKmh));
     }).then((s) => {
       if (cancelled) s.remove();
       else sub = s;
@@ -149,6 +153,7 @@ export function PlayScreen({ player }: { player: Player }) {
       {status === 'disconnected' && <Banner />}
       {stepsOff && <Text style={styles.note}>Step counter off</Text>}
       <CaptureRing cell={currentCell} frame={frame} />
+      {safety.shown && <SafetyOverlay />}
       {failed && (
         <View style={styles.error}>
           <Text style={styles.text}>Could not load hexes</Text>
