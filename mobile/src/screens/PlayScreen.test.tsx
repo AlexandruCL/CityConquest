@@ -1,9 +1,11 @@
 import { AppState } from 'react-native';
+import { cellToLatLng, gridDisk } from 'h3-js';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 import App from '../../App';
 import { PlayScreen } from './PlayScreen';
 import { fetchHexes } from '../api';
+import { boundaryOf, cellOf, cellsAround } from '../hexes';
 import { connectGateway } from '../gateway';
 
 // Jest does not load mobile/.env, so config gets the .env.example values.
@@ -16,9 +18,19 @@ jest.mock('expo-location', () => ({
   getForegroundPermissionsAsync: jest.fn(),
   watchPositionAsync: jest.fn(),
 }));
+const mockAnimateCamera = jest.fn();
 jest.mock('react-native-maps', () => {
+  const React = require('react');
   const { View } = require('react-native');
-  return { __esModule: true, default: (p: any) => <View testID="map">{p.children}</View>, Polygon: () => null };
+  const MapView = React.forwardRef((p: any, ref: any) => {
+    React.useImperativeHandle(ref, () => ({ animateCamera: mockAnimateCamera }));
+    return (
+      <View testID="map" onPanDrag={p.onPanDrag}>
+        {p.children}
+      </View>
+    );
+  });
+  return { __esModule: true, default: MapView, Polygon: (p: any) => <View testID="polygon" coordinates={p.coordinates} /> };
 });
 jest.mock('../api', () => ({ fetchHexes: jest.fn() }));
 jest.mock('../gateway', () => ({ connectGateway: jest.fn() }));
@@ -120,4 +132,74 @@ test('safetyOverlayShowsAndPositionsContinue', async () => {
     jest.useRealTimers();
     (AppState as { currentState: unknown }).currentState = realState;
   }
+});
+
+const player = { playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' } as const;
+const fixAt = (latitude: number, longitude: number) =>
+  act(async () => {
+    onFix({ coords: { latitude, longitude, accuracy: 8, speed: 1 }, mocked: false });
+  });
+const centre = (latitude: number, longitude: number) => [{ center: { latitude, longitude } }, { duration: 500 }];
+
+test('cameraFollowsEachFix', async () => {
+  await render(<PlayScreen player={player} />);
+  await fixAt(45.75372, 21.22571);
+  expect(mockAnimateCamera).toHaveBeenCalledTimes(1);
+  expect(mockAnimateCamera).toHaveBeenLastCalledWith(...centre(45.75372, 21.22571));
+  await fixAt(45.75380, 21.22580);
+  expect(mockAnimateCamera).toHaveBeenCalledTimes(2);
+  expect(mockAnimateCamera).toHaveBeenLastCalledWith(...centre(45.7538, 21.2258));
+});
+
+test('dragStopsFollowingAndShowsRecentre', async () => {
+  await render(<PlayScreen player={player} />);
+  await fixAt(45.75372, 21.22571);
+  expect(screen.queryByRole('button', { name: 'Re-centre' })).toBeNull();
+  await act(async () => {
+    fireEvent(screen.getByTestId('map'), 'panDrag');
+  });
+  expect(screen.getByRole('button', { name: 'Re-centre' })).toBeTruthy();
+  mockAnimateCamera.mockClear();
+  await fixAt(45.7538, 21.2258);
+  expect(mockAnimateCamera).not.toHaveBeenCalled();
+});
+
+test('recentreResumesFollowing', async () => {
+  await render(<PlayScreen player={player} />);
+  await fixAt(45.75372, 21.22571);
+  await act(async () => {
+    fireEvent(screen.getByTestId('map'), 'panDrag');
+  });
+  await fixAt(45.7538, 21.2258);
+  mockAnimateCamera.mockClear();
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Re-centre' }));
+  });
+  expect(mockAnimateCamera).toHaveBeenCalledTimes(1);
+  expect(mockAnimateCamera).toHaveBeenLastCalledWith(...centre(45.7538, 21.2258));
+  expect(screen.queryByRole('button', { name: 'Re-centre' })).toBeNull();
+  await fixAt(45.75390, 21.22590);
+  expect(mockAnimateCamera).toHaveBeenCalledTimes(2);
+});
+
+// react-native-maps Android re-adds a moved polygon from its cached first-mount options, so a kept cell must never change position.
+test('keptCellsKeepTheirRenderOrderWhenTheCellChanges', async () => {
+  const [lat1, lon1] = [45.75372, 21.22571];
+  const first = cellOf(lat1, lon1);
+  const next = gridDisk(first, 1).find((c) => c !== first)!;
+  const [lat2, lon2] = cellToLatLng(next);
+  const id = (coords: unknown) => JSON.stringify(coords);
+  const byBoundary = new Map([...cellsAround(first), ...cellsAround(next)].map((c) => [id(boundaryOf(c)), c]));
+  const order = () => screen.getAllByTestId('polygon').map((p) => byBoundary.get(id(p.props.coordinates))!);
+
+  await render(<PlayScreen player={player} />);
+  await fixAt(lat1, lon1);
+  const before = order();
+  await fixAt(lat2, lon2);
+  const after = order();
+
+  const kept = before.filter((c) => after.includes(c));
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.length).toBeLessThan(before.length);
+  expect(after.filter((c) => before.includes(c))).toEqual(kept);
 });
