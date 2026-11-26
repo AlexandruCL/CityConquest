@@ -231,5 +231,6 @@ What other lanes built that W5 uses or must match. W4 (Capa) pushed branch `w4` 
 ## Resume here (end of the Week 2 block, Day 1)
 - Branch `w5/week-2` pushed, PR to `main` open (Alex merges). Every ID of the prompt is under Done, except Alex's own WK2-11.a (real-phone walk) and WK2-11.b (outdoor GPS test with Abud), and the workshop items in Blocked.
 - Found in the emulator session and fixed: the 50 m location filter (`distanceInterval: 0`) and the stroke-without-fill glitch (cells keyed by look); the sorted-order theory was wrong.
+- Phone tests (WK2-11.a and WK2-11.b), step by step: `alex/week_2/phone-tests.md`.
 - For the phone walk: `make up`, then `docker compose -f docker-compose.yml -f docker-compose.lan.yml --profile w2 --profile w3 --profile w4 up -d --wait`, `mobile/.env` with the laptop's LAN address, `npx expo start --port 8086` (Hand-offs). `arena-mcp` and `agent-mock-mcp` both publish 8090: stop one before starting the other.
 - Small follow-ups not done: Retry on Team and Profile has no button look; the alert check on the mock needs a contested frame (the mock never sends `contested: true`).
