@@ -10,10 +10,13 @@ const MAX_AREA_KM2 = 200; // cheap guard before polygonToCells; 400 cells are ab
 
 const baseOwner = (h3) => ['RED', 'BLUE', 'GREEN', null][parseInt(h3.slice(6, 10), 16) % 4];
 
-export function start({ playPort = 8082, queryPort = 8085, tickMs = 1000, team = 'BLUE' } = {}) {
+export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, tickMs = 1000, team = 'BLUE' } = {}) {
   const captured = new Map(); // h3 -> { team, version }
   const owner = (h3) => captured.get(h3)?.team ?? baseOwner(h3);
   const conns = new Set();
+  const players = new Map(); // id -> Player
+  const lastSeq = new Map(); // playerId -> resume point: last accepted deviceSeq
+  let sessions = 0;
 
   const wss = new WebSocketServer({ port: playPort });
   wss.on('connection', (ws) => {
@@ -25,8 +28,12 @@ export function start({ playPort = 8082, queryPort = 8085, tickMs = 1000, team =
       try { m = JSON.parse(raw.toString()); } catch { return console.log('mock: ignored non-JSON frame'); }
       if (m?.type === 'hello' && typeof m.playerId === 'string') {
         c.playerId = m.playerId;
-        ws.send(JSON.stringify({ type: 'welcome', playerId: m.playerId }));
+        const lastDeviceSeq = Math.max(lastSeq.get(m.playerId) ?? 0, Number.isFinite(m.lastDeviceSeq) ? m.lastDeviceSeq : 0);
+        lastSeq.set(m.playerId, lastDeviceSeq);
+        ws.send(JSON.stringify({ type: 'welcome', playerId: m.playerId, lastDeviceSeq, sessionId: `mock-${++sessions}` }));
       } else if (m?.type === 'position' && c.playerId && Number.isFinite(m.lat) && Number.isFinite(m.lon)) {
+        if (!(m.deviceSeq > lastSeq.get(c.playerId))) return console.log(`mock: dropped position deviceSeq=${m.deviceSeq} at or below ${lastSeq.get(c.playerId)}`);
+        lastSeq.set(c.playerId, m.deviceSeq);
         const cell = latLngToCell(m.lat, m.lon, RES);
         if (cell !== c.cell) { c.cell = cell; c.progress = 0; }
       } else {
@@ -55,9 +62,52 @@ export function start({ playPort = 8082, queryPort = 8085, tickMs = 1000, team =
     res.writeHead(code, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+  const problem = (res, code, title, detail) => {
+    res.writeHead(code, { 'content-type': 'application/problem+json' });
+    res.end(JSON.stringify({ status: code, title, detail }));
+  };
+
+  const ledger = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/health') return send(res, 200, { status: 'UP' });
+    if (u.pathname !== '/v1/players' && u.pathname !== '/v1/players/me') return problem(res, 404, 'Not Found', 'no such route');
+    const id = /^Bearer dev-(.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    if (!id) return problem(res, 401, 'Unauthorized', 'bearer dev-<playerId> required');
+    if (u.pathname === '/v1/players/me' && req.method === 'GET') {
+      return players.has(id) ? send(res, 200, players.get(id)) : problem(res, 404, 'Not Found', 'player has not joined');
+    }
+    if (u.pathname !== '/v1/players' || req.method !== 'POST') return problem(res, 405, 'Method Not Allowed', req.method);
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      let j;
+      try { j = JSON.parse(body); } catch { return problem(res, 400, 'Bad Request', 'malformed body'); }
+      const handle = j?.handle;
+      if (typeof handle !== 'string' || handle.length < 3 || handle.length > 20) return problem(res, 400, 'Bad Request', 'handle must be 3 to 20 characters');
+      if (!TEAMS.includes(j.teamId)) return problem(res, 400, 'Bad Request', 'unknown team');
+      if (players.has(id)) return problem(res, 409, 'Conflict', 'already joined');
+      if ([...players.values()].some((p) => p.handle.toLowerCase() === handle.toLowerCase())) return problem(res, 409, 'Conflict', 'handle taken');
+      const player = { id, handle, teamId: j.teamId, status: 'ACTIVE', sanctionVersion: 0, joinedAt: new Date().toISOString() };
+      players.set(id, player);
+      send(res, 201, player);
+    });
+  });
+  ledger.listen(ledgerPort);
+
   const api = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/health') return send(res, 200, { status: 'UP' });
+    if (u.pathname === '/v1/leaderboards/teams') {
+      return send(res, 200, [['RED', 120], ['BLUE', 90], ['GREEN', 30]].map(([id, score], i) => ({ rank: i + 1, id, score })));
+    }
+    if (u.pathname === '/v1/leaderboards/players') {
+      return send(res, 200, [...players.keys()].map((id, i) => ({ rank: i + 1, id, score: 0 })));
+    }
+    if (u.pathname === '/v1/stats/dominance') {
+      return send(res, 200, [...captured].map(([h3, v]) => ({
+        h3, timeShare: Object.fromEntries(TEAMS.map((t) => [t, t === v.team ? 1 : 0])), captures: v.version, visits: v.version,
+      })));
+    }
     if (u.pathname !== '/v1/hexes') return send(res, 404, { error: 'not found' });
     const b = (u.searchParams.get('bbox') ?? '').split(',').map(Number);
     const ok = b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3]
@@ -78,13 +128,12 @@ export function start({ playPort = 8082, queryPort = 8085, tickMs = 1000, team =
     clearInterval(timer);
     for (const c of conns) c.ws.terminate();
     wss.close();
-    api.close();
-    api.closeAllConnections();
+    for (const s of [api, ledger]) { s.close(); s.closeAllConnections(); }
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const playPort = 8082, queryPort = 8085;
-  start({ playPort, queryPort, tickMs: Number(process.env.MOCK_TICK_MS ?? 1000), team: process.env.MOCK_TEAM || 'BLUE' });
-  console.log(`mock gateway: /play on ${playPort}, /v1/hexes on ${queryPort}`);
+  const playPort = 8082, queryPort = 8085, ledgerPort = 8081;
+  start({ playPort, queryPort, ledgerPort, tickMs: Number(process.env.MOCK_TICK_MS ?? 1000), team: process.env.MOCK_TEAM || 'BLUE' });
+  console.log(`mock gateway: /play on ${playPort}, /v1/hexes on ${queryPort}, ledger on ${ledgerPort}`);
 }
