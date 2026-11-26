@@ -105,7 +105,7 @@ export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: 
 
   const currentCell = fix ? cellOf(fix.latitude, fix.longitude) : null;
   const cells = useMemo(() => (currentCell ? cellsAround(currentCell) : []), [currentCell]);
-  // Sorted so a kept polygon is never moved: react-native-maps Android re-adds a moved one from its cached first-mount options (MapPolygon.getPolygonOptions).
+  // Sorted for a stable child order (fewer native moves); the look-based key below is the glitch fix.
   const boundaries = useMemo(() => [...cells].sort().map((c) => ({ cell: c, coordinates: boundaryOf(c) })), [cells]);
 
   useEffect(() => {
@@ -137,7 +137,9 @@ export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: 
       const hex = base && cell in owners ? { ...base, ownerTeam: owners[cell] } : base;
       const fillColor = hex?.masked ? GREY + ALPHA_35 : hex?.ownerTeam ? TEAM_COLOURS[hex.ownerTeam] + ALPHA_35 : 'transparent';
       const strokeColor = !hex || hex.masked || !hex.ownerTeam ? GREY : TEAM_COLOURS[hex.ownerTeam];
-      return <Polygon key={cell} coordinates={coordinates} fillColor={fillColor} strokeColor={strokeColor} strokeWidth={cell === currentCell ? 3 : 1} />;
+      const strokeWidth = cell === currentCell ? 3 : 1;
+      // Keyed by look: react-native-maps Android re-adds a polygon from its cached first-mount options (MapPolygon.getPolygonOptions), so a changed look must mount fresh.
+      return <Polygon key={`${cell}:${fillColor}:${strokeColor}:${strokeWidth}`} coordinates={coordinates} fillColor={fillColor} strokeColor={strokeColor} strokeWidth={strokeWidth} />;
     });
   }, [boundaries, hexes, owners, currentCell]);
 

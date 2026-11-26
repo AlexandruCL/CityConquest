@@ -19,6 +19,7 @@ jest.mock('expo-location', () => ({
   watchPositionAsync: jest.fn(),
 }));
 const mockAnimateCamera = jest.fn();
+const mockPolygonMountFills: string[] = [];
 jest.mock('react-native-maps', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -30,7 +31,11 @@ jest.mock('react-native-maps', () => {
       </View>
     );
   });
-  return { __esModule: true, default: MapView, Polygon: (p: any) => <View testID="polygon" coordinates={p.coordinates} /> };
+  const Polygon = (p: any) => {
+    React.useEffect(() => void mockPolygonMountFills.push(p.fillColor), []);
+    return <View testID="polygon" coordinates={p.coordinates} />;
+  };
+  return { __esModule: true, default: MapView, Polygon };
 });
 jest.mock('../api', () => ({ fetchHexes: jest.fn() }));
 jest.mock('../gateway', () => ({ connectGateway: jest.fn() }));
@@ -207,4 +212,12 @@ test('keptCellsKeepTheirRenderOrderWhenTheCellChanges', async () => {
 test('watchAsksForEveryFixWithoutADistanceFilter', async () => {
   await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   expect(location.watchPositionAsync.mock.calls[0][0]).toMatchObject({ timeInterval: 2000, distanceInterval: 0 });
+});
+
+test('aPolygonWhoseFillChangesMountsAgainWithTheNewFill', async () => {
+  const cell = cellOf(45.75372, 21.22571);
+  fetchHexesMock.mockResolvedValue([{ h3: cell, ownerTeam: 'RED', ownerVersion: 1, weight: 1, masked: false }]);
+  await render(<PlayScreen player={player} />);
+  await firstFix();
+  expect(mockPolygonMountFills.some((f) => f !== 'transparent')).toBe(true);
 });
