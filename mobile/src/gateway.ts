@@ -1,3 +1,4 @@
+import * as Network from 'expo-network';
 import { loadDeviceSeq, saveDeviceSeq } from './storage';
 import type { Fix, GatewayStatus, HexProgress } from './types';
 
@@ -7,6 +8,7 @@ export type GatewayDeps = {
   random?: () => number;
   loadDeviceSeq?: () => Promise<number>;
   saveDeviceSeq?: (n: number) => Promise<void>;
+  addNetworkListener?: (cb: (state: { isConnected?: boolean }) => void) => { remove(): void };
 };
 
 export const BACKOFF_BASE_MS = 1000;
@@ -21,6 +23,7 @@ export function connectGateway(
   const WebSocketImpl = deps.WebSocketImpl ?? WebSocket;
   const random = deps.random ?? Math.random;
   const load = deps.loadDeviceSeq ?? loadDeviceSeq;
+  const addNetworkListener = deps.addNetworkListener ?? Network.addNetworkStateListener;
   const save = deps.saveDeviceSeq ?? saveDeviceSeq;
   let ws: WebSocket | null = null;
   let welcomed = false;
@@ -29,6 +32,7 @@ export function connectGateway(
   let attempt = 0;
   let stored = 0; // last deviceSeq sent or loaded
   let nextSeq = 1;
+  let dropCurrent = () => {};
 
   function open() {
     const socket = new WebSocketImpl(url);
@@ -45,6 +49,10 @@ export function connectGateway(
       handlers.onStatus('disconnected');
       retry = setTimeout(open, Math.floor(random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt)));
       attempt++;
+    };
+    dropCurrent = () => {
+      socket.close();
+      lose(); // an offline socket may not report its close for minutes
     };
     socket.onopen = async () => {
       try {
@@ -80,6 +88,9 @@ export function connectGateway(
     };
   }
 
+  const network = addNetworkListener((state) => {
+    if (state.isConnected === false && ws) dropCurrent();
+  });
   handlers.onStatus('connecting');
   open();
 
@@ -105,6 +116,7 @@ export function connectGateway(
     },
     close() {
       closed = true;
+      network.remove();
       clearTimeout(retry);
       const socket = ws;
       ws = null;
