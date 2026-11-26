@@ -1,11 +1,11 @@
-# DRAFT until the v1 freeze at the workshop. Week 1 covers the two run endpoints (built, dry run only); the trace is planned.
+# DRAFT until the v1 freeze at the workshop. Week 2 covers the two run endpoints (built, rule-only loop, no model call); the trace is planned.
 openapi: 3.1.0
 info:
   title: agent API
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: >-
     HTTP surface of the fair-play steward agent. Errors are application/problem+json (RFC 9457).
-    The endpoints carry no auth until Keycloak in Week 2.
+    The endpoints carry no auth until Keycloak lands. Runs, steps and proposal links are stored in agentdb.
 servers:
   - url: http://localhost:8091
 tags:
@@ -18,7 +18,9 @@ paths:
     post:
       tags: [runs]
       operationId: createRun
-      summary: Start a run; Week 1 accepts only a dry run, which counts the MCP suspicion cases and answers with a canned summary.
+      summary: >-
+        Run the rule-only loop for one day: gather the MCP reads, group cases by rule hits, validate,
+        then propose (skipped on a dry run) and report. One run at a time.
       requestBody:
         required: true
         content:
@@ -34,12 +36,20 @@ paths:
                 $ref: '#/components/schemas/Run'
         '400':
           description: >-
-            Body missing, or dryRun false or absent. Detail "Only dryRun=true is supported in Week 1".
+            Body missing or not JSON, dryRun absent (detail "dryRun is required"), or day not a date
+            (detail "day must be YYYY-MM-DD").
           $ref: '#/components/responses/Problem400'
+        '409':
+          description: >-
+            Another run holds the run lease (10-minute expiry). Detail "Another run is in progress"; no run is stored.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '502':
           description: >-
-            The MCP server is unreachable, timed out or returned an error. Detail "MCP server unavailable";
-            no run is stored.
+            A gather read failed or missed the 20 s deadline. Detail "MCP server unavailable";
+            the run is stored with status FAILED and the lease is released.
           content:
             application/problem+json:
               schema:
@@ -57,7 +67,8 @@ paths:
             type: string
       responses:
         '200':
-          description: The run, as POST /v1/runs returned it.
+          description: >-
+            The run, as POST /v1/runs returned it. A run still RUNNING has empty proposals, unclear and skipped.
           content:
             application/json:
               schema:
@@ -87,10 +98,16 @@ components:
       properties:
         dryRun:
           type: boolean
-          description: Must be true in Week 1.
+          description: >-
+            true runs every step except the propose calls and writes no proposal link; false also calls
+            propose_sanction and propose_case_dismissal.
+        day:
+          type: string
+          format: date
+          description: The day whose suspicion cases are reviewed (YYYY-MM-DD). Default yesterday in UTC.
     Run:
       type: object
-      required: [runId, status, dryRun, caseCount, summary]
+      required: [runId, status, dryRun, day, caseCount, proposals, unclear, skipped, summary]
       properties:
         runId:
           type: string
@@ -98,22 +115,87 @@ components:
           pattern: '^run_'
         status:
           type: string
-          description: COMPLETED in Week 1; other values are not specified yet.
+          enum: [RUNNING, COMPLETED, FAILED]
         dryRun:
           type: boolean
+        day:
+          type: string
+          format: date
         caseCount:
           type: integer
           minimum: 0
-          description: Number of cases list_suspicion_cases returned for yesterday (UTC).
+          description: Number of cases list_suspicion_cases returned for the day.
+        proposals:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/Proposal'
+        unclear:
+          type: array
+          description: Case IDs that got no proposal.
+          items:
+            type: string
+        skipped:
+          type: array
+          description: >-
+            Dedupe keys already in proposal_link, so not proposed again. A dry run reports them too.
+          items:
+            type: string
         summary:
           type: string
-          description: 'The model''s answer; with the canned model, "CANNED: <caseCount> cases reviewed".'
+          description: '"<n> cases, <p> proposals, <u> unclear, <s> skipped"; "MCP server unavailable" on a FAILED run.'
       example:
         runId: run_3f2c9a1e-5b7d-4c1a-9e8f-2d6b4a7c0e11
         status: COMPLETED
         dryRun: true
+        day: '2026-12-09'
         caseCount: 3
-        summary: 'CANNED: 3 cases reviewed'
+        proposals:
+          - tool: propose_sanction
+            dedupeKey: sanction:MOCK_FLAG+TELEPORT:2026-12-09
+            caseIds: [case_0193c8a1]
+            playerIds: [pl_0417]
+            level: SUSPEND_24H
+            proposalId: null
+          - tool: propose_case_dismissal
+            dedupeKey: dismiss:ACCURACY@old_town:2026-12-09
+            caseIds: [case_0193c8c2]
+            playerIds: [pl_0733]
+            pattern: ACCURACY@old_town
+            proposalId: null
+        unclear: [case_0193c8b7]
+        skipped: []
+        summary: 3 cases, 2 proposals, 1 unclear, 0 skipped
+    Proposal:
+      type: object
+      required: [tool, dedupeKey, caseIds, playerIds, proposalId]
+      properties:
+        tool:
+          type: string
+          enum: [propose_sanction, propose_case_dismissal]
+        dedupeKey:
+          type: string
+          description: '"sanction:<pattern>:<day>" or "dismiss:<pattern>:<day>".'
+        caseIds:
+          type: array
+          items:
+            type: string
+        playerIds:
+          type: array
+          items:
+            type: string
+        level:
+          type: string
+          description: Sanction level (SUSPEND_24H, WARN); present on propose_sanction only.
+        pattern:
+          type: string
+          description: '"<rule hits>@<zone>"; present on propose_case_dismissal only.'
+        proposalId:
+          type: [string, 'null']
+          description: The MCP server's proposal ID; null on a dry run or when the propose call failed.
+        error:
+          type: string
+          description: Why the propose call failed; absent otherwise.
     Problem:
       type: object
       description: Spring ProblemDetail body.
