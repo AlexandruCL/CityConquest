@@ -111,7 +111,8 @@ export function PlayScreen({ player }: { player: Player }) {
   if (!fix) {
     return (
       <View style={styles.centre}>
-        <Text style={styles.status}>{connected ? 'connected' : 'not connected'}</Text>
+        {connected && <Text style={styles.status}>connected</Text>}
+        {status === 'disconnected' && <Banner />}
         <Text style={styles.text}>Finding your location</Text>
       </View>
     );
