@@ -203,3 +203,8 @@ test('keptCellsKeepTheirRenderOrderWhenTheCellChanges', async () => {
   expect(kept.length).toBeLessThan(before.length);
   expect(after.filter((c) => before.includes(c))).toEqual(kept);
 });
+
+test('watchAsksForEveryFixWithoutADistanceFilter', async () => {
+  await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
+  expect(location.watchPositionAsync.mock.calls[0][0]).toMatchObject({ timeInterval: 2000, distanceInterval: 0 });
+});

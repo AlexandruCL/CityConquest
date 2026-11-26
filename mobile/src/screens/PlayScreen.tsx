@@ -78,7 +78,8 @@ export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: 
   useEffect(() => {
     let sub: Location.LocationSubscription | undefined;
     let cancelled = false;
-    Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000 }, (loc) => {
+    // distanceInterval 0: Accuracy.High alone brings a 50 m filter on Android (expo-location), so slow moves never arrive.
+    Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 0 }, (loc) => {
       const c = loc.coords;
       lastFix.current = {
         lat: c.latitude,
