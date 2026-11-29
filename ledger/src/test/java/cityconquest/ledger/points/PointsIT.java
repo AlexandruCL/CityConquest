@@ -221,7 +221,12 @@ class PointsIT extends LedgerIntegrationTest {
             job.tick(Instant.parse("2026-12-09T19:10:30Z")); // sends minute 19:09 if it led: it does not
             assertThat(onTopic("pts-S1-2026-12-09T19:0")).isEmpty();
             assertThat(count("team_points")).isZero();
-        } // closing the connection releases its session lock
+            // unlock explicitly: on close the server releases the lock only when the backend exits, which can be after the next tick
+            try (var st = other.createStatement(); ResultSet rs = st.executeQuery("SELECT pg_advisory_unlock(hashtext('cc-ledger-points'))")) {
+                rs.next();
+                assertThat(rs.getBoolean(1)).isTrue();
+            }
+        }
 
         job.tick(Instant.parse("2026-12-09T19:11:30Z"));
         List<ConsumerRecord<String, String>> sent = onTopic(awardId(free));
