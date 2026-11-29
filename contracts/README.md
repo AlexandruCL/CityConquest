@@ -7,7 +7,7 @@ Status: DRAFT, not frozen.
 - `schemas/<Message>.schema.json`: JSON Schema draft 2020-12, one per message.
 - `fixtures/<topic>/<key>__<name>.json`: one message per file; the text before `__` is the Kafka key. Example: `fixtures/game.commands.v1/861ec2a17ffffff__capture-completed-first.json`. The folder is written by a later task (WK1-2.b).
 - `topics.md`: topic table and region key definition.
-- `keycloak-roles.md`: realm and roles, dev auth.
+- `keycloak-roles.md`: realm, roles, scopes, clients, dev users, the `AUTH=dev` and `AUTH=oidc` modes, the dev token table (W1 draft).
 - `play-draft.md`: the `/play` frames and `GET /v1/hexes`, W5 draft.
 - `schemas/Play*.schema.json`: the four `/play` frames.
 - `mcp/tools.json`: the MCP tool schemas, W5 draft.
@@ -17,6 +17,8 @@ Status: DRAFT, not frozen.
 - `openapi/query.yaml`: the implemented arena-query HTTP and SSE API.
 - `asyncapi/arena-query.yaml`: arena-query Kafka inputs and draft expectations for upcoming producers.
 - `asyncapi/play.yaml`: the `/play` WebSocket as presence-gateway serves it, W2 draft (finished in Week 3).
+- `schemas/{AwardTeamPoints,TeamPointsAwarded,PlayerJoined,PlayerSanctioned,CaptureHoldApplied,ProposalEvent}.schema.json`: the Week 2 ledger messages, W1 drafts. Keys and versions are in `topics.md`.
+- `fixtures/game.commands.v1/points__award-team-points.json`; `fixtures/game.events.v1/{BLUE__team-points-awarded,pl_0417__player-joined,pl_0417__player-sanctioned,pl_1102__capture-hold-applied}.json`; `fixtures/proposal.events.v1/<proposalId>__proposal-{created,approved,applied}.json` (one `SANCTION` of `pl_0417`).
 - `schemas/PlayWelcome.schema.json` and `schemas/PlayerPosition.schema.json` carry W2's additions: the resume point and `sessionId` in `welcome`; `rawH3` and `distanceM` in the ping.
 
 ## Freeze rule
@@ -26,11 +28,10 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 ## Open for the workshop
 
 - `ResyncHex`
-- `proposal.events.v1`
-- the proposal payloads
+- `proposal.events.v1` and the proposal payloads: W1 drafts in `schemas/ProposalEvent.schema.json` and the three fixtures
 - the `/play` frames and the `GET /v1/hexes` response (W5 drafts, owned by W2 and W4)
 - the MCP tool schemas (W5 draft, with W4)
 - `PlayerPosition` (W3 draft, owned by W2): the design's sample fields; `team` and `sanctionVersion` are interim, until the ledger emits `PlayerJoined` and `PlayerSanctioned`. W2 keeps the draft and adds `rawH3` and `distanceM`
-- `PlayerJoined` and `PlayerSanctioned` (W1): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
+- `PlayerJoined` and `PlayerSanctioned` (W1 drafts in `schemas/`): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
 - `HexProgress` (W3 draft, with W2 and W4)
 - `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves)

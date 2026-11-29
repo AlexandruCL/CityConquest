@@ -1,0 +1,17 @@
+{
+  "type": "ProposalCreated",
+  "eventId": "0a7d3e91-5c24-4f68-b9a1-8d2e6c4f7b03",
+  "aggregateId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "aggregateVersion": 1,
+  "proposalId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "proposalType": "SANCTION",
+  "status": "PENDING",
+  "dedupeKey": "sanction-pl_0417-case_0193c8a1",
+  "playerIds": ["pl_0417"],
+  "level": "SUSPEND_24H",
+  "caseIds": ["case_0193c8a1"],
+  "rationale": "Teleports with mock location",
+  "agentRunId": "run_7f3a91",
+  "occurredAt": "2026-12-10T04:01:00.000Z",
+  "ledgerTs": "2026-12-10T04:01:00.010Z"
+}

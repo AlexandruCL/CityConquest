@@ -6,8 +6,8 @@ Source: design section 3.5.
 |---|---|---|---|---|---|
 | `presence.pings.v1` | PlayerPosition (h3, lat, lon, accuracy, speed, deviceSeq, mockFlag, steps; the design sample's playerId, deviceTs, serverTs; interim team, sanctionVersion: `schemas/PlayerPosition.schema.json`) | gateway | playerId | 24 / 6 h | cc-zone-engine (Pekko stream, 24), cc-fairplay (Kafka Streams, 2 threads x 12 tasks), cc-query-live (2) |
 | `hex.progress.v1` | HexProgress (h3, owner, progress per team, contested; W3 draft adds region, ownerVersion, presence per team, version, occurredAt: `schemas/HexProgress.schema.json`) | zone engine | region | 12 / 1 h | cc-gateway-fanout (Vert.x), cc-query-tiles (3) |
-| `game.commands.v1` | CaptureCompleted, ResyncHex, AwardTeamPoints | zone engine, ledger | region | 12 / 3 d | cc-ledger (12 platform threads) |
-| `game.events.v1` | HexCaptured, CaptureRejected, CaptureReverted, TeamPointsAwarded, PlayerJoined, PlayerSanctioned, CaptureHoldApplied, HexWeightChanged, HexMasked, BonusEventScheduled | ledger (outbox) | region (player events: playerId) | 12 / 30 d | cc-zone-engine, cc-gateway-notify, cc-query-game (4), cc-agent-outcomes |
+| `game.commands.v1` | CaptureCompleted, ResyncHex, AwardTeamPoints | zone engine, ledger | region (AwardTeamPoints: `points`) | 12 / 3 d | cc-ledger (12 platform threads) |
+| `game.events.v1` | HexCaptured, CaptureRejected, CaptureReverted, TeamPointsAwarded, PlayerJoined, PlayerSanctioned, CaptureHoldApplied, HexWeightChanged, HexMasked, BonusEventScheduled | ledger (outbox) | region (player events: playerId; TeamPointsAwarded: team) | 12 / 30 d | cc-zone-engine, cc-gateway-notify, cc-query-game (4), cc-agent-outcomes |
 | `hex.owners.v1` | HexOwner (latest owner, version, weight, masked) | ledger | h3 | 12 / compacted | cc-zone-engine (bootstrap), cc-query-tiles |
 | `fairplay.signals.v1` | SuspicionRaised (playerId, ruleHits, modelScore, window features, evidence position IDs) | fairplay | playerId | 6 / 30 d | cc-query-cases (2), cc-agent-trigger (1) |
 | `proposal.events.v1` | ProposalCreated, Approved, Rejected, Applied, Expired | ledger | proposalId | 3 / 90 d | cc-query-proposals, cc-agent-outcomes |
@@ -22,6 +22,21 @@ presence-gateway's dead letters (W2 draft): frames it refuses go to `presence.pi
 
 `region` is the H3 resolution-6 parent of the hex (about 36 km2): `h3ToParent(h3, 6)`.
 It is the Kafka key of `game.commands.v1` and of the hex events on `game.events.v1`, so one ledger thread orders all captures of neighbouring hexes.
-Player events on `game.events.v1` are keyed by `playerId`. `hex.owners.v1` is keyed by `h3`.
+Player events on `game.events.v1` (`PlayerJoined`, `PlayerSanctioned`, `CaptureHoldApplied`) are keyed by `playerId`. `TeamPointsAwarded` is keyed by team. `AwardTeamPoints` on `game.commands.v1` has the fixed key `points`. `proposal.events.v1` is keyed by `proposalId`. `hex.owners.v1` is keyed by `h3`.
 
-Open for the workshop: `ResyncHex`, `proposal.events.v1` and the proposal payloads.
+## Week 2 messages (W1 drafts)
+
+Every event also carries `eventId` and `ledgerTs`. Schemas: `schemas/AwardTeamPoints`, `TeamPointsAwarded`, `PlayerJoined`, `PlayerSanctioned`, `CaptureHoldApplied`, `ProposalEvent` (the four proposal events, told apart by `type`).
+
+| Message | Topic | Key | `aggregateId` | `aggregateVersion` |
+|---|---|---|---|---|
+| `AwardTeamPoints` | `game.commands.v1` | `points` | none (command; `commandId` `pts-<seasonId>-<minute>`) | none |
+| `TeamPointsAwarded` | `game.events.v1` | team | team | whole minutes since the Unix epoch |
+| `PlayerJoined` | `game.events.v1` | `playerId` | `playerId` | 0 |
+| `PlayerSanctioned` | `game.events.v1` | `playerId` | `playerId` | the new `sanctionVersion` |
+| `CaptureHoldApplied` | `game.events.v1` | `playerId` | `playerId` | the hold's start in epoch seconds |
+| `ProposalCreated`, `ProposalApproved`, `ProposalApplied`, `ProposalRejected` | `proposal.events.v1` | `proposalId` | `proposalId` | the proposal's `version` after the change |
+
+The ledger relay sends `HexOwner` to `hex.owners.v1`, every type that starts with `Proposal` to `proposal.events.v1`, and every other type to `game.events.v1`.
+
+Open for the workshop: `ResyncHex`.

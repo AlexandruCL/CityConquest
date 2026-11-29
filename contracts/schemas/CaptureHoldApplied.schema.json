@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/CaptureHoldApplied.schema.json",
+  "title": "CaptureHoldApplied",
+  "description": "DRAFT. Event on game.events.v1, key = playerId. aggregateId = playerId, aggregateVersion = the hold's start in epoch seconds.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "playerId", "proposalId", "minutes", "startsAt", "until", "ledgerTs"],
+  "properties": {
+    "type": { "const": "CaptureHoldApplied" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "proposalId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "minutes": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "startsAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "until": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

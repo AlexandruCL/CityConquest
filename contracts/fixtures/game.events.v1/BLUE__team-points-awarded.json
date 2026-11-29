@@ -1,0 +1,11 @@
+{
+  "type": "TeamPointsAwarded",
+  "eventId": "c4a91e07-6d2b-4f38-8e15-3a9b7d0c52e6",
+  "aggregateId": "BLUE",
+  "aggregateVersion": 29947324,
+  "teamId": "BLUE",
+  "seasonId": "S1",
+  "minute": "2026-12-09T18:04:00Z",
+  "points": 1,
+  "ledgerTs": "2026-12-09T18:05:01.120Z"
+}
