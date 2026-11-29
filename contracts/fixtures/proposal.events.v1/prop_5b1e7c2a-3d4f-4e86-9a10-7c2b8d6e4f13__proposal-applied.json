@@ -1,0 +1,12 @@
+{
+  "type": "ProposalApplied",
+  "eventId": "2c9f50b3-7e46-4180-9bc3-0f4a8e6b9d25",
+  "aggregateId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "aggregateVersion": 3,
+  "proposalId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "proposalType": "SANCTION",
+  "status": "APPLIED",
+  "outcome": { "sanctionedPlayers": ["pl_0417"] },
+  "occurredAt": "2026-12-10T09:00:00.000Z",
+  "ledgerTs": "2026-12-10T09:00:00.010Z"
+}

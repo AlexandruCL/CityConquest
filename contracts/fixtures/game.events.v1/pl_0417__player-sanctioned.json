@@ -1,0 +1,14 @@
+{
+  "type": "PlayerSanctioned",
+  "eventId": "e9b35a1c-7f40-4d92-a6e8-2c8d5b3f1a74",
+  "aggregateId": "pl_0417",
+  "aggregateVersion": 1,
+  "playerId": "pl_0417",
+  "sanctionVersion": 1,
+  "level": "SUSPEND_24H",
+  "sanctionId": "san_8a3d6f12-4b7e-4c95-b1a0-5e9c2d7f3b48",
+  "proposalId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "startsAt": "2026-12-10T09:00:00.000Z",
+  "endsAt": "2026-12-11T09:00:00.000Z",
+  "ledgerTs": "2026-12-10T09:00:00.010Z"
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayerSanctioned.schema.json",
+  "title": "PlayerSanctioned",
+  "description": "DRAFT. Event on game.events.v1, key = playerId. One per sanctioned player. aggregateId = playerId, aggregateVersion = the new sanctionVersion. endsAt is null for WARN and SHADOW_FLAG.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "playerId", "sanctionVersion", "level", "sanctionId", "proposalId", "startsAt", "endsAt", "ledgerTs"],
+  "properties": {
+    "type": { "const": "PlayerSanctioned" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "sanctionVersion": { "type": "integer", "minimum": 0 },
+    "level": { "enum": ["WARN", "SHADOW_FLAG", "SUSPEND_24H", "SUSPEND_7D"] },
+    "sanctionId": { "type": "string", "pattern": "^san_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "proposalId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "startsAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "endsAt": { "type": ["string", "null"], "format": "date-time", "pattern": "Z$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

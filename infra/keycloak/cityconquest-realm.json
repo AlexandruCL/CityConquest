@@ -1,0 +1,192 @@
+{
+  "realm": "cityconquest",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "PLAYER", "description": "A player of the game" },
+      { "name": "MODERATOR", "description": "Moderator of the Arena Console" },
+      { "name": "ADMIN", "description": "Administrator" },
+      { "name": "offline_access", "description": "Offline tokens" },
+      { "name": "uma_authorization", "description": "UMA" },
+      {
+        "name": "default-roles-cityconquest",
+        "description": "Roles every new user gets",
+        "composite": true,
+        "composites": { "realm": ["PLAYER", "offline_access", "uma_authorization"] }
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-cityconquest",
+    "description": "Roles every new user gets",
+    "composite": true,
+    "clientRole": false
+  },
+  "clientScopes": [
+    {
+      "name": "basic",
+      "description": "sub claim",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "false", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": { "access.token.claim": "true", "introspection.token.claim": "true" }
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "description": "preferred_username claim",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "description": "realm_access.roles claim",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "false", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mcp:read",
+      "description": "Read the arena through the MCP server",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "mcp:propose",
+      "description": "Create proposals through the MCP server",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    }
+  ],
+  "defaultDefaultClientScopes": ["basic", "profile", "roles"],
+  "defaultOptionalClientScopes": [],
+  "clients": [
+    {
+      "clientId": "cc-app",
+      "name": "CityConquest mobile app",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["exp://*", "cityconquest://*"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["basic", "profile", "roles"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "cc-console",
+      "name": "Arena Console",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:5173/*"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["basic", "profile", "roles"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "cc-agent",
+      "name": "Steward agent",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${CC_AGENT_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["basic", "roles", "mcp:read", "mcp:propose"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "cc-dev",
+      "name": "Manual checks and scripts",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": ["basic", "profile", "roles"],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "player1",
+      "enabled": true,
+      "email": "player1@cityconquest.local",
+      "emailVerified": true,
+      "firstName": "Player",
+      "lastName": "One",
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_DEV_PASSWORD}", "temporary": false }],
+      "realmRoles": ["PLAYER"]
+    },
+    {
+      "username": "moderator1",
+      "enabled": true,
+      "email": "moderator1@cityconquest.local",
+      "emailVerified": true,
+      "firstName": "Moderator",
+      "lastName": "One",
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_DEV_PASSWORD}", "temporary": false }],
+      "realmRoles": ["PLAYER", "MODERATOR"]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@cityconquest.local",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "One",
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_DEV_PASSWORD}", "temporary": false }],
+      "realmRoles": ["PLAYER", "ADMIN"]
+    }
+  ]
+}

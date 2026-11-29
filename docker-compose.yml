@@ -118,6 +118,36 @@ services:
       timeout: 3s
       retries: 10
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev}
+      # fixed issuer for every token; containers still reach http://keycloak:8080 (back-channel URLs follow the request)
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      # realm import resolves ${...} placeholders in the realm file from these
+      KEYCLOAK_DEV_PASSWORD: ${KEYCLOAK_DEV_PASSWORD:-dev}
+      CC_AGENT_CLIENT_SECRET: ${CC_AGENT_CLIENT_SECRET:-dev}
+    volumes: ["./infra/keycloak/cityconquest-realm.json:/opt/keycloak/data/import/cityconquest-realm.json:ro"]
+    mem_limit: 600m
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [internal, public]
+    healthcheck:
+      # the image has neither curl nor wget; bash /dev/tcp does the GET on the management port
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '\"status\": \"UP\"' <&3"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
   arena-query:
     build: { context: ., dockerfile: query/Dockerfile }
     profiles: ["w4"]

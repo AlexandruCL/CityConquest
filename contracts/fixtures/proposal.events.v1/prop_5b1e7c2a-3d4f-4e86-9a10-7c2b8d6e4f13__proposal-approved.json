@@ -1,0 +1,12 @@
+{
+  "type": "ProposalApproved",
+  "eventId": "1b8e4fa2-6d35-4079-8ab2-9e3f7d5a8c14",
+  "aggregateId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "aggregateVersion": 2,
+  "proposalId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "proposalType": "SANCTION",
+  "status": "APPROVED",
+  "decidedBy": "moderator",
+  "occurredAt": "2026-12-10T09:00:00.000Z",
+  "ledgerTs": "2026-12-10T09:00:00.010Z"
+}

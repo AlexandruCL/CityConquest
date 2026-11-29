@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayerJoined.schema.json",
+  "title": "PlayerJoined",
+  "description": "DRAFT. Event on game.events.v1, key = playerId. Emitted from POST /v1/players. aggregateId = playerId, aggregateVersion = 0.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "playerId", "handle", "teamId", "sanctionVersion", "joinedAt", "ledgerTs"],
+  "properties": {
+    "type": { "const": "PlayerJoined" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "handle": { "type": "string", "minLength": 1 },
+    "teamId": { "enum": ["RED", "BLUE", "GREEN"] },
+    "sanctionVersion": { "type": "integer", "minimum": 0 },
+    "joinedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "CaptureHoldApplied",
+  "eventId": "f1c68d24-9a3e-4b57-8f02-6d7e1a4c9b35",
+  "aggregateId": "pl_1102",
+  "aggregateVersion": 1796839800,
+  "playerId": "pl_1102",
+  "proposalId": "prop_a2f4c8e6-1b3d-4a57-9c80-4e6f2b8d0a13",
+  "minutes": 10,
+  "startsAt": "2026-12-09T18:10:00.000Z",
+  "until": "2026-12-09T18:20:00.000Z",
+  "ledgerTs": "2026-12-09T18:10:00.010Z"
+}

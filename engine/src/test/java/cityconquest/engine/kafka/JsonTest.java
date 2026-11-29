@@ -61,7 +61,16 @@ class JsonTest {
     @Test
     void readsTheLedgerEventFixtures() throws Exception {
         try (var files = Files.list(CONTRACTS.resolve("fixtures/game.events.v1"))) {
-            for (Path f : files.toList()) assertThat(json.event(Files.readString(f))).as(f.toString()).isEmpty();
+            // the player fixtures (W1 Week 2) are the ledger events the engine uses; the rest it skips
+            Map<String, HexManager.Command> used = Map.of(
+                    "pl_0417__player-joined.json", new HexManager.PlayerJoined("pl_0417", BLUE),
+                    "pl_0417__player-sanctioned.json", new HexManager.PlayerSanctioned("pl_0417", 1));
+            for (Path f : files.toList()) {
+                var event = json.event(Files.readString(f));
+                HexManager.Command expected = used.get(f.getFileName().toString());
+                if (expected == null) assertThat(event).as(f.toString()).isEmpty();
+                else assertThat(event).as(f.toString()).contains(expected);
+            }
         }
     }
 

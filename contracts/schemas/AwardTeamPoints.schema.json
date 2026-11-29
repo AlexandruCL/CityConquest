@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/AwardTeamPoints.schema.json",
+  "title": "AwardTeamPoints",
+  "description": "DRAFT. Command on game.commands.v1, key = points. Sent by the ledger's minute job; commandId is pts-<seasonId>-<minute>.",
+  "type": "object",
+  "required": ["type", "commandId", "seasonId", "minute"],
+  "properties": {
+    "type": { "const": "AwardTeamPoints" },
+    "commandId": { "type": "string", "pattern": "^pts-.+Z$" },
+    "seasonId": { "type": "string", "minLength": 1 },
+    "minute": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$" }
+  }
+}

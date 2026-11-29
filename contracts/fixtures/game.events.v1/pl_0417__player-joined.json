@@ -1,0 +1,12 @@
+{
+  "type": "PlayerJoined",
+  "eventId": "d7f20b93-1c5a-4e64-b8d3-9e4a6c1f7082",
+  "aggregateId": "pl_0417",
+  "aggregateVersion": 0,
+  "playerId": "pl_0417",
+  "handle": "ana",
+  "teamId": "BLUE",
+  "sanctionVersion": 0,
+  "joinedAt": "2026-12-09T17:00:00.000Z",
+  "ledgerTs": "2026-12-09T17:00:00.010Z"
+}
