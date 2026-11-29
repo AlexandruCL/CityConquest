@@ -39,3 +39,7 @@ ledger:
     batch-size: 100
   auth:
     mode: ${AUTH:dev}
+    issuer: ${OIDC_ISSUER:}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:}
+  points:
+    enabled: ${POINTS_ENABLED:true}
