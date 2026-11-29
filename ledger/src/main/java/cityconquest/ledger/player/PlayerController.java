@@ -1,9 +1,10 @@
 package cityconquest.ledger.player;
 
+import java.security.Principal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 
-import cityconquest.ledger.auth.DevAuthInterceptor;
+import cityconquest.ledger.outbox.OutboxWriter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -12,12 +13,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @RestController
 @RequestMapping("/v1/players")
@@ -27,14 +30,21 @@ class PlayerController {
     record Player(String id, String handle, String teamId, String status, long sanctionVersion, Instant joinedAt) {}
 
     private final JdbcClient jdbc;
+    private final OutboxWriter outbox;
+    private final JsonMapper json;
 
-    PlayerController(JdbcClient jdbc) {
+    PlayerController(JdbcClient jdbc, OutboxWriter outbox, JsonMapper json) {
         this.jdbc = jdbc;
+        this.outbox = outbox;
+        this.json = json;
     }
 
+    /** One transaction: the insert and its PlayerJoined outbox row; a 400 or 409 throws before the write and rolls back. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    Player join(@RequestAttribute(DevAuthInterceptor.CALLER) String caller, @Valid @RequestBody JoinRequest body) {
+    @Transactional
+    Player join(Principal principal, @Valid @RequestBody JoinRequest body) {
+        String caller = principal.getName();
         boolean team = jdbc.sql("SELECT EXISTS (SELECT 1 FROM team WHERE id = :id)").param("id", body.teamId())
                 .query(Boolean.class).single();
         if (!team) {
@@ -53,11 +63,23 @@ class PlayerController {
         if (created == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "player " + caller + " has already joined");
         }
-        return find(caller);
+        Player player = find(caller);
+        ObjectNode joined = json.createObjectNode();
+        joined.put("type", "PlayerJoined");
+        joined.put("aggregateId", player.id());
+        joined.put("aggregateVersion", 0);
+        joined.put("playerId", player.id());
+        joined.put("handle", player.handle());
+        joined.put("teamId", player.teamId());
+        joined.put("sanctionVersion", player.sanctionVersion());
+        joined.put("joinedAt", player.joinedAt().toString());
+        outbox.append("PlayerJoined", player.id(), player.id(), 0, joined);
+        return player;
     }
 
     @GetMapping("/me")
-    Player me(@RequestAttribute(DevAuthInterceptor.CALLER) String caller) {
+    Player me(Principal principal) {
+        String caller = principal.getName();
         return find(caller);
     }
 

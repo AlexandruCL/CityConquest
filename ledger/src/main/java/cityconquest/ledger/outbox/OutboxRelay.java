@@ -169,7 +169,8 @@ public class OutboxRelay implements SmartLifecycle {
                 .query((ResultSet rs, int n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)))
                 .list();
         for (Row row : rows) {
-            String topic = "HexOwner".equals(row.type()) ? "hex.owners.v1" : "game.events.v1";
+            String topic = "HexOwner".equals(row.type()) ? "hex.owners.v1"
+                    : row.type().startsWith("Proposal") ? "proposal.events.v1" : "game.events.v1";
             try {
                 template().send(topic, row.key(), row.payload()).get(10, TimeUnit.SECONDS); // wait for the broker's ack
             } catch (InterruptedException e) {

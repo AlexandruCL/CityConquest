@@ -164,6 +164,54 @@ class PlayersIT extends LedgerIntegrationTest {
         assertThat(count("player WHERE id = '" + id + "'")).isZero();
     }
 
+    private long joinedRows(String player) {
+        return count("domain_event WHERE type = 'PlayerJoined' AND key = '" + player + "'");
+    }
+
+    @Test
+    void joinWritesOnePlayerJoinedAndARefusedJoinWritesNone() throws Exception {
+        String id = newPlayer();
+        String handle = "j" + UUID.randomUUID().toString().substring(0, 8);
+        assertThat(join(id, handle, "BLUE").statusCode()).isEqualTo(201);
+
+        var rows = jdbc.sql("SELECT event_id, aggregate_id, aggregate_version, type, key, payload::text FROM domain_event WHERE key = :k")
+                .param("k", id).query((rs, n) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getString(6)}).list();
+        assertThat(rows).hasSize(1);
+        String[] row = rows.get(0);
+        assertThat(row[1]).isEqualTo(id);
+        assertThat(row[2]).isEqualTo("0");
+        assertThat(row[3]).isEqualTo("PlayerJoined");
+        assertThat(row[4]).isEqualTo(id);
+        JsonNode e = json.readTree(row[5]);
+        assertThat(e.path("type").asString()).isEqualTo("PlayerJoined");
+        assertThat(UUID.fromString(e.path("eventId").asString()).toString()).isEqualTo(e.path("eventId").asString()).isEqualTo(row[0]);
+        assertThat(e.path("aggregateId").asString()).isEqualTo(id);
+        assertThat(e.path("aggregateVersion").asLong()).isZero();
+        assertThat(e.path("playerId").asString()).isEqualTo(id);
+        assertThat(e.path("handle").asString()).isEqualTo(handle);
+        assertThat(e.path("teamId").asString()).isEqualTo("BLUE");
+        assertThat(e.path("sanctionVersion").asLong()).isZero();
+        assertThat(e.path("joinedAt").asString()).endsWith("Z");
+        assertThat(e.path("ledgerTs").asString()).endsWith("Z");
+        var joinedAt = java.time.Instant.parse(e.path("joinedAt").asString());
+        assertThat(java.time.Instant.parse(e.path("ledgerTs").asString())).isAfterOrEqualTo(joinedAt);
+
+        // same caller again: 409, still one row
+        assertProblem(join(id, handle, "BLUE"), 409);
+        assertThat(joinedRows(id)).isEqualTo(1);
+
+        // taken handle, other caller: 409, no row
+        String other = newPlayer();
+        assertProblem(join(other, handle, "RED"), 409);
+        assertThat(joinedRows(other)).isZero();
+
+        // unknown team, fresh caller: 400, no row
+        String stray = newPlayer();
+        assertProblem(join(stray, "j" + UUID.randomUUID().toString().substring(0, 8), "PINK"), 400);
+        assertThat(joinedRows(stray)).isZero();
+    }
+
     @Test
     void missingAuthorizationReturns401() throws Exception {
         assertProblem(call("GET", "/v1/players/me", null, null), 401);
