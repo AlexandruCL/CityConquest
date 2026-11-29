@@ -80,6 +80,14 @@ The owner's answers only.
 | 0 | Handle uniqueness ignores letter case (`Ana` and `ana` clash) | Ionut accepted the recommendation |
 | 0 | The 400 for an invalid join names the field and the rule | Ionut: "make the 400 message more specific" |
 | 0 | Error texts are always English; `Accept-Language` is ignored | Ionut: "make it always in English" |
+| W2 D1 | Week 2 is implemented now, from Sunday 29 November 2026; task budgets are sizes, not dates | Ionut: "The dates doesn't matter anymore, i need to implement it now" |
+| W2 D1 | Branches `w1/keycloak` (realm, compose service, contracts), then `w1/week-2` (ledger, OpenAPI); one PR each, in that order | Ionut accepted the recommendation |
+| W2 D1 | Approved: the OAuth2 resource-server starter (with Spring Security), `spring-security-test`, the Keycloak image under profile `auth`; ITs sign JWTs with an in-test RSA key, no Keycloak container in tests | Ionut accepted the recommendation |
+| W2 D1 | `AUTH=dev` stays the default; `AUTH=oidc` with `--profile auth` is opt-in; dev mode maps W4's dev tokens to the same roles and scopes | Ionut accepted the recommendation; the app has no PKCE yet |
+| W2 D1 | Points: each UTC minute a team scores the sum of `weight` of the unmasked hexes it owns; season `S1` seeded; a leader-locked minute job sends `AwardTeamPoints` (`pts-S1-<minute>`, key `points`) to `game.commands.v1` | Ionut accepted the recommendation; follows design §3.4 |
+| W2 D1 | Approve is one transaction: CAS `PENDING` to `APPROVED`, apply, `APPLIED`; reject is a CAS to `REJECTED`; a second decision gives 409 | Ionut accepted the recommendation |
+| W2 D1 | A sanction records the row (`ends_at` +24 h, +7 d or none by level), bumps `sanction_version` and emits `PlayerSanctioned`; `player.status` does not change | Ionut accepted the recommendation; enforcement is Week 3 and 4 |
+| W2 D1 | A capture hold outside its bounds is refused (400 for minutes outside 1 to 10, 409 for a second hold within the hour); within bounds it is applied at once | Ionut accepted the recommendation |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
