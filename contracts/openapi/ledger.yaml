@@ -1,4 +1,4 @@
-# DRAFT until the v1 freeze at the workshop. Week 1 covers the two player endpoints (built); the rest is planned.
+# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1) and the three proposal endpoints (Week 2); the rest is planned.
 openapi: 3.1.0
 info:
   title: game-ledger API
@@ -8,16 +8,22 @@ servers:
   - url: http://localhost:8081
 tags:
   - name: players
+  - name: proposals
   - name: planned
     description: Listed from design section 3.8, not built yet, no schemas.
 security:
   - devBearer: []
+  - oidc: []
 paths:
   /v1/players:
     post:
       tags: [players]
       operationId: joinPlayer
       summary: The caller joins a team; the caller id comes from the bearer token.
+      description: Needs ROLE_PLAYER (403 otherwise).
+      security:
+        - devBearer: []
+        - oidc: []
       requestBody:
         required: true
         content:
@@ -36,6 +42,8 @@ paths:
           $ref: '#/components/responses/Problem400'
         '401':
           $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
         '409':
           description: The caller has already joined (the existing row is unchanged), or the handle is taken by another player (compared without case).
           content:
@@ -47,6 +55,10 @@ paths:
       tags: [players]
       operationId: getMyPlayer
       summary: The caller's profile.
+      description: Needs ROLE_PLAYER (403 otherwise).
+      security:
+        - devBearer: []
+        - oidc: []
       responses:
         '200':
           description: The caller's player.
@@ -56,6 +68,8 @@ paths:
                 $ref: '#/components/schemas/Player'
         '401':
           $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
         '404':
           description: The caller has not joined (no player row).
           content:
@@ -72,16 +86,112 @@ paths:
       summary: Stop a match.
   /v1/proposals:
     post:
-      tags: [planned]
-      summary: Create a proposal.
+      tags: [proposals]
+      operationId: createProposal
+      summary: Create a proposal (SANCTION, CASE_DISMISSAL or CAPTURE_HOLD).
+      description: >-
+        Needs SCOPE_mcp:propose (403 otherwise). SANCTION and CASE_DISMISSAL are stored PENDING (201) and wait for a
+        moderator. CAPTURE_HOLD is applied at once (201, status APPLIED, decided by ledger:auto). A dedupeKey that
+        exists already gives 200 with the stored proposal's current status and duplicateOf = its proposalId; nothing
+        is stored or emitted, and the one-hold-per-hour check is skipped. A body that fails validation is 400 even
+        if its dedupeKey exists. Validation: type is one of the three; dedupeKey matches [A-Za-z0-9._:-]{1,200};
+        Idempotency-Key, when sent, equals dedupeKey; rationale is at most 2000 characters (required and not blank
+        for SANCTION and CASE_DISMISSAL); every playerIds entry and the CAPTURE_HOLD playerId is an existing player.
+      security:
+        - devBearer: []
+        - oidc: ['mcp:propose']
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AgentRunId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProposalRequest'
+      responses:
+        '200':
+          description: Duplicate dedupeKey. The existing proposal; duplicateOf equals its proposalId.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalAnswer'
+        '201':
+          description: Proposal stored. status is PENDING, or APPLIED for CAPTURE_HOLD; duplicateOf is null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalAnswer'
+        '400':
+          description: >-
+            Unknown type, bad dedupeKey, Idempotency-Key different from dedupeKey, a field outside its bounds,
+            repeated playerIds, an unknown player, or a malformed body.
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          description: A CAPTURE_HOLD for a player whose last hold started less than 60 minutes ago. Nothing is stored.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/proposals/{id}/approve:
     post:
-      tags: [planned]
-      summary: Approve a proposal.
+      tags: [proposals]
+      operationId: approveProposal
+      summary: Approve and apply a PENDING proposal.
+      description: >-
+        Needs ROLE_MODERATOR or ROLE_ADMIN (403 otherwise). One transaction: PENDING to APPROVED to APPLIED. A
+        SANCTION raises each player's sanctionVersion and stores one sanction per player; a CASE_DISMISSAL only
+        changes the status. No request body.
+      security:
+        - devBearer: []
+        - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/ProposalId'
+      responses:
+        '200':
+          description: Applied. status is APPLIED and version is 3.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalDecision'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404Proposal'
+        '409':
+          $ref: '#/components/responses/Problem409Decided'
   /v1/proposals/{id}/reject:
     post:
-      tags: [planned]
-      summary: Reject a proposal.
+      tags: [proposals]
+      operationId: rejectProposal
+      summary: Reject a PENDING proposal.
+      description: Needs ROLE_MODERATOR or ROLE_ADMIN (403 otherwise). Nothing is applied. No request body.
+      security:
+        - devBearer: []
+        - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/ProposalId'
+      responses:
+        '200':
+          description: Rejected. status is REJECTED and version is 2.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalDecision'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404Proposal'
+        '409':
+          $ref: '#/components/responses/Problem409Decided'
   /internal/hexes/{h3}:
     get:
       tags: [planned]
@@ -92,8 +202,43 @@ components:
       type: http
       scheme: bearer
       description: >-
-        AUTH=dev only (Keycloak in Week 2). Send "Authorization: Bearer dev-<playerId>";
-        the caller is <playerId> (non-blank). Checked on /v1/** only; /actuator/health needs no token.
+        AUTH=dev only (the default). Send "Authorization: Bearer dev-<id>", where <id> matches
+        [A-Za-z0-9._:-]{1,180}; anything else is 401. The caller is <id>. No signature is checked.
+        dev-moderator is caller "moderator" with ROLE_MODERATOR. dev-admin is "admin" with ROLE_ADMIN.
+        dev-mcp is "mcp" with SCOPE_mcp:read. dev-mcp-proposer is "mcp-proposer" with SCOPE_mcp:read and
+        SCOPE_mcp:propose. Any other dev-<id> is caller <id> with ROLE_PLAYER.
+        Checked on every path except /actuator/health/**, which needs no token.
+    oidc:
+      type: openIdConnect
+      openIdConnectUrl: http://localhost:8180/realms/cityconquest/.well-known/openid-configuration
+      description: >-
+        AUTH=oidc only (compose profile auth). A Keycloak JWT whose issuer is
+        http://localhost:8180/realms/cityconquest. The caller is the JWT sub. Roles come from realm_access.roles as
+        ROLE_<role>; scopes come from the scope claim as SCOPE_<scope>. A dev-<id> token is 401 in this mode.
+        An operation that needs a scope lists it in its security entry; roles are named in the operation description.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: When present it must equal the body's dedupeKey, otherwise 400.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{1,200}$'
+    AgentRunId:
+      name: X-Agent-Run-Id
+      in: header
+      required: false
+      description: The steward agent's run id (run_<id>). Stored with the proposal and copied into ProposalCreated; not validated.
+      schema:
+        type: string
+    ProposalId:
+      name: id
+      in: path
+      required: true
+      description: A proposalId, prop_<uuid>.
+      schema:
+        type: string
   responses:
     Problem400:
       description: Bad request.
@@ -102,7 +247,32 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Problem401:
-      description: Authorization header missing, or not "Bearer dev-<playerId>".
+      description: >-
+        No token, or a bad one (dev mode: not "Bearer dev-<id>"; OIDC mode: not a valid, unexpired JWT of the
+        configured issuer). title Unauthorized; detail names the expected format.
+      headers:
+        WWW-Authenticate:
+          description: Always "Bearer".
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem403:
+      description: The token is valid but lacks the role or scope this operation needs. title Forbidden.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem404Proposal:
+      description: No proposal with this id.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem409Decided:
+      description: The proposal is not PENDING any more; the detail names its current status. Nothing changes.
       content:
         application/problem+json:
           schema:
@@ -141,6 +311,129 @@ components:
         joinedAt:
           type: string
           format: date-time
+    DedupeKey:
+      type: string
+      description: Client-chosen key; a repeat returns the existing proposal (200).
+      pattern: '^[A-Za-z0-9._:-]{1,200}$'
+    CreateProposalRequest:
+      oneOf:
+        - $ref: '#/components/schemas/SanctionProposalRequest'
+        - $ref: '#/components/schemas/CaseDismissalProposalRequest'
+        - $ref: '#/components/schemas/CaptureHoldProposalRequest'
+      discriminator:
+        propertyName: type
+        mapping:
+          SANCTION: '#/components/schemas/SanctionProposalRequest'
+          CASE_DISMISSAL: '#/components/schemas/CaseDismissalProposalRequest'
+          CAPTURE_HOLD: '#/components/schemas/CaptureHoldProposalRequest'
+    SanctionProposalRequest:
+      type: object
+      required: [type, dedupeKey, playerIds, level, caseIds, rationale]
+      properties:
+        type:
+          type: string
+          const: SANCTION
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        playerIds:
+          type: array
+          description: Existing player ids, no repeats.
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '\S'
+        level:
+          type: string
+          enum: [WARN, SHADOW_FLAG, SUSPEND_24H, SUSPEND_7D]
+        caseIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: '\S'
+        rationale:
+          type: string
+          maxLength: 2000
+          pattern: '\S'
+    CaseDismissalProposalRequest:
+      type: object
+      required: [type, dedupeKey, caseIds, pattern, rationale]
+      properties:
+        type:
+          type: string
+          const: CASE_DISMISSAL
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        caseIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: '\S'
+        pattern:
+          type: string
+          maxLength: 200
+          pattern: '\S'
+        rationale:
+          type: string
+          maxLength: 2000
+          pattern: '\S'
+    CaptureHoldProposalRequest:
+      type: object
+      description: Applied at once. A player can have one hold per 60 minutes.
+      required: [type, dedupeKey, playerId, minutes, caseId]
+      properties:
+        type:
+          type: string
+          const: CAPTURE_HOLD
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        playerId:
+          type: string
+          description: An existing player id.
+          pattern: '\S'
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 10
+        caseId:
+          type: string
+          pattern: '\S'
+        rationale:
+          type: string
+          description: Optional; stored as empty text when absent.
+          maxLength: 2000
+    ProposalAnswer:
+      type: object
+      required: [proposalId, status, dedupeKey, duplicateOf]
+      properties:
+        proposalId:
+          type: string
+          description: prop_<uuid>.
+        status:
+          type: string
+          description: PENDING or APPLIED on 201; the stored proposal's current status on 200.
+        dedupeKey:
+          type: string
+        duplicateOf:
+          type: [string, 'null']
+          description: null on 201; on 200 the proposalId of the existing proposal.
+    ProposalDecision:
+      type: object
+      required: [proposalId, status, version]
+      properties:
+        proposalId:
+          type: string
+        status:
+          type: string
+          enum: [APPLIED, REJECTED]
+        version:
+          type: integer
+          format: int64
     Problem:
       type: object
       description: Spring ProblemDetail body.
