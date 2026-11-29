@@ -102,6 +102,21 @@ class OutboxRelayIT extends LedgerIntegrationTest {
     }
 
     @Test
+    void routesProposalEventsToProposalTopicKeyedById() {
+        String id = "prop_" + UUID.randomUUID();
+        ObjectNode created = (ObjectNode) Fixtures.read("proposal-created").deepCopy();
+        created.put("proposalId", id).put("aggregateId", id);
+        insert("ProposalCreated", id, id, 1, created.toString());
+
+        var proposals = read("proposal.events.v1", r -> id.equals(r.key()), 1, Duration.ofSeconds(1));
+        var events = read("game.events.v1", r -> id.equals(r.key()), 1, Duration.ofSeconds(2));
+
+        assertThat(proposals).hasSize(1);
+        assertThat(json.readTree(proposals.getFirst().value())).isEqualTo(created);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
     void onlyTheLockHolderPublishes() throws Exception {
         String key = "lock-" + UUID.randomUUID();
         try (Connection other = DriverManager.getConnection(url, user, password)) {
