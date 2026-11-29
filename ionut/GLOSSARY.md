@@ -106,6 +106,10 @@ The owner's answers only.
 | W2 D1 | A sanction records the row (`ends_at` +24 h, +7 d or none by level), bumps `sanction_version` and emits `PlayerSanctioned`; `player.status` does not change | Ionut accepted the recommendation; enforcement is Week 3 and 4 |
 | W2 D1 | A capture hold outside its bounds is refused (400 for minutes outside 1 to 10, 409 for a second hold within the hour); within bounds it is applied at once | Ionut accepted the recommendation |
 | W2 D1 | The Week 2 prompt is approved as written, including its "Smaller values" table | Ionut: "implement ionut/week_2/week_2_prompt.md" |
+| W2 D1 | The red CI `build` on the W1 PRs is fixed by W3: their `JsonTest.readsTheLedgerEventFixtures` is changed to expect `PlayerJoined` and `PlayerSanctioned` from the two player fixtures; W1 does not edit `engine/` | Ionut accepted the recommendation |
+| W2 D1 | The values the agents chose are kept: repeated `playerIds` → 400; `SANCTION` `caseIds` at most 50; hold `rationale` at most 2,000; a duplicate `dedupeKey` is answered before the hold bounds; `TeamPointsAwarded` only for a newly inserted `team_points` row | Ionut accepted the recommendation |
+| W2 D1 | `cc-agent` keeps the default role (`PLAYER`); `cc-console` gets `webOrigins` `http://localhost:5173` only when the console logs in through Keycloak | Ionut accepted the recommendation |
+| W2 D1 | To Week 4: `POST /v1/matches/{id}/start` and `/stop` if the demo needs them, after the team agrees; `ProposalExpired` for a `PENDING` proposal older than 7 days; W4 adds `propose_capture_hold` with its Week 4 propose tools | Ionut accepted the recommendation |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
@@ -113,13 +117,8 @@ The owner's answers only.
 | 0 | WK1-2 | Which fields does `ResyncHex` carry? | `type`, `commandId`, `h3`, `region` | Workshop, with W3 |
 | 0 | WK1-2 | What do `proposal.events.v1` and the proposal payloads look like? | Draft at the workshop from the design §3.9 | Workshop, with W4 and W5 |
 | 0 | WK1-2.c | The contracts workshop and the v1 freeze (Ionut's own; not an agent task) | Take the points listed in the prompt's WK1-2.c to the team; the session then sets `contracts/README.md` to "v1 frozen on <date>" | Ionut, workshop |
-| W2 D1 | WK2-1.b | CI `build` fails on PR #21: W3 `engine` `JsonTest.readsTheLedgerEventFixtures` expects every `game.events.v1` fixture to give no engine event, and the new `pl_0417__player-joined.json` now parses to `PlayerJoined[playerId=pl_0417, team=BLUE]` (the engine reads it correctly) | W3 changes that test to expect `PlayerJoined` and `PlayerSanctioned` from those two fixtures (an `engine/` file, not a W1 file); until then both W1 PRs show a red `build` | Ionut, with W3 |
-| W2 D1 | WK2-6 | `POST /v1/matches/{id}/start` and `/stop`: in design §3.8 and called by the console, but in no W1 plan row | Take them to the team; build in Week 4 if the demo needs them; the console keeps `LEDGER_MATCH_CONTROL_ENABLED=false` | Ionut, with the team |
-| W2 D1 | WK2-6 | `ProposalExpired`: W4 reads it, but the design gives no expiry rule | A `PENDING` proposal older than 7 days expires, in Week 4 | Ionut |
-| W2 D1 | WK2-6 | `arena-mcp` does not register `propose_capture_hold`, so only a direct call files a hold | W4 adds it with the Week 4 propose tools | Ionut, with W4 |
+| W2 D1 | WK2-1.b | CI `build` fails on PR #21: W3 `engine` `JsonTest.readsTheLedgerEventFixtures` expects every `game.events.v1` fixture to give no engine event, and the new `pl_0417__player-joined.json` now parses to `PlayerJoined[playerId=pl_0417, team=BLUE]` (the engine reads it correctly) | W3 changes that test to expect `PlayerJoined` and `PlayerSanctioned` from those two fixtures (an `engine/` file, not a W1 file); until then both W1 PRs show a red `build` | W3 (Ionut asks them) |
 | W2 D1 | WK2-1.a | Resource servers in other lanes: `iss` is `http://localhost:8180/...` while containers fetch keys from `http://keycloak:8080/...` | W4 and W2 set the JWKS URI apart from the issuer, as the ledger does | W2, W4 |
-| W2 D1 | WK2-1.a | The `cc-agent` token also carries `PLAYER` (default role); `cc-console` has no `webOrigins` | Keep `PLAYER` (every new user gets it); add `webOrigins` `http://localhost:5173` when the console logs in through Keycloak | Ionut |
-| W2 D1 | WK2-5, WK2-6 | Values the agents chose (Changes rows WK2-5.a, WK2-6.a): repeated `playerIds` → 400, `caseIds` at most 50, hold `rationale` at most 2,000, duplicate `dedupeKey` answered before the hold bounds, `TeamPointsAwarded` only for a newly inserted `team_points` row | Keep all five | Ionut |
 
 ## Hand-offs
 What other lanes can use now: endpoints, topics, scripts, env vars.
