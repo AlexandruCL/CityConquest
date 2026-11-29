@@ -1,9 +1,9 @@
 package cityconquest.ledger.player;
 
+import java.security.Principal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 
-import cityconquest.ledger.auth.DevAuthInterceptor;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -34,7 +33,8 @@ class PlayerController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    Player join(@RequestAttribute(DevAuthInterceptor.CALLER) String caller, @Valid @RequestBody JoinRequest body) {
+    Player join(Principal principal, @Valid @RequestBody JoinRequest body) {
+        String caller = principal.getName();
         boolean team = jdbc.sql("SELECT EXISTS (SELECT 1 FROM team WHERE id = :id)").param("id", body.teamId())
                 .query(Boolean.class).single();
         if (!team) {
@@ -57,7 +57,8 @@ class PlayerController {
     }
 
     @GetMapping("/me")
-    Player me(@RequestAttribute(DevAuthInterceptor.CALLER) String caller) {
+    Player me(Principal principal) {
+        String caller = principal.getName();
         return find(caller);
     }
 
