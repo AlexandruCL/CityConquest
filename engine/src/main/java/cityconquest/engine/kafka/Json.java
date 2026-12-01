@@ -74,9 +74,16 @@ public final class Json {
     }
 
     /**
-     * A game.events.v1 record. The engine uses PlayerJoined (player and team) and PlayerSanctioned (player and
-     * sanction version); every other type is empty. W1 has not defined them yet: the player is {@code playerId},
-     * else {@code aggregateId}; the team is {@code teamId} (the ledger's player field), else {@code team}.
+     * A game.events.v1 record. The engine uses (contracts/schemas, W1 drafts):
+     * <ul>
+     *   <li>PlayerJoined: the player ({@code playerId}, else {@code aggregateId}) and the team ({@code teamId}, else
+     *       {@code team});</li>
+     *   <li>PlayerSanctioned: the player and {@code sanctionVersion};</li>
+     *   <li>CaptureRejected: {@code h3}, {@code captureId} and {@code currentOwnerVersion} (§3.4 step 3);</li>
+     *   <li>CaptureReverted (W1 builds it in Week 3, no schema yet): the hex, {@code h3} else {@code aggregateId}, as
+     *       on every hex event (§3.4 step 4).</li>
+     * </ul>
+     * Every other type is empty.
      */
     public Optional<HexManager.Command> event(String value) {
         JsonNode body = object(value);
@@ -90,6 +97,9 @@ public final class Json {
             }
             case "PlayerSanctioned" ->
                     Optional.of(new HexManager.PlayerSanctioned(player(body), nonNegative(body, "sanctionVersion")));
+            case "CaptureRejected" -> Optional.of(new HexManager.CaptureRejected(hex(body), text(body, "captureId"),
+                    nonNegative(body, "currentOwnerVersion")));
+            case "CaptureReverted" -> Optional.of(new HexManager.CaptureReverted(hex(body)));
             default -> Optional.empty();
         };
     }
@@ -109,6 +119,13 @@ public final class Json {
 
     private static String player(JsonNode body) {
         return present(body, "playerId") ? text(body, "playerId") : text(body, "aggregateId");
+    }
+
+    /** The hex of a hex event: {@code h3}, else {@code aggregateId}; a resolution-9 cell. */
+    private static String hex(JsonNode body) {
+        String h3 = present(body, "h3") ? text(body, "h3") : text(body, "aggregateId");
+        if (!H3Cells.isGameCell(h3)) throw new InvalidRecord("h3 is not a resolution-9 cell: " + h3);
+        return h3;
     }
 
     private static boolean present(JsonNode body, String field) {

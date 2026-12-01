@@ -246,6 +246,93 @@ class HexStateTest {
     }
 
     @Test
+    void aStaleRejectionDropsThePendingCaptureAndTheHexWaitsForTheLedgersOwner() {
+        HexState s = free();
+        s.position("pl_1", BLUE, 0);
+        Capture stale = tick(s, 10).getFirst();
+        assertThat(stale.commandId()).isEqualTo("cap-891e1928ecfffff-0-BLUE");
+
+        // the ledger is at version 2 (the engine missed it, e.g. after a restart): CaptureRejected(STALE)
+        assertThat(s.rejected(stale.commandId(), 2)).isTrue();
+        assertThat(s.pending()).isFalse();
+        assertThat(s.awaitingOwner()).isTrue();
+        assertThat(s.snapshot().progress().values()).containsOnly(0);
+
+        // nothing moves until hex.owners.v1 brings version 2; re-sending would hit the ledger's commandId dedup
+        List<Capture> sent = new ArrayList<>();
+        for (int t = 0; t < 30; t++) {
+            s.position("pl_1", BLUE, 0);
+            s.tick().ifPresent(sent::add);
+        }
+        assertThat(sent).isEmpty();
+        assertThat(s.snapshot().progress().values()).containsOnly(0);
+        assertThat(s.idle()).as("never passivated while out of sync").isFalse();
+
+        assertThat(s.owner(RED, 1)).isTrue();
+        assertThat(s.awaitingOwner()).as("version 1 is still older than the ledger's").isTrue();
+        assertThat(s.owner(RED, 2)).isTrue();
+        assertThat(s.awaitingOwner()).isFalse();
+
+        for (int t = 0; t < 10; t++) {
+            s.position("pl_1", BLUE, 0);
+            s.tick().ifPresent(sent::add);
+        }
+        assertThat(sent).singleElement().satisfies(c -> {
+            assertThat(c.commandId()).isEqualTo("cap-891e1928ecfffff-2-BLUE");
+            assertThat(c.fromTeam()).isEqualTo(RED);
+            assertThat(c.seenOwnerVersion()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void aRejectionCountsOnlyForThePendingCapture() {
+        HexState s = free();
+        s.position("pl_1", BLUE, 0);
+        tick(s, 10);
+        assertThat(s.rejected("cap-891e1928ecfffff-0-RED", 3)).isFalse();
+        assertThat(s.rejected("cap-another-0-BLUE", 3)).isFalse();
+        assertThat(s.pending()).isTrue();
+        assertThat(s.awaitingOwner()).isFalse();
+
+        HexState idle = free();
+        assertThat(idle.rejected("cap-891e1928ecfffff-0-BLUE", 3)).as("nothing pending: an old event").isFalse();
+        assertThat(idle.idle()).isTrue();
+    }
+
+    @Test
+    void aRejectionAtTheSameVersionWaitsForTheOwnerRecordThatChangesIt() {
+        // the ledger refuses a capture of a masked hex with its version unchanged
+        HexState s = new HexState(H3, REGION, RED, 4, RULES);
+        s.position("b1", BLUE, 0);
+        Capture c = tick(s, 10).getFirst();
+        assertThat(s.rejected(c.commandId(), 4)).isTrue();
+        assertThat(s.owner(RED, 4, false)).as("the same record changes nothing").isFalse();
+        assertThat(s.awaitingOwner()).isTrue();
+
+        assertThat(s.owner(RED, 4, true)).isTrue(); // the masked record
+        assertThat(s.awaitingOwner()).isFalse();
+        s.position("b1", BLUE, 0);
+        assertThat(tick(s, 20)).isEmpty();
+    }
+
+    @Test
+    void aRevertClearsTheProgressAndLeavesAPendingCaptureToTheLedger() {
+        HexState s = free();
+        s.position("r1", RED, 0);
+        tick(s, 4);
+        assertThat(s.reverted()).isTrue();
+        assertThat(s.snapshot().progress().values()).containsOnly(0);
+        assertThat(s.reverted()).as("nothing left to clear").isFalse();
+
+        s.position("r1", RED, 0);
+        Capture c = tick(s, 10).getFirst();
+        s.reverted();
+        assertThat(s.pending()).isTrue();
+        s.position("r1", RED, 0);
+        assertThat(tick(s, 15)).as("the same command, after the pending timeout").containsExactly(c);
+    }
+
+    @Test
     void playersStopCountingAfterThePresenceTtl() {
         HexState s = free();
         s.position("pl_1", GREEN, 0);

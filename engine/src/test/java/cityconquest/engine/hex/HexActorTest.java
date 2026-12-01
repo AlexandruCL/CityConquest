@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import cityconquest.engine.EngineMetrics;
 import cityconquest.engine.Team;
@@ -149,7 +150,11 @@ class HexActorTest {
     }
 
     ActorRef<HexManager.Command> manager(String name, TestProbe<Object> out, EngineMetrics metrics) {
-        return kit.spawn(HexManager.create(RULES, TICK, new ProbeOutbound(out.ref()), CLOCK, metrics), name);
+        return manager(name, out, metrics, Duration.ZERO);
+    }
+
+    ActorRef<HexManager.Command> manager(String name, TestProbe<Object> out, EngineMetrics metrics, Duration passivateAfter) {
+        return kit.spawn(HexManager.create(RULES, TICK, passivateAfter, new ProbeOutbound(out.ref()), CLOCK, metrics), name);
     }
 
     @Test
@@ -200,7 +205,7 @@ class HexActorTest {
         TestProbe<Object> out = kit.createTestProbe();
         EngineMetrics metrics = new EngineMetrics();
         ActorRef<HexManager.Command> manager = kit.spawn(
-                HexManager.create(RULES, TICK, new ProbeOutbound(out.ref()), CLOCK, metrics), "manager");
+                HexManager.create(RULES, TICK, Duration.ZERO, new ProbeOutbound(out.ref()), CLOCK, metrics), "manager");
         String other = "891e1928ed3ffff";
 
         manager.tell(new HexManager.Owner(other, RED, 3));
@@ -224,5 +229,164 @@ class HexActorTest {
         assertThat(second.region()).isEqualTo(REGION);
         assertThat(metrics.activeHexes.get()).isEqualTo(2);
         assertThat(metrics.trackedPlayers.get()).isEqualTo(1);
+    }
+
+    /** A hex that passivates after {@code ticks} idle ticks, with a probe as its manager. */
+    ActorRef<HexActor.Command> passivating(String name, int ticks, TestProbe<Object> out, TestProbe<HexManager.Command> manager) {
+        ActorRef<HexActor.Command> hex = kit.spawn(
+                HexActor.create(H3, REGION, null, 0, false, RULES, TICK, new ProbeOutbound(out.ref()), CLOCK, n -> {},
+                        ticks, manager.ref()),
+                name, MailboxSelector.fromConfig(HexManager.HEX_MAILBOX));
+        snapshot(hex);
+        return hex;
+    }
+
+    @Test
+    void anIdleHexAsksToBePassivatedOnceAndStopsIfStillIdle() {
+        TestProbe<Object> out = kit.createTestProbe();
+        TestProbe<HexManager.Command> manager = kit.createTestProbe();
+        ActorRef<HexActor.Command> hex = passivating("idle", 3, out, manager);
+
+        tick(hex, out);
+        tick(hex, out);
+        manager.expectNoMessage(Duration.ofMillis(50));
+        tick(hex, out);
+        assertThat(manager.receiveMessage()).isEqualTo(new HexManager.Idle(H3, hex));
+        tick(hex, out);
+        manager.expectNoMessage(Duration.ofMillis(50));
+
+        hex.tell(HexActor.Passivate.INSTANCE);
+        manager.expectTerminated(hex);
+    }
+
+    @Test
+    void aHexThatGotAPositionBeforePassivateCarriesOn() {
+        TestProbe<Object> out = kit.createTestProbe();
+        TestProbe<HexManager.Command> manager = kit.createTestProbe();
+        ActorRef<HexActor.Command> hex = passivating("still-active", 3, out, manager);
+        for (int t = 0; t < 3; t++) tick(hex, out);
+        assertThat(manager.receiveMessage()).isInstanceOf(HexManager.Idle.class);
+
+        hex.tell(new HexActor.Position("pl_1", BLUE, 0)); // routed before the manager's Passivate
+        hex.tell(HexActor.Passivate.INSTANCE);
+        assertThat(manager.receiveMessage()).isEqualTo(new HexManager.StillActive(H3, hex));
+        assertThat(snapshot(hex).presence()).containsEntry(BLUE, 1);
+
+        hex.tell(new HexActor.Leave("pl_1"));
+        for (int t = 0; t < 3; t++) tick(hex, out);
+        assertThat(manager.receiveMessage()).as("idle again: counted from zero").isEqualTo(new HexManager.Idle(H3, hex));
+    }
+
+    /** Advances one tick at a time, at most {@code ticks}, until the condition holds. */
+    static boolean ticksUntil(ActorRef<HexManager.Command> manager, int ticks, BooleanSupplier done)
+            throws InterruptedException {
+        for (int i = 0; i < ticks && !done.getAsBoolean(); i++) {
+            time.timePasses(TICK);
+            live(manager, H3);
+            for (int k = 0; k < 20 && !done.getAsBoolean(); k++) Thread.sleep(5);
+        }
+        return done.getAsBoolean();
+    }
+
+    @Test
+    void theManagerPassivatesAnIdleHexAndTheNextPositionStartsANewOne() throws Exception {
+        EngineMetrics metrics = new EngineMetrics();
+        ActorRef<HexManager.Command> manager = manager("passivation", kit.createTestProbe(), metrics, Duration.ofSeconds(3));
+        manager.tell(new HexManager.Ping("p1", H3, BLUE, 0L, 1L, null));
+        manager.tell(new HexManager.PlayerSanctioned("p1", 1)); // gone before any tick: the hex is idle from now on
+        assertThat(live(manager, H3)).hasValueSatisfying(h -> assertThat(h.presence().values()).containsOnly(0));
+        assertThat(metrics.activeHexes.get()).isEqualTo(1);
+
+        assertThat(ticksUntil(manager, 10, () -> metrics.hexesPassivated.get() == 1)).isTrue();
+        assertThat(live(manager, H3)).isEmpty();
+        assertThat(metrics.activeHexes.get()).isZero();
+
+        manager.tell(new HexManager.Ping("p2", H3, RED, 0L, 1L, null));
+        assertThat(live(manager, H3)).hasValueSatisfying(h -> assertThat(h.presence()).containsEntry(RED, 1));
+        assertThat(metrics.activeHexes.get()).isEqualTo(1);
+        assertThat(metrics.hexesStoppedUnexpectedly.get()).isZero();
+    }
+
+    @Test
+    void aPositionSentWhileItsHexPassivatesIsNeverLost() throws Exception {
+        EngineMetrics metrics = new EngineMetrics();
+        // passivation is asked on every idle tick and races with the position sent right after the tick
+        ActorRef<HexManager.Command> manager = manager("race", kit.createTestProbe(), metrics, TICK);
+        for (int round = 0; round < 40; round++) {
+            time.timePasses(TICK);
+            String id = "p" + round;
+            manager.tell(new HexManager.Ping(id, H3, BLUE, 0L, 1L, null));
+            assertThat(live(manager, H3)).as("round " + round)
+                    .hasValueSatisfying(h -> assertThat(h.presence()).containsEntry(BLUE, 1));
+            manager.tell(new HexManager.PlayerSanctioned(id, 1));
+        }
+        assertThat(ticksUntil(manager, 5, () -> metrics.activeHexes.get() == 0)).isTrue();
+        assertThat(metrics.hexesPassivated.get()).isPositive();
+        assertThat(metrics.hexesStoppedUnexpectedly.get()).isZero();
+    }
+
+    /** One tick through the manager; returns what the hexes published. */
+    static List<Object> tick(ActorRef<HexManager.Command> manager, String h3, TestProbe<Object> out) {
+        time.timePasses(TICK);
+        live(manager, h3);
+        List<Object> published = new ArrayList<>();
+        for (Object m = poll(out); m != null; m = poll(out)) published.add(m);
+        return published;
+    }
+
+    @Test
+    void aRejectedCaptureMakesTheHexWaitForTheLedgersOwner() {
+        EngineMetrics metrics = new EngineMetrics();
+        TestProbe<Object> out = kit.createTestProbe();
+        ActorRef<HexManager.Command> manager = manager("rejected", out, metrics);
+        long seq = 0;
+        List<HexOutbound.CaptureCompleted> captures = new ArrayList<>();
+        for (int t = 0; t < 12; t++) {
+            manager.tell(new HexManager.Ping("p1", H3, BLUE, 0L, ++seq, null));
+            for (Object m : tick(manager, H3, out)) if (m instanceof HexOutbound.CaptureCompleted c) captures.add(c);
+        }
+        assertThat(captures).singleElement()
+                .satisfies(c -> assertThat(c.capture().commandId()).isEqualTo("cap-891e1928ecfffff-0-BLUE"));
+
+        manager.tell(new HexManager.CaptureRejected(H3, "cap-891e1928ecfffff-0-BLUE", 1));
+        assertThat(live(manager, H3)).hasValueSatisfying(h -> assertThat(h.progress().values()).containsOnly(0));
+        assertThat(metrics.capturesResynced.get()).isEqualTo(1);
+        for (int t = 0; t < 20; t++) {
+            manager.tell(new HexManager.Ping("p1", H3, BLUE, 0L, ++seq, null));
+            for (Object m : tick(manager, H3, out)) if (m instanceof HexOutbound.CaptureCompleted c) captures.add(c);
+        }
+        assertThat(captures).as("no re-send while out of sync").hasSize(1);
+
+        manager.tell(new HexManager.Owner(H3, RED, 1)); // hex.owners.v1 catches up
+        for (int t = 0; t < 12; t++) {
+            manager.tell(new HexManager.Ping("p1", H3, BLUE, 0L, ++seq, null));
+            for (Object m : tick(manager, H3, out)) if (m instanceof HexOutbound.CaptureCompleted c) captures.add(c);
+        }
+        assertThat(captures).hasSize(2).last().satisfies(c -> {
+            assertThat(c.capture().commandId()).isEqualTo("cap-891e1928ecfffff-1-BLUE");
+            assertThat(c.capture().fromTeam()).isEqualTo(RED);
+        });
+    }
+
+    @Test
+    void aRevertedCaptureResetsTheProgressAndEventsForInactiveHexesStartNothing() {
+        EngineMetrics metrics = new EngineMetrics();
+        TestProbe<Object> out = kit.createTestProbe();
+        ActorRef<HexManager.Command> manager = manager("reverted", out, metrics);
+        for (int t = 1; t <= 3; t++) {
+            manager.tell(new HexManager.Ping("g1", H3, GREEN, 0L, (long) t, null));
+            tick(manager, H3, out);
+        }
+        assertThat(live(manager, H3)).hasValueSatisfying(h -> assertThat(h.progress()).containsEntry(GREEN, 30));
+
+        manager.tell(new HexManager.CaptureReverted(H3));
+        assertThat(live(manager, H3)).hasValueSatisfying(h -> assertThat(h.progress().values()).containsOnly(0));
+        assertThat(metrics.progressResets.get()).isEqualTo(1);
+
+        String other = "891e1928ed3ffff";
+        manager.tell(new HexManager.CaptureReverted(other));
+        manager.tell(new HexManager.CaptureRejected(other, "cap-" + other + "-0-RED", 2));
+        assertThat(live(manager, other)).isEmpty();
+        assertThat(metrics.activeHexes.get()).isEqualTo(1);
     }
 }
