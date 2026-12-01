@@ -17,6 +17,10 @@ public final class SwarmStats {
     public final AtomicLong sendFailures = new AtomicLong();
     public final AtomicLong framesReceived = new AtomicLong();
     public final AtomicLong hexProgressReceived = new AtomicLong();
+    public final AtomicLong duplicatesSent = new AtomicLong();
+    public final AtomicLong replayedSent = new AtomicLong();
+    public final AtomicLong reconnects = new AtomicLong();
+    public final AtomicLong cheaters = new AtomicLong();
     public final Set<String> cells = ConcurrentHashMap.newKeySet();
 
     public Map<String, Object> snapshot() {
@@ -30,6 +34,10 @@ public final class SwarmStats {
         m.put("sendFailures", sendFailures.get());
         m.put("framesReceived", framesReceived.get());
         m.put("hexProgressReceived", hexProgressReceived.get());
+        m.put("duplicatesSent", duplicatesSent.get());
+        m.put("replayedSent", replayedSent.get());
+        m.put("reconnects", reconnects.get());
+        m.put("cheaters", cheaters.get());
         m.put("distinctCells", cells.size());
         return m;
     }

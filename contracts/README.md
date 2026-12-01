@@ -34,4 +34,6 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - `PlayerPosition` (W3 draft, owned by W2): the design's sample fields; `team` and `sanctionVersion` are interim, until the ledger emits `PlayerJoined` and `PlayerSanctioned`. W2 keeps the draft and adds `rawH3` and `distanceM`
 - `PlayerJoined` and `PlayerSanctioned` (W1 drafts in `schemas/`): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
 - `HexProgress` (W3 draft, with W2 and W4)
+- `CaptureReverted` (W1, Week 3): zone-engine reads only the hex (`h3`, else `aggregateId`) and clears its progress; the owner the ledger restores comes on `hex.owners.v1`
+- Unmasking a hex (W1, Week 3): zone-engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so an unmask that keeps `owner_version` makes a team's next capture repeat an id the ledger already processed. Bump `owner_version` on unmask, or agree a change to the id with W3
 - `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves)

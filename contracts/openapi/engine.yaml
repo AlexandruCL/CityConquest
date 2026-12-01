@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: zone-engine
-  version: 0.2.0
+  version: 0.3.0
   description: >-
     DRAFT by W3, following design section 3.8 ("zone-engine (:8083): GET /v1/hexes/{h3}/live (presence and
     progress); GET /v1/stats (active hexes, tick p99)") and the /health check of section 3.13. The engine works on
@@ -12,7 +12,9 @@ servers:
 paths:
   /health:
     get:
-      summary: Ready (Kafka streams started, not shutting down)
+      summary: >-
+        Ready: hex.owners.v1 and game.events.v1 read to their end at start (or the start-up timeout passed),
+        positions being read, not shutting down
       responses:
         '200':
           description: Up
@@ -87,14 +89,20 @@ components:
             progress: { RED: 0, BLUE: 0, GREEN: 0 }, presence: { RED: 0, BLUE: 50, GREEN: 0 }, contested: false }
     Stats:
       type: object
-      required: [activeHexes, tickP99Ms, ticks, trackedPlayers, pingsConsumed, pingsDeadLettered, pingsStale,
-                 pingsWithoutTeam, pingsTooFast, ownersConsumed, eventsConsumed, stateDeadLettered, progressPublished,
-                 capturesPublished, publishFailures, mailboxDropped]
+      required: [activeHexes, tickP99Ms, ticks, trackedPlayers, bootstrapMs, hexesPassivated, hexesStoppedUnexpectedly,
+                 capturesResynced, progressResets, pingsConsumed, pingsDeadLettered, pingsStale, pingsWithoutTeam,
+                 pingsTooFast, ownersConsumed, eventsConsumed, stateDeadLettered, progressPublished, capturesPublished,
+                 publishFailures, mailboxDropped]
       properties:
-        activeHexes: { type: integer, minimum: 0, description: 'hex actors alive (no passivation in Week 1)' }
+        activeHexes: { type: integer, minimum: 0, description: 'hex actors alive; idle ones stop after 5 minutes' }
         tickP99Ms: { type: number, minimum: 0, description: 'p99 of the last 8,192 hex ticks; H6 needs < 20' }
         ticks: { type: integer, minimum: 0 }
         trackedPlayers: { type: integer, minimum: 0 }
+        bootstrapMs: { type: integer, minimum: -1, description: 'start-up read of owners and events; -1 until done' }
+        hexesPassivated: { type: integer, minimum: 0, description: 'hex actors stopped after 5 idle minutes (design 3.2)' }
+        hexesStoppedUnexpectedly: { type: integer, minimum: 0, description: 'hex actors that stopped otherwise (a crash)' }
+        capturesResynced: { type: integer, minimum: 0, description: 'CaptureRejected for a pending capture: the hex waits for the ledger owner' }
+        progressResets: { type: integer, minimum: 0, description: 'CaptureReverted that cleared progress' }
         pingsConsumed: { type: integer, minimum: 0 }
         pingsDeadLettered: { type: integer, minimum: 0 }
         pingsStale: { type: integer, minimum: 0, description: 'deviceSeq not newer than the last (H5)' }

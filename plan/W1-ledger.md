@@ -43,6 +43,8 @@ H2, H3, H9, H11 (Week 3).
 | Proposals for the moderation queue | W4 | Week 2 (W4 seeds proposals until then) |
 | Keycloak realm and token validation | everyone | Week 2 (services use `AUTH=dev` until then) |
 
+> From W3 (Week 2), for the Week 3 revert saga: zone-engine already reads `CaptureRejected` (`h3`, `captureId`, `currentOwnerVersion`) and a draft `CaptureReverted` (only `h3`, else `aggregateId`; it clears that hex's progress), as `contracts/topics.md` describes. Publish the owner the saga restores on `hex.owners.v1` with a new `owner_version`: the engine follows that record. The engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so if unmasking a hex keeps its `owner_version`, a team's next capture of it repeats a `commandId` that `processed_command` already holds and is ignored. Bump the version on unmask, or tell W3 to add something to the id.
+
 ## Shared duties
 
 - `make up`, compose, CI: Day 2, then maintenance.

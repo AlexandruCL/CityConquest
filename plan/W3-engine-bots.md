@@ -28,7 +28,7 @@ H1, H5, H6 (Week 3).
 
 > H6 is in the Week 3 "done when" but no task names it. Checked in the design (§3.6): H6 is the hot hex, 400 players in one hex, which the "hot-hex test" task covers. Prevention: an O(1) presence map, progress computed once per tick from counts, a mailbox that keeps only the newest position per player. Test: 400 bots in Piața Victoriei, tick p99 under 20 ms, other hexes unaffected.
 >
-> Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Resolved by the design (§3.10, §4.3): the night is bot play with set patterns, and M5 runs the agent on it. W3 delivers the seeded-night bot scenario by the end of Week 2, with the labelled cheaters, and W5 runs it in Week 3. Week 4 keeps only the demo-machine tuning.
+> Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Resolved by the design (§3.10, §4.3): the night is bot play with set patterns, and M5 runs the agent on it. W3 delivers the seeded-night bot scenario by the end of Week 2, with the labelled cheaters, and W5 runs it in Week 3. Week 4 keeps only the demo-machine tuning. Delivered in Week 2: `bot-swarm --scenario night` (`bots/README.md`), with its labels file.
 
 ## Dependencies
 

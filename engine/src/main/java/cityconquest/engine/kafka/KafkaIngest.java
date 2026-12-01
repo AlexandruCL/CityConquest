@@ -1,6 +1,9 @@
 package cityconquest.engine.kafka;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import cityconquest.engine.EngineMetrics;
 import cityconquest.engine.EngineSettings;
@@ -20,40 +23,71 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Pekko Connectors Kafka streams into the {@link HexManager} (design §3.2, §3.5, §3.7).
+ * Kafka into the {@link HexManager} (design §3.2, §3.5, §3.7), in two steps.
  *
- * <ul>
- *   <li>presence.pings.v1, group {@code cc-zone-engine}: positions. A new group starts at the latest offset (a stale
- *       position has no game value, §3.12); offsets are auto-committed.</li>
- *   <li>hex.owners.v1 and game.events.v1, group {@code cc-zone-engine-bootstrap}: owners, joins and sanctions, read
- *       from the start on every boot and never committed, so the engine always rebuilds its owner and player maps
- *       ("cc-zone-engine (bootstrap)" in §3.5). Week 2 makes positions wait for it.</li>
- * </ul>
- * A record that does not parse goes to {@code <topic>.cc-zone-engine.dlt}. A failed stream restarts with backoff.
+ * <ol>
+ *   <li>hex.owners.v1 and game.events.v1 ({@link StateReader}, group {@code cc-zone-engine-bootstrap}): owners,
+ *       joins, sanctions, rejected and reverted captures, read from the start on every boot.</li>
+ *   <li>Once that read reached the end the topics had at start, presence.pings.v1 (Pekko Connectors Kafka, group
+ *       {@code cc-zone-engine}). A new group starts at the latest offset (a stale position has no game value,
+ *       §3.12); offsets are auto-committed. If the start-up read takes longer than {@code bootstrapTimeout},
+ *       positions start anyway: a hex that started from an old owner version is put right by CaptureRejected.</li>
+ * </ol>
+ * A record that cannot be used goes to {@code <topic>.cc-zone-engine.dlt}. A failed ping stream restarts with backoff.
  */
-public final class KafkaIngest {
+public final class KafkaIngest implements AutoCloseable {
     public static final String PINGS_TOPIC = "presence.pings.v1";
     public static final String OWNERS_TOPIC = "hex.owners.v1";
     public static final String EVENTS_TOPIC = "game.events.v1";
+    public static final String PINGS_GROUP = "cc-zone-engine";
+    public static final String STATE_GROUP = "cc-zone-engine-bootstrap";
     public static final String DLT_SUFFIX = ".cc-zone-engine.dlt";
 
     private static final Logger log = LoggerFactory.getLogger(KafkaIngest.class);
 
-    private KafkaIngest() {}
+    private final StateReader state;
+    private final CompletableFuture<Void> pingsStarted;
 
-    public static void start(ActorSystem<?> system, ActorRef<HexManager.Command> manager, EngineSettings settings,
-                             Json json, KafkaOutbound out, EngineMetrics metrics) {
-        ConsumerSettings<String, String> base = ConsumerSettings
+    private KafkaIngest(StateReader state, CompletableFuture<Void> pingsStarted) {
+        this.state = state;
+        this.pingsStarted = pingsStarted;
+    }
+
+    /** Starts the state reader now and the ping stream after it; {@link #pingsStarted()} completes then. */
+    public static KafkaIngest start(ActorSystem<?> system, ActorRef<HexManager.Command> manager, EngineSettings settings,
+                                    Json json, KafkaOutbound out, EngineMetrics metrics) {
+        StateReader state = new StateReader(settings.kafkaBootstrap(), manager, json, out, metrics);
+        state.start();
+        CompletableFuture<Void> pingsStarted = afterBootstrap(state.caughtUp(), settings.bootstrapTimeout(),
+                () -> startPings(system, manager, settings, json, out, metrics));
+        return new KafkaIngest(state, pingsStarted);
+    }
+
+    /**
+     * Runs {@code startPings} once {@code caughtUp} completes, or after {@code timeout} without it. The result completes
+     * when {@code startPings} has run.
+     */
+    static CompletableFuture<Void> afterBootstrap(CompletableFuture<Void> caughtUp, Duration timeout, Runnable startPings) {
+        return caughtUp.copy() // the reader still completes its own when it gets there
+                .orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
+                .handle((ok, e) -> {
+                    if (e instanceof TimeoutException) {
+                        log.warn("hex.owners.v1 and game.events.v1 not read to the end within {}: positions start anyway",
+                                timeout);
+                    }
+                    startPings.run();
+                    return null;
+                });
+    }
+
+    private static void startPings(ActorSystem<?> system, ActorRef<HexManager.Command> manager, EngineSettings settings,
+                                   Json json, KafkaOutbound out, EngineMetrics metrics) {
+        ConsumerSettings<String, String> pings = ConsumerSettings
                 .create(system, new StringDeserializer(), new StringDeserializer())
-                .withBootstrapServers(settings.kafkaBootstrap());
-        ConsumerSettings<String, String> pings = base
-                .withGroupId("cc-zone-engine")
+                .withBootstrapServers(settings.kafkaBootstrap())
+                .withGroupId(PINGS_GROUP)
                 .withProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, settings.pingsOffsetReset())
                 .withProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "true");
-        ConsumerSettings<String, String> state = base
-                .withGroupId("cc-zone-engine-bootstrap")
-                .withProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
-                .withProperty(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         RestartSettings restart = RestartSettings.create(Duration.ofSeconds(1), Duration.ofSeconds(30), 0.2);
 
         RestartSource.onFailuresWithBackoff(restart, () -> Consumer.plainSource(pings, Subscriptions.topics(PINGS_TOPIC)))
@@ -61,29 +95,22 @@ public final class KafkaIngest {
                     try {
                         manager.tell(json.ping(r.value()));
                         metrics.pingsConsumed.incrementAndGet();
-                    } catch (Json.InvalidRecord e) {
+                    } catch (RuntimeException e) { // Json.InvalidRecord, or anything else this record causes
                         metrics.pingsDeadLettered.incrementAndGet();
-                        log.debug("ping {}:{} dead-lettered: {}", r.partition(), r.offset(), e.getMessage());
-                        out.deadLetter(r, PINGS_TOPIC + DLT_SUFFIX, e.getMessage());
+                        String reason = e instanceof Json.InvalidRecord ? e.getMessage() : e.toString();
+                        log.debug("ping {}:{} dead-lettered: {}", r.partition(), r.offset(), reason);
+                        out.deadLetter(r, PINGS_TOPIC + DLT_SUFFIX, reason);
                     }
                 }), system);
+    }
 
-        RestartSource.onFailuresWithBackoff(restart,
-                        () -> Consumer.plainSource(state, Subscriptions.topics(OWNERS_TOPIC, EVENTS_TOPIC)))
-                .runWith(Sink.foreach((ConsumerRecord<String, String> r) -> {
-                    if (r.value() == null) return; // tombstone: the ledger never deletes an owner
-                    try {
-                        if (r.topic().equals(OWNERS_TOPIC)) {
-                            manager.tell(json.owner(r.value()));
-                            metrics.ownersConsumed.incrementAndGet();
-                        } else {
-                            json.event(r.value()).ifPresent(manager::tell);
-                            metrics.eventsConsumed.incrementAndGet();
-                        }
-                    } catch (Json.InvalidRecord e) {
-                        metrics.stateDeadLettered.incrementAndGet();
-                        out.deadLetter(r, r.topic() + DLT_SUFFIX, e.getMessage());
-                    }
-                }), system);
+    /** Completes when the ping stream has been started. */
+    public CompletableFuture<Void> pingsStarted() {
+        return pingsStarted;
+    }
+
+    @Override
+    public void close() {
+        state.close();
     }
 }

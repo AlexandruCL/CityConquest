@@ -46,6 +46,8 @@ H10 (Week 3).
 | `arena-mcp` with 5 read tools | W5 agent | Week 2 |
 | Propose tools `propose_sanction`, `propose_case_dismissal` | W5 agent | Week 3 |
 
+> From W3 (Week 2): `make load-labels` (or `sh bots/load-labels.sh [file]`) loads `bots/labels/labels.csv` into `arena_read.detector_label` (`day`, `player_id`, `cheating`), replacing rows of the same day and player. It does not create the table, so arena-query must have started once. Each bot run rewrites the file with its own bots; load it after each run that should count. `contracts/openapi/engine.yaml` 0.3.0 is ready for your review.
+
 ## Shared duties
 
 - Review everyone's OpenAPI / AsyncAPI docs: Weeks 1-4, final check Week 4.

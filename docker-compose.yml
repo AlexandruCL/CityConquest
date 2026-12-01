@@ -266,6 +266,9 @@ services:
       KAFKA_BOOTSTRAP: redpanda:9092
       LEDGER_URL: http://game-ledger:8081
       BOTS_WS_URL: ${BOTS_WS_URL:-ws://host.docker.internal:8082/play}
+      # ground-truth cheat labels; make load-labels puts them into readdb
+      BOTS_LABELS_FILE: /labels/labels.csv
+    volumes: ["./bots/labels:/labels"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     mem_limit: 700m
     networks: [internal, public]

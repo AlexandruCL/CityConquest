@@ -70,8 +70,9 @@ class EngineIT {
         region = h3core.cellToParentAddress(h3, 6);
 
         var settings = new EngineSettings(REDPANDA.getBootstrapServers(), "earliest", 0, Duration.ofMillis(250),
-                new Rules(10, 25, 2, 10, 15));
+                Duration.ofSeconds(30), Duration.ofMinutes(5), new Rules(10, 25, 2, 10, 15));
         engine = EngineMain.start(settings, ConfigFactory.load());
+        engine.ready().get(60, TimeUnit.SECONDS);
         producer = new KafkaProducer<>(Map.<String, Object>of("bootstrap.servers", REDPANDA.getBootstrapServers()),
                 new StringSerializer(), new StringSerializer());
     }
@@ -155,6 +156,7 @@ class EngineIT {
         JsonNode stats = JSON.readTree(get("/v1/stats"));
         assertThat(stats.get("capturesPublished").longValue()).isEqualTo(1);
         assertThat(stats.get("activeHexes").intValue()).isEqualTo(1);
+        assertThat(stats.get("bootstrapMs").longValue()).as("positions started after the start-up read").isNotNegative();
         // reported; the H6 budget (p99 < 20 ms with 400 bots) is the Week 3 hot-hex test, not this short run
         assertThat(stats.get("tickP99Ms").doubleValue()).isPositive();
         assertThat(stats.get("ticks").longValue()).isPositive();

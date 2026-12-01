@@ -46,6 +46,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 | Suspicion signals for cases | W4 | Week 2 (W4 seeds `suspicion_case` rows until then) |
 | Raw positions retention (6 h) | W1 coordinates the GDPR job with you | Week 4 |
 
+> From W3 (Week 2): the labelled cheat data is ready. `make up-bots N=500` makes 5% of the bots cheaters (`TELEPORT_MOCK`, `SPEED_SPOOF`, `MOCK_FLAG`) and writes `bots/labels/labels.csv` (`day,player_id,cheating,pattern`); `BOTS_SCENARIO=night` adds honest patterns that look like cheating (tram riders, old-town multipath, mixed signals). See `bots/README.md`. Chaos mode v1 (`--chaos-dup-pct`, `--chaos-replay-s`) reconnects with a new `hello` (`lastDeviceSeq` 0) before it replays, so the gateway's resume decides what to drop. The engine and bot Dockerfiles run `sh ./mvnw`, which fixes the exit 126.
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.

@@ -19,6 +19,8 @@ import cityconquest.engine.Team;
  *   <li>Players not seen for {@code presenceTtlTicks} stop counting.</li>
  *   <li>A masked hex never counts (§3.12): nothing moves and the progress is cleared.</li>
  *   <li>While a capture waits for the ledger nothing moves; after {@code pendingTimeoutTicks} the same command is sent again.</li>
+ *   <li>After the ledger rejected the pending capture as stale, nothing moves until hex.owners.v1 brings the owner
+ *       record the ledger has (§3.4 step 3: "the engine re-syncs that hex from hex.owners.v1").</li>
  *   <li>Empty hex: every team's progress decays by {@code decayStep}.</li>
  *   <li>One team leads: the one with the most present players. Tie-break (H1): higher progress, then earlier arrival
  *       (the team whose longest-present player came first).</li>
@@ -47,6 +49,8 @@ public final class HexState {
     private long arrivals;
     private Capture pending;
     private long pendingSince;
+    /** Set by a CaptureRejected: the ledger's owner version, which the hex waits for before anything moves again. */
+    private Long resyncTo;
 
     public HexState(String h3, String region, Team owner, long ownerVersion, boolean masked, Rules rules) {
         this.h3 = h3;
@@ -88,8 +92,9 @@ public final class HexState {
         masked = newMasked;
         if (flipped || masked) {
             pending = null;
-            for (Team t : Team.values()) progress.put(t, 0);
+            clearProgress();
         }
+        if (resyncTo != null && newVersion >= resyncTo) resyncTo = null;
         return true;
     }
 
@@ -97,11 +102,48 @@ public final class HexState {
         return owner(newOwner, newVersion, masked);
     }
 
+    /**
+     * CaptureRejected from the ledger (§3.4 step 3). It counts only for the capture this hex is waiting for: that
+     * capture is dropped, the progress is cleared, and the hex waits for an owner record of at least
+     * {@code currentOwnerVersion} (the ledger's version), which comes on hex.owners.v1. Sending the same command again
+     * would not help: the ledger has its {@code commandId} and ignores it.
+     *
+     * @return whether the rejection was for the pending capture
+     */
+    public boolean rejected(String captureId, long currentOwnerVersion) {
+        if (pending == null || !pending.commandId().equals(captureId)) return false;
+        pending = null;
+        clearProgress();
+        resyncTo = currentOwnerVersion;
+        return true;
+    }
+
+    /**
+     * CaptureReverted from the ledger (§3.4 step 4: "the engine resets the hex's progress"). The owner the ledger
+     * restores comes separately, on hex.owners.v1. A capture still pending stays pending: the ledger answers it.
+     *
+     * @return whether any progress was cleared
+     */
+    public boolean reverted() {
+        boolean any = progress.values().stream().anyMatch(p -> p > 0);
+        clearProgress();
+        return any;
+    }
+
+    /** True after a CaptureRejected, until the owner record the ledger has arrives. */
+    public boolean awaitingOwner() {
+        return resyncTo != null;
+    }
+
+    private void clearProgress() {
+        for (Team t : Team.values()) progress.put(t, 0);
+    }
+
     /** Advances one tick; returns the capture to send, if any (a new one or a re-send of the pending one). */
     public Optional<Capture> tick() {
         tick++;
         players.values().removeIf(p -> tick - p.lastTick() > rules.presenceTtlTicks());
-        if (masked) return Optional.empty();
+        if (masked || resyncTo != null) return Optional.empty();
 
         if (pending != null) {
             if (tick - pendingSince < rules.pendingTimeoutTicks()) return Optional.empty();
@@ -159,9 +201,12 @@ public final class HexState {
         return new HexSnapshot(h3, region, owner, ownerVersion, Map.copyOf(progress), Map.copyOf(presence()), contested);
     }
 
-    /** True when nobody is present and nothing is left to decay or confirm. */
+    /**
+     * True when nobody is present and nothing is left to decay, confirm or re-sync: the hex can be passivated, since a
+     * new actor started from the newest owner record would behave the same.
+     */
     public boolean idle() {
-        return players.isEmpty() && pending == null && progress.values().stream().allMatch(p -> p == 0);
+        return players.isEmpty() && pending == null && resyncTo == null && progress.values().stream().allMatch(p -> p == 0);
     }
 
     public boolean pending() {

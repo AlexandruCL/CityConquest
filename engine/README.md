@@ -4,8 +4,8 @@ Turns positions into captures. One Pekko Typed `HexActor` per active resolution-
 
 | Direction | Topic | Key | What the engine does with it |
 |---|---|---|---|
-| in | `presence.pings.v1`, group `cc-zone-engine`, from the latest offset | playerId | Positions (`contracts/schemas/PlayerPosition.schema.json`). Needs `playerId` and `h3` (res 9). Drops a `deviceSeq` that is not newer than the last (§3.4, H5). A position above 20 km/h does not count (§1). |
-| in | `game.events.v1`, group `cc-zone-engine-bootstrap`, from the start on every boot | region / playerId | `PlayerJoined` gives the player's team (§3.7). `PlayerSanctioned` raises their sanction version and drops their presence (§3.4). Until W1 emits `PlayerJoined`, the ping's interim `team` is used. |
+| in | `presence.pings.v1`, group `cc-zone-engine`, from the latest offset, once the start-up read below is done | playerId | Positions (`contracts/schemas/PlayerPosition.schema.json`). Needs `playerId` and `h3` (res 9). Drops a `deviceSeq` that is not newer than the last (§3.4, H5). A position above 20 km/h does not count (§1). |
+| in | `game.events.v1`, group `cc-zone-engine-bootstrap`, from the start on every boot | region / playerId | `PlayerJoined` gives the player's team (§3.7); without one, the ping's interim `team`. `PlayerSanctioned` raises their sanction version and drops their presence (§3.4). `CaptureRejected` and `CaptureReverted`: see below. |
 | in | `hex.owners.v1`, same group | h3 | Owner, version and `masked` per hex. A newer version ends a pending capture and resets the rope. A masked hex never counts (§3.12). |
 | out | `hex.progress.v1`, after a tick that changed the hex | region | `contracts/schemas/HexProgress.schema.json`; the phone's capture ring (§3.4: about one update per second). |
 | out | `game.commands.v1`, `CaptureCompleted` | region | `contracts/schemas/CaptureCompleted.schema.json` (§3.4 step 1). |
@@ -13,12 +13,20 @@ Turns positions into captures. One Pekko Typed `HexActor` per active resolution-
 
 HTTP on 8083 (§3.8, `contracts/openapi/engine.yaml`): `GET /health`, `GET /v1/stats` (active hexes, tick p99 and counters), `GET /v1/hexes/{h3}/live` (presence and progress).
 
+## Start, re-sync and passivation (Week 2)
+
+- **Start-up read.** On every boot one consumer (`StateReader`) reads `hex.owners.v1` and `game.events.v1` from the start, then keeps following them. Positions are read only once its position has reached, on every partition, the end offset the topic had at start (positions, not record offsets, so compaction gaps do not matter). Every hex then starts from the ledger's newest owner record, and every player's team is known. `/health` says `UP` from then on; `bootstrapMs` in `/v1/stats` is how long it took. If the read takes longer than 60 s (`ENGINE_BOOTSTRAP_TIMEOUT`), positions start anyway.
+- **`CaptureRejected` (§3.4 step 3).** For the capture the hex is waiting for: the capture is dropped, the progress cleared, and the hex waits until `hex.owners.v1` brings an owner record of at least the ledger's `currentOwnerVersion`. Nothing moves meanwhile. Sending the same command again would not help: the ledger already has that `commandId`. A rejection of any other capture is ignored, so old events read at start do nothing. Counted in `capturesResynced`.
+- **`CaptureReverted` (§3.4 step 4).** The hex's progress is cleared; the owner the ledger restores comes on `hex.owners.v1`. Counted in `progressResets`. W1 builds the message in Week 3; the engine needs only `h3` (else `aggregateId`).
+- **Restart without double capture.** A restarted engine starts each hex from the ledger's owner, so a hex the ledger gave to a team is not captured again. A capture the old engine sent but the ledger had not answered is sent again with the same `commandId` (`cap-<h3>-<seenOwnerVersion>-<team>`), which the ledger's `processed_command` takes once. A capture made from an old version gets `CaptureRejected` and the hex re-syncs.
+- **Passivation (§3.2).** A hex with nobody present, no progress, nothing pending and nothing to re-sync for 5 minutes (`ENGINE_PASSIVATE_AFTER`) tells the manager, which answers `Passivate`. That message comes after every position the manager routed before it, so if a player arrived meanwhile the hex carries on. Otherwise it stops; what arrives for it while it stops waits in the manager and goes to a new actor for the hex, so no position is lost and a hex never has two actors. Counted in `hexesPassivated`. Every hex actor is watched: one that stops for another reason (`hexesStoppedUnexpectedly`) leaves the map and the next position starts a new one.
+
 ## Tug-of-war v1 (`HexState`)
 
 Each tick:
 
 1. A player counts for 10 ticks after their last position (positions come every 2 s).
-2. Masked hex: nothing moves.
+2. Masked hex, or a hex waiting for the ledger's owner after `CaptureRejected`: nothing moves.
 3. Empty hex: every team's progress drops by 2.
 4. One team leads: the most present players. Tie-break (H1): higher progress, then earlier arrival.
 5. The leader moves `min(max(1, advantage) × 10, 25)` points, where advantage is its presence minus the next team's. It first pulls the other teams down; its own progress rises only once theirs is 0. The owner never gains progress, it only defends.
@@ -53,3 +61,5 @@ docker run --rm -v "${PWD}:/src" -v cc-m2:/root/.m2 -v /var/run/docker.sock:/var
 ```
 
 `EngineIT.fiftyBotsInOneHexProduceOneCaptureCommand` is the Week 1 done-when. It runs through `PlayerJoined` as the design does: the positions carry no team.
+
+`RestartIT` is the Week 2 done-when, "the engine restarts without double capture": an owner written before the start is in the first capture; after a restart a hex the ledger accepted is not captured again and an unanswered capture keeps its `commandId`; a stale capture is rejected and the hex captures again only after the owner record. `KafkaIngestTest` proves positions wait for the start-up read; `HexActorTest` covers passivation, including a position sent while its hex stops.
