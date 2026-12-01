@@ -88,6 +88,10 @@ From the design where it says; otherwise decided here (Fabi: "I don't care much,
 | `docker-compose.yml` (W2 D1) | `bot-swarm`: `BOTS_LABELS_FILE=/labels/labels.csv` and the volume `./bots/labels:/labels` |
 | `Makefile` (W1) (W2 D1) | `load-labels` (`LABELS=` for another file); the `up-bots` comment names the night and the labels |
 | `plan/W3-engine-bots.md` (W2 D1) | The seeded-night note says it was delivered |
+| `plan/W1-ledger.md`, `plan/W2-edge-fairplay.md`, `plan/W4-readside-console.md`, `plan/W5-mobile-agent.md` (W2 D1) | A "From W3 (Week 2)" note after each lane's dependencies: the Week 2 messages below, where each teammate's own session reads them |
+| `IMPLEMENTATION_PLAN.md` (W2 D1) | W4's rows for the labels and the seeded night say what W3 delivered |
+| `contracts/README.md` (W2 D1) | "Open for the workshop" gains the unmask and `commandId` point (message 4 to Ionut) |
+| `README.md` (W4) (W2 D1) | The zone engine and the bot label import are no longer listed as upstream work |
 | Ionut's change to `engine/.../JsonTest.java` (W2 D1) | Reviewed: right. `readsTheLedgerEventFixtures` now also expects `CaptureRejected` from `861ec2a17ffffff__capture-rejected.json` |
 
 ## Hand-offs

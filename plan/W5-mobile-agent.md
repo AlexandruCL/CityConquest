@@ -27,6 +27,8 @@ Extracted from [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md). Scope, defin
 H15 (Week 3).
 
 > Timing conflict in the source plan: your Week 3 "done when" needs an agent run on a "seeded night", but W3's seeding task is in Week 4. Agree with W3 who seeds what, and when.
+>
+> Resolved by W3 (Week 2): the seeded night is `bot-swarm --scenario night`, delivered in Week 2; you run the agent on it in Week 3. Start it with `make up-bots N=1800 BOTS_SCENARIO=night` (at least 85 bots; player IDs `night_…`; the counts of §3.10), stop it with `make down-bots`, and load its labels with `make load-labels`. Patterns and counts are in `bots/README.md`. A run covers only its own length, so the design's 7-day dominance row needs a long run.
 
 ## Dependencies
 
