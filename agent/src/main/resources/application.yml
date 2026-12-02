@@ -3,6 +3,9 @@ server:
 spring:
   application:
     name: fairplay-steward
+  main:
+    # stdout carries only the JSON log lines of logback-spring.xml.
+    banner-mode: off
   threads:
     virtual:
       enabled: true
@@ -22,7 +25,7 @@ spring:
     locations: classpath:db/migration
   ai:
     model:
-      # The ChatModel bean is CannedChatModel. No OpenAI model is built in Week 1: each needs a key.
+      # No auto-configured model: ProviderChain builds one OpenAiChatModel per configured provider (agent.llm below).
       chat: none
       embedding: none
       image: none
@@ -59,7 +62,31 @@ management:
 agent:
   # Total deadline of the four gather reads (design §3.10).
   gather-deadline: 20s
+  # propose_hex_weight's until: the end of season S1 (ledger V4__week2.sql).
+  season-end: "2027-02-01T00:00:00Z"
   mcp:
     url: ${MCP_URL:http://localhost:8090}
   llm:
-    mode: ${LLM_MODE:canned}
+    # recorded (replies from recorded/<PATTERN>.json), live (the provider chain) or rule-only (no model).
+    mode: ${LLM_MODE:recorded}
+    # Per model call; then the next provider (H15).
+    timeout: 30s
+    # In chain order. A provider with an empty key (Ollama: base URL) or model is skipped.
+    # A blank model falls back to default-model, as compose passes an unset model as an empty variable.
+    gemini:
+      base-url: https://generativelanguage.googleapis.com
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:}
+    groq:
+      base-url: https://api.groq.com/openai
+      api-key: ${GROQ_API_KEY:}
+      model: ${GROQ_MODEL:}
+      default-model: openai/gpt-oss-120b
+    github:
+      base-url: https://models.github.ai
+      api-key: ${GITHUB_MODELS_TOKEN:}
+      model: ${GITHUB_MODELS_MODEL:}
+      default-model: openai/gpt-4o-mini
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:}
+      model: ${OLLAMA_MODEL:}

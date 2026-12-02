@@ -15,13 +15,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 
 /**
- * An MCP server with the four read tools of a run, answering the mock MCP's canned cases and zones.
+ * An MCP server with the read and propose tools of a run, answering the Week 3 canned data of the mock MCP;
+ * start it with --stub.weight=false to leave propose_hex_weight out of tools/list.
  * Outside cityconquest.agent so the agent's component scan skips it.
  */
 @Configuration
@@ -39,6 +41,9 @@ public class McpStubApplication {
     /** The X-Agent-Run-Id of every request to /mcp ("-" when absent), in arrival order. */
     public static final List<String> RUN_ID_HEADERS = new CopyOnWriteArrayList<>();
 
+    /** The traceparent of every request to /mcp ("-" when absent), in arrival order. */
+    public static final List<String> TRACEPARENTS = new CopyOnWriteArrayList<>();
+
     /** list_suspicion_cases sleeps this long before answering. */
     public static volatile long delayMs = 0;
 
@@ -46,6 +51,13 @@ public class McpStubApplication {
     public static volatile CountDownLatch entered;
     public static volatile CountDownLatch hold;
 
+    /** Includes each case's hexes while true; a test sets it to false for the "no hexes" skip. */
+    public static volatile boolean caseHexes = true;
+
+    /** The propose tools called, by name, in arrival order. */
+    public static final List<String> PROPOSE_CALLS = new CopyOnWriteArrayList<>();
+
+    // The Week 3 canned answers of agent-mock-mcp.
     static final String CASES = """
             { "cases": [
               { "caseId": "case_0193c8a1", "playerId": "pl_0417", "day": "2026-12-09",
@@ -54,6 +66,10 @@ public class McpStubApplication {
               { "caseId": "case_0193c8b7", "playerId": "pl_1102", "day": "2026-12-09",
                 "ruleHits": ["SPEED"], "modelScore": 0.81,
                 "featureSummary": "38 km/h for 6 min on foot", "evidenceIds": ["pos_90122", "pos_90123"] },
+              { "caseId": "case_0193c8d4", "playerId": "pl_0581", "day": "2026-12-09",
+                "ruleHits": ["SPEED", "STEPS"], "modelScore": 0.76,
+                "featureSummary": "31 km/h along the tram line, no steps", "evidenceIds": ["pos_93001", "pos_93002"],
+                "zone": "tram_corridor", "hexes": ["891ec2a1d2bffff", "891ec2a1d2fffff"] },
               { "caseId": "case_0193c8c2", "playerId": "pl_0733", "day": "2026-12-09",
                 "ruleHits": ["ACCURACY"], "modelScore": 0.62,
                 "featureSummary": "accuracy above 60 m in the old town", "evidenceIds": ["pos_91007"], "zone": "old_town" }
@@ -61,13 +77,34 @@ public class McpStubApplication {
 
     static final String ZONES = """
             { "zones": [
-              { "zone": "tram_line_1", "rules": ["SPEED"] },
-              { "zone": "old_town", "rules": ["ACCURACY", "TELEPORT"] }
+              { "zone": "old_town", "rules": ["ACCURACY"] },
+              { "zone": "tram_corridor", "rules": ["SPEED", "STEPS"] }
             ] }""";
+
+    static final String DOMINANCE = """
+            { "hexes": [
+              { "h3": "891ec2a1d23ffff", "timeShare": { "BLUE": 0.96, "RED": 0.03, "GREEN": 0.01 }, "captures": 3, "visits": 41 },
+              { "h3": "891ec2a1d27ffff", "timeShare": { "RED": 0.5, "BLUE": 0.1, "GREEN": 0.4 }, "captures": 1, "visits": 17 }
+            ] }""";
+
+    static final String PROPOSALS = """
+            { "proposals": [
+              { "proposalId": "prop_mock_0001", "status": "APPROVED", "outcome": "APPLIED", "proposalType": "SANCTION",
+                "dedupeKey": "sanction:TELEPORT_MOCK:2026-11-01", "caseIds": ["case_0193b001"], "playerIds": ["pl_9001"],
+                "occurredAt": "2026-11-01T04:00:00Z" },
+              { "proposalId": "prop_mock_0002", "status": "REJECTED", "outcome": null, "proposalType": "SANCTION",
+                "dedupeKey": "sanction:SPEED_CAPTURE:2026-11-01", "caseIds": ["case_0193b002"], "playerIds": ["pl_9002"],
+                "occurredAt": "2026-11-01T04:00:00Z" }
+            ] }""";
+
+    private static String proposed(String tool) {
+        PROPOSE_CALLS.add(tool);
+        return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
+    }
 
     @Component
     public static class Tools {
-        @McpTool(name = "list_suspicion_cases", description = "Three canned cases.")
+        @McpTool(name = "list_suspicion_cases", description = "Four canned cases.")
         public String listSuspicionCases(@McpToolParam String day, @McpToolParam double minScore, @McpToolParam int limit) throws InterruptedException {
             if (delayMs > 0) {
                 Thread.sleep(delayMs);
@@ -80,19 +117,31 @@ public class McpStubApplication {
             if (h != null) {
                 h.await(5, TimeUnit.SECONDS);
             }
-            return CASES;
+            return caseHexes ? CASES : CASES.replaceAll(",\\s*\"hexes\":\\s*\\[[^\\]]*\\]", "");
         }
 
         @McpTool(name = "propose_sanction", description = "Accepts a sanction proposal.")
         public String proposeSanction(@McpToolParam java.util.List<String> playerIds, @McpToolParam String level,
                 @McpToolParam java.util.List<String> caseIds, @McpToolParam String rationale) {
-            return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
+            return proposed("propose_sanction");
         }
 
         @McpTool(name = "propose_case_dismissal", description = "Accepts a dismissal proposal.")
         public String proposeDismissal(@McpToolParam String pattern, @McpToolParam java.util.List<String> caseIds,
                 @McpToolParam String rationale) {
-            return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
+            return proposed("propose_case_dismissal");
+        }
+
+        @McpTool(name = "propose_detector_rule", description = "Accepts a detector rule proposal.")
+        public String proposeRule(@McpToolParam String rule, @McpToolParam String parameter, @McpToolParam double newValue,
+                @McpToolParam(required = false) String zone, @McpToolParam java.util.List<String> evidence) {
+            return proposed("propose_detector_rule");
+        }
+
+        @McpTool(name = "propose_hex_mask", description = "Accepts a hex mask proposal.")
+        public String proposeMask(@McpToolParam java.util.List<String> hexes, @McpToolParam String reason,
+                @McpToolParam java.util.List<String> evidence) {
+            return proposed("propose_hex_mask");
         }
 
         @McpTool(name = "get_known_false_positive_zones", description = "Two canned zones.")
@@ -100,14 +149,25 @@ public class McpStubApplication {
             return ZONES;
         }
 
-        @McpTool(name = "get_hex_dominance", description = "No hexes.")
+        @McpTool(name = "get_hex_dominance", description = "One hex above 0.90.")
         public String hexDominance(@McpToolParam String from, @McpToolParam String to) {
-            return "{\"hexes\":[]}";
+            return DOMINANCE;
         }
 
-        @McpTool(name = "list_proposals", description = "No proposals.")
+        @McpTool(name = "list_proposals", description = "Two canned proposals.")
         public String listProposals(@McpToolParam int sinceDays) {
-            return "{\"proposals\":[]}";
+            return PROPOSALS;
+        }
+    }
+
+    /** Its own component so a context started with --stub.weight=false does not offer propose_hex_weight in tools/list. */
+    @Component
+    @ConditionalOnProperty(name = "stub.weight", havingValue = "true", matchIfMissing = true)
+    public static class WeightTool {
+        @McpTool(name = "propose_hex_weight", description = "Accepts a hex weight proposal.")
+        public String proposeWeight(@McpToolParam java.util.List<String> hexes, @McpToolParam double weight, @McpToolParam String until,
+                @McpToolParam java.util.List<String> evidence) {
+            return proposed("propose_hex_weight");
         }
     }
 
@@ -118,6 +178,8 @@ public class McpStubApplication {
             if (request instanceof HttpServletRequest http && http.getRequestURI().equals("/mcp")) {
                 String id = http.getHeader("X-Agent-Run-Id");
                 RUN_ID_HEADERS.add(id == null ? "-" : id);
+                String tp = http.getHeader("traceparent");
+                TRACEPARENTS.add(tp == null ? "-" : tp);
             }
             chain.doFilter(request, response);
         }

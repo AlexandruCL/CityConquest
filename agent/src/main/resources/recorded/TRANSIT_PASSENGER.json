@@ -1,0 +1,9 @@
+{
+  "pattern": "TRANSIT_PASSENGER",
+  "verdict": "LIKELY_FALSE_POSITIVE",
+  "action": "DISMISS_AND_MASK",
+  "level": null,
+  "evidenceIds": [],
+  "needMovementFor": [],
+  "rationale": "Speed without steps inside the known tram corridor matches a passenger on public transit."
+}
