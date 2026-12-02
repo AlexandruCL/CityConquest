@@ -2,7 +2,7 @@ import * as Network from 'expo-network';
 import { loadDeviceSeq, saveDeviceSeq } from './storage';
 import type { Fix, GatewayStatus, HexProgress, PlayAlert } from './types';
 
-export type GatewayHandlers = { onStatus(status: GatewayStatus): void; onHexProgress(frame: HexProgress): void; onAlert?(frame: PlayAlert): void };
+export type GatewayHandlers = { onStatus(status: GatewayStatus): void; onHexProgress(frame: HexProgress): void; onAlert(frame: PlayAlert): void };
 export type GatewayDeps = {
   WebSocketImpl?: typeof WebSocket;
   random?: () => number;
@@ -83,7 +83,7 @@ export function connectGateway(
       } else if (frame?.type === 'hexProgress') {
         handlers.onHexProgress(frame as HexProgress);
       } else if (frame?.type === 'alert' && (frame.kind === 'SANCTIONED' || frame.kind === 'CAPTURE_REVERTED')) {
-        handlers.onAlert?.(frame as PlayAlert);
+        handlers.onAlert(frame as PlayAlert);
       } else {
         console.warn('gateway: ignored frame', frame?.type);
       }
