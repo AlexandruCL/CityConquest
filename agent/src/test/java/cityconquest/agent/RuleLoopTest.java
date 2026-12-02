@@ -74,7 +74,7 @@ class RuleLoopTest {
         Proposal p = run.proposals().getFirst();
         assertThat(p.tool()).isEqualTo("propose_sanction");
         assertThat(p.level()).isEqualTo("SUSPEND_24H");
-        assertThat(p.dedupeKey()).isEqualTo("sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+        assertThat(p.dedupeKey()).isEqualTo("sanction:TELEPORT_MOCK:2026-12-09");
         assertThat(p.caseIds()).containsExactly("c1");
         assertThat(run.unclear()).isEmpty();
     }
@@ -104,17 +104,19 @@ class RuleLoopTest {
         assertThat(run.proposals()).hasSize(1);
         Proposal p = run.proposals().getFirst();
         assertThat(p.tool()).isEqualTo("propose_case_dismissal");
-        assertThat(p.pattern()).isEqualTo("ACCURACY@old_town");
-        assertThat(p.dedupeKey()).isEqualTo("dismiss:ACCURACY@old_town:2026-12-09");
+        assertThat(p.pattern()).isEqualTo("OLD_TOWN_MULTIPATH");
+        assertThat(p.dedupeKey()).isEqualTo("dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09");
     }
 
     @Test
     void caseInZoneWithOtherRuleIsNotDismissed() {
-        // SPEED is not a rule of old_town; the case is not outside every zone either, so no WARN.
+        // SPEED is not a rule of old_town, so nothing dismisses it: SPEED_CAPTURE, zone null, a rule-only sanction.
         Run run = run(true, kase("c1", "p1", 0.99, "old_town", "SPEED"));
 
-        assertThat(run.proposals()).isEmpty();
-        assertThat(run.unclear()).containsExactly("c1");
+        assertThat(run.proposals()).extracting(Proposal::tool).containsExactly("propose_sanction");
+        assertThat(run.proposals().getFirst().level()).isEqualTo("WARN");
+        assertThat(run.proposals().getFirst().dedupeKey()).isEqualTo("sanction:SPEED_CAPTURE:2026-12-09");
+        assertThat(run.unclear()).isEmpty();
     }
 
     @Test

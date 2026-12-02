@@ -96,7 +96,7 @@ class AgentRunIT {
         assertThat(run.get("summary").asString()).isEqualTo("3 cases, 2 proposals, 1 unclear, 0 skipped");
     }
 
-    /** The stub serves the mock MCP's three canned cases and two zones: the "Expected rule-only run on the mock" row. */
+    /** The stub serves the mock MCP's the mock MCP canned cases and two zones: the "Expected rule-only run on the mock" row. */
     @Test
     void runOnStubFilesExpectedProposals() throws Exception {
         JsonNode run = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-09\"}").body());
@@ -106,13 +106,13 @@ class AgentRunIT {
         JsonNode sanction = proposals.get(0);
         assertThat(sanction.get("tool").asString()).isEqualTo("propose_sanction");
         assertThat(sanction.get("level").asString()).isEqualTo("SUSPEND_24H");
-        assertThat(sanction.get("dedupeKey").asString()).isEqualTo("sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+        assertThat(sanction.get("dedupeKey").asString()).isEqualTo("sanction:TELEPORT_MOCK:2026-12-09");
         assertThat(sanction.get("caseIds")).extracting(JsonNode::asString).containsExactly("case_0193c8a1");
         assertThat(sanction.get("playerIds")).extracting(JsonNode::asString).containsExactly("pl_0417");
         JsonNode dismissal = proposals.get(1);
         assertThat(dismissal.get("tool").asString()).isEqualTo("propose_case_dismissal");
-        assertThat(dismissal.get("pattern").asString()).isEqualTo("ACCURACY@old_town");
-        assertThat(dismissal.get("dedupeKey").asString()).isEqualTo("dismiss:ACCURACY@old_town:2026-12-09");
+        assertThat(dismissal.get("pattern").asString()).isEqualTo("OLD_TOWN_MULTIPATH");
+        assertThat(dismissal.get("dedupeKey").asString()).isEqualTo("dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09");
         assertThat(dismissal.get("caseIds")).extracting(JsonNode::asString).containsExactly("case_0193c8c2");
         assertThat(run.get("unclear")).extracting(JsonNode::asString).containsExactly("case_0193c8b7");
         assertThat(run.get("skipped")).isEmpty();

@@ -117,8 +117,8 @@ class AgentDbIT {
         assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
                 .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
         assertThat(db.sql("SELECT dedupe_key FROM proposal_link WHERE run_id = ? ORDER BY dedupe_key").param(runId)
-                .query(String.class).list()).containsExactly("dismiss:ACCURACY@old_town:2026-12-09",
-                        "sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+                .query(String.class).list()).containsExactly("dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09",
+                        "sanction:TELEPORT_MOCK:2026-12-09");
         HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId)).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(json.readTree(get.body())).isEqualTo(created);
@@ -132,7 +132,7 @@ class AgentDbIT {
         assertThat(first.get("proposals")).hasSize(2);
         assertThat(second.get("proposals")).isEmpty();
         assertThat(second.get("skipped")).extracting(JsonNode::asString)
-                .containsExactlyInAnyOrder("sanction:MOCK_FLAG+TELEPORT:2026-12-10", "dismiss:ACCURACY@old_town:2026-12-10");
+                .containsExactlyInAnyOrder("sanction:TELEPORT_MOCK:2026-12-10", "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-10");
         assertThat(second.get("summary").asString()).isEqualTo("3 cases, 0 proposals, 1 unclear, 2 skipped");
         assertThat(count("proposal_link")).isEqualTo(2);
     }

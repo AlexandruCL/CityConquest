@@ -51,7 +51,7 @@ class ProviderChainTest {
     }
 
     private static Cluster cluster() {
-        Case c = new Case("case_1", "pl_1", List.of("TELEPORT", "MOCK_FLAG"), 0.97, null);
+        Case c = new Case("case_1", "pl_1", List.of("TELEPORT", "MOCK_FLAG"), 0.97, null, "jump 5 km", List.of("pos_1"), null);
         return new Cluster("TELEPORT_MOCK", null, null, List.of(c), null, 0, null);
     }
 
