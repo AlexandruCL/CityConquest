@@ -42,7 +42,7 @@ const PROGRESS = {
 };
 
 function setup({ stored = 0, random = () => 0.5 }: { stored?: number; random?: () => number } = {}) {
-  const handlers = { onStatus: jest.fn(), onHexProgress: jest.fn() };
+  const handlers = { onStatus: jest.fn(), onHexProgress: jest.fn(), onAlert: jest.fn() };
   const saveDeviceSeq = jest.fn().mockResolvedValue(undefined);
   const net = { cb: (_s: { isConnected?: boolean }) => {}, removed: false };
   const gw = connectGateway('ws://test/play', 'pl_0417', handlers, {
@@ -318,4 +318,21 @@ test('positionCarriesSteps', async () => {
   gw.sendPosition(FIX, NaN);
   gw.sendPosition(FIX);
   expect(positions(ws()).map((p) => p.steps)).toEqual([7, 3, 0, 0, 0]);
+});
+
+test('alertFrameGoesToOnAlert', async () => {
+  const { handlers, ws, welcomed } = setup();
+  await welcomed();
+  const reverted = { type: 'alert', kind: 'CAPTURE_REVERTED', h3: '891ec2a1d23ffff', owner: 'RED', ownerVersion: 3 };
+  const sanctioned = { type: 'alert', kind: 'SANCTIONED', level: 'WARN', endsAt: null };
+  ws().receive(reverted);
+  ws().receive(sanctioned);
+  expect(handlers.onAlert.mock.calls).toEqual([[reverted], [sanctioned]]);
+});
+
+test('unknownAlertKindIsIgnored', async () => {
+  const { handlers, ws, welcomed } = setup();
+  await welcomed();
+  expect(() => ws().receive({ type: 'alert', kind: 'SOMETHING_NEW' })).not.toThrow();
+  expect(handlers.onAlert).not.toHaveBeenCalled();
 });
