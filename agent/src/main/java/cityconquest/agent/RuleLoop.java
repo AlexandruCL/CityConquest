@@ -31,7 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
-/** Agent v0: gather, group, validate, act. Rule-only, no model call; it only proposes. */
+/** Agent v0: gather, group, validate, act; it only proposes. Unless LLM_MODE is rule-only, each group's verdict from the chain is recorded, not acted on (until WK3-2). */
 @Component
 public class RuleLoop {
 
@@ -73,19 +73,21 @@ public class RuleLoop {
     private final JsonMapper json;
     private final Duration gatherDeadline;
     private final AgentStore store;
+    private final ProviderChain chain;
 
     @Autowired
     public RuleLoop(List<McpSyncClient> mcpClients, JsonMapper json, @Value("${agent.gather-deadline}") Duration gatherDeadline,
-                    AgentStore store) {
+                    AgentStore store, ProviderChain chain) {
         this.mcp = mcpClients.getFirst();
         this.json = json;
         this.gatherDeadline = gatherDeadline;
         this.store = store;
+        this.chain = chain;
     }
 
-    // shortcut: no store, so no steps and no links, for RuleLoopTest; remove when that test passes a store.
+    // shortcut: no store and no chain, so no steps, no links and no model calls, for RuleLoopTest; remove when that test passes them.
     RuleLoop(List<McpSyncClient> mcpClients, JsonMapper json, Duration gatherDeadline) {
-        this(mcpClients, json, gatherDeadline, null);
+        this(mcpClients, json, gatherDeadline, null, null);
     }
 
     public Run run(String runId, LocalDate day, boolean dryRun) {
@@ -97,6 +99,9 @@ public class RuleLoop {
             Set<String> unclear = new HashSet<>();
             List<Group> grouped = group(cases, gathered.zones(), unclear);
             step(runId, "GROUP", null, null, Map.of("groups", grouped, "unclear", List.copyOf(unclear)));
+            if (chain != null && !chain.ruleOnly()) {
+                diagnose(runId, grouped, gathered.zones());
+            }
             List<Group> groups = validate(grouped, unclear);
             step(runId, "VALIDATE", null, null, Map.of("groups", groups, "unclear", List.copyOf(unclear)));
 
@@ -198,6 +203,36 @@ public class RuleLoop {
             groups.computeIfAbsent(g.tool() + ":" + g.pattern(), k -> g).cases().add(c);
         }
         return List.copyOf(groups.values());
+    }
+
+    /** Week 3 pattern of a case: section 1 "Pre-group", first match wins. */
+    static String pattern(Case c, Map<String, Set<String>> zoneRules) {
+        List<String> hits = c.ruleHits();
+        Set<String> rules = c.zone() == null ? null : zoneRules.get(c.zone());
+        boolean speed = hits.contains("SPEED") && Set.of("SPEED", "STEPS").containsAll(hits);
+        if (hits.contains("TELEPORT") && hits.contains("MOCK_FLAG")) return "TELEPORT_MOCK";
+        if (speed && rules != null && rules.containsAll(hits)) return "TRANSIT_PASSENGER";
+        if (speed) return "SPEED_CAPTURE";
+        if (hits.contains("ACCURACY") && rules != null && rules.containsAll(hits)) return "OLD_TOWN_MULTIPATH";
+        return "MIXED";
+    }
+
+    /** One chain call per Week 2 group, named by its first case's pattern; every model call and the verdict go into GROUP steps. */
+    private void diagnose(String runId, List<Group> groups, List<Zone> zones) {
+        Map<String, Set<String>> zoneRules = zones.stream().collect(Collectors.toMap(Zone::zone, z -> Set.copyOf(z.rules()), (a, b) -> a));
+        ProviderChain.Session session = chain.start();
+        for (Group g : groups) {
+            Case first = g.cases().getFirst();
+            Set<String> rules = first.zone() == null ? null : zoneRules.get(first.zone());
+            // shortcut: movementBudget 0, as the movement reads come with WK3-2's diagnose step.
+            ProviderChain.Cluster cluster = new ProviderChain.Cluster(pattern(first, zoneRules), first.zone(),
+                    rules == null ? null : rules.stream().sorted().toList(), g.cases(), null, 0, null);
+            ProviderChain.Result result = session.diagnose(cluster);
+            Map<String, Object> input = Map.of("group", g.tool() + ":" + g.pattern(), "pattern", cluster.pattern());
+            for (ProviderChain.Attempt a : result.attempts()) {
+                step(runId, "GROUP", null, input, a);
+            }
+        }
     }
 
     /** "Validator": a sanction keeps only cases with at least 2 rule hits or modelScore at least 0.95; sanctions first, then dismissals. */

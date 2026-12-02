@@ -1,0 +1,9 @@
+{
+  "pattern": "OLD_TOWN_MULTIPATH",
+  "verdict": "LIKELY_FALSE_POSITIVE",
+  "action": "DISMISS_AND_RULE",
+  "level": null,
+  "evidenceIds": [],
+  "needMovementFor": [],
+  "rationale": "Poor accuracy inside the old town matches GPS multipath between tall buildings."
+}

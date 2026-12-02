@@ -1,0 +1,9 @@
+{
+  "pattern": "SPEED_CAPTURE",
+  "verdict": "UNCLEAR",
+  "action": "NONE",
+  "level": null,
+  "evidenceIds": [],
+  "needMovementFor": [],
+  "rationale": "Speed alone does not separate a cheater from a rider the zones do not cover, so a moderator should look at the movement."
+}

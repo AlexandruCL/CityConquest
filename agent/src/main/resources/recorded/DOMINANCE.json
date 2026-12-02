@@ -1,0 +1,9 @@
+{
+  "pattern": "DOMINANCE",
+  "verdict": "LIKELY_FALSE_POSITIVE",
+  "action": "WEIGHT",
+  "level": null,
+  "evidenceIds": [],
+  "needMovementFor": [],
+  "rationale": "One team holding these hexes most of the week points to an uncontested area, not to cheating."
+}

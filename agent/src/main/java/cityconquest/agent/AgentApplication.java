@@ -35,12 +35,4 @@ public class AgentApplication {
             return runId == null ? McpTransportContext.EMPTY : McpTransportContext.create(Map.of(RUN_ID, runId));
         });
     }
-
-    @Bean
-    CannedChatModel chatModel(@Value("${agent.llm.mode}") String mode) {
-        if (!"canned".equals(mode)) {
-            throw new IllegalStateException("Only LLM_MODE=canned is supported in Week 1");
-        }
-        return new CannedChatModel();
-    }
 }
