@@ -43,6 +43,8 @@ public class RunController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "day must be YYYY-MM-DD");
         }
         String runId = "run_" + UUID.randomUUID();
+        // W3C trace ID: 32 lowercase hex, random.
+        String traceId = UUID.randomUUID().toString().replace("-", "");
         if (!store.takeLease(runId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Another run is in progress");
         }
@@ -50,10 +52,10 @@ public class RunController {
             store.insertRun(runId, day, request.dryRun());
             Run run;
             try {
-                run = loop.run(runId, day, request.dryRun());
+                run = loop.run(runId, traceId, day, request.dryRun());
             } catch (RuntimeException e) {
                 boolean mcpDown = e instanceof RuleLoop.GatherFailed;
-                store.finishRun(new Run(runId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(), List.of(),
+                store.finishRun(new Run(runId, traceId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(), List.of(),
                         mcpDown ? "MCP server unavailable" : "Run failed"));
                 throw mcpDown ? new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e) : e;
             }

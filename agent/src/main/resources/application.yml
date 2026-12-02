@@ -59,6 +59,8 @@ management:
 agent:
   # Total deadline of the four gather reads (design §3.10).
   gather-deadline: 20s
+  # propose_hex_weight's until: the end of season S1 (ledger V4__week2.sql).
+  season-end: "2027-02-01T00:00:00Z"
   mcp:
     url: ${MCP_URL:http://localhost:8090}
   llm:

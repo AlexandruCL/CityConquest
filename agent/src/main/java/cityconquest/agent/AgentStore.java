@@ -51,7 +51,7 @@ public class AgentStore {
         return db.sql("SELECT id, day, dry_run, status, case_count, summary, result FROM agent_run WHERE id = ?")
                 .param(runId)
                 .query((rs, n) -> rs.getString("result") != null ? json.readValue(rs.getString("result"), Run.class)
-                        : new Run(rs.getString("id"), rs.getString("status"), rs.getBoolean("dry_run"), rs.getString("day"),
+                        : new Run(rs.getString("id"), null, rs.getString("status"), rs.getBoolean("dry_run"), rs.getString("day"),
                                 rs.getInt("case_count"), List.of(), List.of(), List.of(), List.of(), rs.getString("summary")))
                 .optional();
     }
