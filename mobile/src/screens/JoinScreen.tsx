@@ -33,7 +33,7 @@ export function JoinScreen({ onJoined }: { onJoined: (p: Player) => void }) {
       if (status === 400) setError('Handle must be 3 to 20 characters.');
       else if (status === 409) {
         try {
-          await finish(await fetchMe(playerId));
+          await finish((await fetchMe(playerId)).player);
           return;
         } catch {
           setError('That handle is taken. Try another.');

@@ -15,6 +15,8 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
   const owner = (h3) => (captured.has(h3) ? captured.get(h3).team : baseOwner(h3));
   const conns = new Set();
   const players = new Map(); // id -> Player
+  const sanctions = new Map(); // playerId -> Sanction[], newest first
+  let proposals = 0;
   const lastSeq = new Map(); // playerId -> resume point: last accepted deviceSeq
   let sessions = 0;
 
@@ -74,7 +76,7 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
     const id = /^Bearer dev-(.+)$/.exec(req.headers.authorization ?? '')?.[1];
     if (!id) return problem(res, 401, 'Unauthorized', 'bearer dev-<playerId> required');
     if (u.pathname === '/v1/players/me' && req.method === 'GET') {
-      return players.has(id) ? send(res, 200, players.get(id)) : problem(res, 404, 'Not Found', 'player has not joined');
+      return players.has(id) ? send(res, 200, { ...players.get(id), sanctions: sanctions.get(id) ?? [] }) : problem(res, 404, 'Not Found', 'player has not joined');
     }
     if (u.pathname !== '/v1/players' || req.method !== 'POST') return problem(res, 405, 'Method Not Allowed', req.method);
     let body = '';
@@ -110,6 +112,24 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
         const near = new Set(gridDisk(h3, 1));
         const frame = JSON.stringify({ type: 'alert', kind: 'CAPTURE_REVERTED', h3, owner: restored, ownerVersion });
         for (const c of conns) if (c.cell && near.has(c.cell) && c.ws.readyState === 1) c.ws.send(frame);
+        res.writeHead(204).end();
+      });
+      return;
+    }
+    if (u.pathname === '/dev/sanction' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      req.on('end', () => {
+        let j;
+        try { j = JSON.parse(body); } catch { return problem(res, 400, 'Bad Request', 'malformed body'); }
+        const hours = { WARN: null, SUSPEND_24H: 24, SUSPEND_7D: 168 }[j?.level];
+        if (typeof j?.playerId !== 'string' || hours === undefined) return problem(res, 400, 'Bad Request', 'playerId and level (WARN, SUSPEND_24H, SUSPEND_7D) required');
+        if (!players.has(j.playerId)) return problem(res, 404, 'Not Found', 'player has not joined');
+        const now = Date.now();
+        const endsAt = hours === null ? null : new Date(now + hours * 3600_000).toISOString();
+        sanctions.set(j.playerId, [{ level: j.level, startsAt: new Date(now).toISOString(), endsAt, proposalId: `prop_mock_${++proposals}` }, ...(sanctions.get(j.playerId) ?? [])]);
+        const frame = JSON.stringify({ type: 'alert', kind: 'SANCTIONED', level: j.level, endsAt });
+        for (const c of conns) if (c.playerId === j.playerId && c.ws.readyState === 1) c.ws.send(frame);
         res.writeHead(204).end();
       });
       return;

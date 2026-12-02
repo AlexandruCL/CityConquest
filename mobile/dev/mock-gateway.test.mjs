@@ -113,7 +113,7 @@ test('joinCreatesPlayerAndMeReturnsIt', async () => {
   const p = await r.json();
   assert.deepEqual({ ...p, joinedAt: null }, { id: 'pj1', handle: 'Runner', teamId: 'RED', status: 'ACTIVE', sanctionVersion: 0, joinedAt: null });
   assert.ok(p.joinedAt);
-  assert.deepEqual(await (await ledgerCall('/v1/players/me', 'dev-pj1')).json(), p);
+  assert.deepEqual(await (await ledgerCall('/v1/players/me', 'dev-pj1')).json(), { ...p, sanctions: [] });
   assert.equal((await ledgerCall('/v1/players/me', 'dev-nobody')).status, 404);
 });
 
@@ -191,4 +191,27 @@ test('revertSendsCaptureReversedToFollowersOnly', async () => {
   const bad = await fetch(`http://127.0.0.1:${queryPort}/dev/revert`, { method: 'POST', body: '{"h3":"x"}' });
   assert.equal(bad.status, 400);
   near.ws.close(); far.ws.close();
+});
+
+test('sanctionShowsOnMeAndAlertsThePlayer', async () => {
+  await ledgerCall('/v1/players', 'dev-psn1', { handle: 'Sanctioned', teamId: 'RED' });
+  const c = await connect(true, 'psn1');
+  await c.next((f) => f.type === 'welcome');
+  const post = (b) => fetch(`http://127.0.0.1:${queryPort}/dev/sanction`, { method: 'POST', body: JSON.stringify(b) });
+  assert.equal((await post({ playerId: 'psn1', level: 'SUSPEND_24H' })).status, 204);
+  const a = await c.next((f) => f.type === 'alert');
+  assert.equal(a.kind, 'SANCTIONED');
+  assert.equal(a.level, 'SUSPEND_24H');
+  const me = await (await ledgerCall('/v1/players/me', 'dev-psn1')).json();
+  assert.equal(me.sanctions.length, 1);
+  assert.equal(me.sanctions[0].level, 'SUSPEND_24H');
+  assert.equal(me.sanctions[0].endsAt, a.endsAt);
+  assert.match(me.sanctions[0].proposalId, /^prop_mock_\d+$/);
+  assert.equal((await post({ playerId: 'psn1', level: 'NOPE' })).status, 400);
+  c.ws.close();
+});
+
+test('sanctionForUnknownPlayerGives404', async () => {
+  const r = await fetch(`http://127.0.0.1:${queryPort}/dev/sanction`, { method: 'POST', body: JSON.stringify({ playerId: 'ghost', level: 'WARN' }) });
+  assert.equal(r.status, 404);
 });

@@ -32,7 +32,12 @@ export default function App() {
 
   const [notice, setNotice] = useState<{ text: string; ms: number } | null>(null);
   const [status, setStatus] = useState<GatewayStatus>('connecting');
-  const onAlert = useCallback((a: PlayAlert) => setNotice(noticeFor(a, new Date())), []);
+  const [sanctionsKey, setSanctionsKey] = useState(0);
+  const onAlert = useCallback((a: PlayAlert) => {
+    const n = noticeFor(a, new Date());
+    if (n) setNotice(n); // a null result must not clear a shown notice
+    if (a.kind === 'SANCTIONED') setSanctionsKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -69,7 +74,7 @@ export default function App() {
             <Tab.Navigator screenOptions={{ tabBarIcon: () => null }}>
               <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} onAlert={onAlert} onStatus={setStatus} />}</Tab.Screen>
               <Tab.Screen name="Team">{() => <TeamScreen player={player} alerts={alertState.alerts} />}</Tab.Screen>
-              <Tab.Screen name="Profile">{() => <ProfileScreen player={player} />}</Tab.Screen>
+              <Tab.Screen name="Profile">{() => <ProfileScreen player={player} sanctionsKey={sanctionsKey} />}</Tab.Screen>
             </Tab.Navigator>
           </NavigationContainer>
           {notice && status !== 'disconnected' && <Notice text={notice.text} />}
