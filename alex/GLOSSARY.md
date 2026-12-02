@@ -243,6 +243,8 @@ The owner's answers only.
 | W3 D1 | Alex takes over Capa's (W4) remaining work, because Capa cannot continue: W4's Week 3 gaps, the W5 asks to W4 (case `hexes` served, the agent's `dedupeKey` through `arena-mcp`) and W4's whole Week 4 list (this overrides "Week 3 is Week 3" for W4's items) | Capa is not able to continue now |
 | W3 D1 | The W4 takeover runs prompt first: the session writes `alex/week_3/w4_takeover_prompt.md`, Alex approves it, then it is built on branch `w4/week-3-takeover` from `main` after the agent PR | Same process as the Week 3 block |
 | W3 D1 | WK3-last now; the live run (WK3-6.b) later on a re-seeded night, once keys are in `.env` | `make down && make up` may drop tonight's seeded data |
+| W3 D1 | PRs #28 (agent) and #29 (mobile) opened before CI finished, at Alex's request; the mobile worktree removed, its branch kept | Alex: "don't wait for the CI, open the PRs now" |
+| W3 D1 | The W4 takeover prompt (`alex/week_3/w4_takeover_prompt.md`) is approved with every section 2 recommendation (Q1 ask W1, tools hidden behind `LEDGER_PROPOSAL_TYPES`; Q2 optional `dedupeKey` input, `@`/`#` rewritten until W1 widens the pattern; Q3 polish = demo moments only; Q4 `npx @redocly/cli lint`; Q5 W4 validates, owners fix their files; Q6 `alex/w4/`; Q7 SQL view `arena_read.proposal_view`; Q8 W4T-0 to W4T-4 in this block, the rest in Week 4); branch `w4/week-3-takeover` from `w5/week-3-agent` | Alex: "start working on the leftoff from capa" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
