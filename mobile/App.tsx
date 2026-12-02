@@ -71,7 +71,7 @@ export default function App() {
       {permission === 'granted' && player && (
         <View style={styles.tabs}>
           <NavigationContainer>
-            <Tab.Navigator screenOptions={{ tabBarIcon: () => null, tabBarIconStyle: { display: 'none' }, tabBarLabelStyle: { fontSize: 16, fontWeight: '700' } }}>
+            <Tab.Navigator screenOptions={{ tabBarIcon: () => null, tabBarIconStyle: { display: 'none' }, tabBarLabelStyle: { fontSize: 18, fontWeight: '700', padding: 5 } }}>
               <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} onAlert={onAlert} onStatus={setStatus} />}</Tab.Screen>
               <Tab.Screen name="Team">{() => <TeamScreen player={player} alerts={alertState.alerts} />}</Tab.Screen>
               <Tab.Screen name="Profile">{() => <ProfileScreen player={player} sanctionsKey={sanctionsKey} />}</Tab.Screen>
