@@ -20,7 +20,7 @@ N ?= 500
 BOTS_SINK ?= kafka
 BOTS_SCENARIO ?= walk
 LABELS ?= bots/labels/labels.csv
-.PHONY: up-bots down-bots load-labels
+.PHONY: up-bots down-bots load-labels load-zones
 up-bots:
 	[ -f .env ] || cp .env.example .env
 	docker compose --profile w3 up -d --build --wait
@@ -31,3 +31,7 @@ down-bots:
 
 load-labels:
 	sh bots/load-labels.sh $(LABELS)
+
+# Known false-positive zones for get_known_false_positive_zones (W5, agreed with W1 and W4).
+load-zones:
+	sh scripts/load-zones.sh
