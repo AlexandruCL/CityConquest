@@ -212,8 +212,36 @@ class AgentRunIT {
         }
     }
 
+    /** H15: provider 1 (gemini) answers 429, provider 2 (groq) answers a valid Diagnosis; gemini is asked once for the whole run. */
     @Test
-    void healthNeedsNoAuthorization() throws Exception {
+    void runFinishesWhenFirstProviderGives429() throws Exception {
+        JdbcClient db = JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        try (cityconquest.stub.LlmStub gemini = new cityconquest.stub.LlmStub(); cityconquest.stub.LlmStub groq = new cityconquest.stub.LlmStub()) {
+            gemini.status = 429;
+            try (ConfigurableApplicationContext live = SpringApplication.run(AgentApplication.class,
+                    withDb("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.llm.mode=live",
+                            "--agent.llm.gemini.base-url=" + gemini.url(), "--agent.llm.gemini.api-key=k", "--agent.llm.gemini.model=gem",
+                            "--agent.llm.groq.base-url=" + groq.url(), "--agent.llm.groq.api-key=k", "--agent.llm.groq.model=grq",
+                            "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port")))) {
+                int livePort = Integer.parseInt(live.getEnvironment().getProperty("local.server.port"));
+
+                HttpResponse<String> response = send(livePort, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-12\"}");
+
+                assertThat(response.statusCode()).isEqualTo(201);
+                JsonNode run = json.readTree(response.body());
+                assertThat(run.get("status").asString()).isEqualTo("COMPLETED");
+                String runId = run.get("runId").asString();
+                assertThat(db.sql("SELECT DISTINCT output->>'provider' FROM agent_step WHERE run_id = ? AND kind = 'GROUP' AND output->>'provider' IS NOT NULL AND output->>'error' IS NULL")
+                        .param(runId).query(String.class).list()).containsExactly("groq");
+                assertThat(db.sql("SELECT output->>'error' FROM agent_step WHERE run_id = ? AND kind = 'GROUP' AND output->>'provider' = 'gemini'")
+                        .param(runId).query(String.class).list()).hasSize(1).allSatisfy(e -> assertThat(e).contains("429"));
+                assertThat(groq.hits.get()).isGreaterThanOrEqualTo(1);
+            }
+        }
+    }
+
+    @Test
+    void healthNeedsNoAuthorization()throws Exception {
         HttpResponse<String> response = send(port, "GET", "/actuator/health", null);
 
         assertThat(response.statusCode()).isEqualTo(200);

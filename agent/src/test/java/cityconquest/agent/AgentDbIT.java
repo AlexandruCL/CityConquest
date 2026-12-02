@@ -112,10 +112,10 @@ class AgentDbIT {
         assertThat(db.sql("SELECT kind || ':' || coalesce(tool, '-') FROM agent_step WHERE run_id = ? ORDER BY seq")
                 .param(runId).query(String.class).list())
                 .containsExactly("GATHER:list_suspicion_cases", "GATHER:get_known_false_positive_zones",
-                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "VALIDATE:-",
+                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "VALIDATE:-",
                         "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:-", "REPORT:-");
         assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
-                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
         assertThat(db.sql("SELECT dedupe_key FROM proposal_link WHERE run_id = ? ORDER BY dedupe_key").param(runId)
                 .query(String.class).list()).containsExactly("dismiss:ACCURACY@old_town:2026-12-09",
                         "sanction:MOCK_FLAG+TELEPORT:2026-12-09");
