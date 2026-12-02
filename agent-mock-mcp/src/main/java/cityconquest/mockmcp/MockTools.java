@@ -49,34 +49,34 @@ public class MockTools {
 
     @McpTool(name = "propose_sanction", description = "Proposes a sanction for up to 10 players, backed by suspicion cases. Files a proposal; a moderator approves it and game-ledger applies it.")
     public String proposeSanction(@McpToolParam List<String> playerIds, @McpToolParam String level,
-            @McpToolParam List<String> caseIds, @McpToolParam String rationale) {
+            @McpToolParam List<String> caseIds, @McpToolParam String rationale, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_sanction");
     }
 
     @McpTool(name = "propose_case_dismissal", description = "Proposes dismissing up to 50 cases as one known false-positive pattern. Files a proposal; a moderator approves it and game-ledger applies it.")
-    public String proposeCaseDismissal(@McpToolParam List<String> caseIds, @McpToolParam String pattern, @McpToolParam String rationale) {
+    public String proposeCaseDismissal(@McpToolParam List<String> caseIds, @McpToolParam String pattern, @McpToolParam String rationale, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_case_dismissal");
     }
 
     @McpTool(name = "propose_detector_rule", description = "Proposes a new value for one detector rule parameter, optionally for one zone. Files a proposal; a moderator approves it and game-ledger applies it.")
     public String proposeDetectorRule(@McpToolParam String rule, @McpToolParam String parameter, @McpToolParam double newValue,
-            @McpToolParam(required = false) String zone, @McpToolParam List<String> evidence) {
+            @McpToolParam(required = false) String zone, @McpToolParam List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_detector_rule");
     }
 
     @McpTool(name = "propose_hex_mask", description = "Proposes masking up to 30 hexes from play. Files a proposal; a moderator approves it and game-ledger applies it.")
-    public String proposeHexMask(@McpToolParam List<String> hexes, @McpToolParam String reason, @McpToolParam List<String> evidence) {
+    public String proposeHexMask(@McpToolParam List<String> hexes, @McpToolParam String reason, @McpToolParam List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_hex_mask");
     }
 
     @McpTool(name = "propose_hex_weight", description = "Proposes a capture weight for up to 30 hexes until a given time. Files a proposal; a moderator approves it and game-ledger applies it.")
     public String proposeHexWeight(@McpToolParam List<String> hexes, @McpToolParam double weight, @McpToolParam String until,
-            @McpToolParam List<String> evidence) {
+            @McpToolParam List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_hex_weight");
     }
 
     @McpTool(name = "propose_capture_hold", description = "Proposes ignoring one player's capture contributions for up to 10 minutes. Reversible, not a sanction; game-ledger auto-approves it within bounds.")
-    public String proposeCaptureHold(@McpToolParam String playerId, @McpToolParam int minutes, @McpToolParam String caseId) {
+    public String proposeCaptureHold(@McpToolParam String playerId, @McpToolParam int minutes, @McpToolParam String caseId, @McpToolParam(required = false) String dedupeKey) {
         return canned("propose_capture_hold");
     }
 }

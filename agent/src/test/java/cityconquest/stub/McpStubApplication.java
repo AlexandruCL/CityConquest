@@ -56,6 +56,8 @@ public class McpStubApplication {
 
     /** The propose tools called, by name, in arrival order. */
     public static final List<String> PROPOSE_CALLS = new CopyOnWriteArrayList<>();
+    /** The dedupeKey argument of each propose call, in call order. */
+    public static final List<String> PROPOSE_KEYS = new CopyOnWriteArrayList<>();
 
     // The Week 3 canned answers of agent-mock-mcp.
     static final String CASES = """
@@ -97,8 +99,9 @@ public class McpStubApplication {
                 "occurredAt": "2026-11-01T04:00:00Z" }
             ] }""";
 
-    private static String proposed(String tool) {
+    private static String proposed(String tool, String dedupeKey) {
         PROPOSE_CALLS.add(tool);
+        PROPOSE_KEYS.add(String.valueOf(dedupeKey));
         return "{\"proposalId\":\"prop_" + java.util.UUID.randomUUID() + "\"}";
     }
 
@@ -122,26 +125,26 @@ public class McpStubApplication {
 
         @McpTool(name = "propose_sanction", description = "Accepts a sanction proposal.")
         public String proposeSanction(@McpToolParam java.util.List<String> playerIds, @McpToolParam String level,
-                @McpToolParam java.util.List<String> caseIds, @McpToolParam String rationale) {
-            return proposed("propose_sanction");
+                @McpToolParam java.util.List<String> caseIds, @McpToolParam String rationale, @McpToolParam(required = false) String dedupeKey) {
+            return proposed("propose_sanction", dedupeKey);
         }
 
         @McpTool(name = "propose_case_dismissal", description = "Accepts a dismissal proposal.")
         public String proposeDismissal(@McpToolParam String pattern, @McpToolParam java.util.List<String> caseIds,
-                @McpToolParam String rationale) {
-            return proposed("propose_case_dismissal");
+                @McpToolParam String rationale, @McpToolParam(required = false) String dedupeKey) {
+            return proposed("propose_case_dismissal", dedupeKey);
         }
 
         @McpTool(name = "propose_detector_rule", description = "Accepts a detector rule proposal.")
         public String proposeRule(@McpToolParam String rule, @McpToolParam String parameter, @McpToolParam double newValue,
-                @McpToolParam(required = false) String zone, @McpToolParam java.util.List<String> evidence) {
-            return proposed("propose_detector_rule");
+                @McpToolParam(required = false) String zone, @McpToolParam java.util.List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
+            return proposed("propose_detector_rule", dedupeKey);
         }
 
         @McpTool(name = "propose_hex_mask", description = "Accepts a hex mask proposal.")
         public String proposeMask(@McpToolParam java.util.List<String> hexes, @McpToolParam String reason,
-                @McpToolParam java.util.List<String> evidence) {
-            return proposed("propose_hex_mask");
+                @McpToolParam java.util.List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
+            return proposed("propose_hex_mask", dedupeKey);
         }
 
         @McpTool(name = "get_known_false_positive_zones", description = "Two canned zones.")
@@ -166,8 +169,8 @@ public class McpStubApplication {
     public static class WeightTool {
         @McpTool(name = "propose_hex_weight", description = "Accepts a hex weight proposal.")
         public String proposeWeight(@McpToolParam java.util.List<String> hexes, @McpToolParam double weight, @McpToolParam String until,
-                @McpToolParam java.util.List<String> evidence) {
-            return proposed("propose_hex_weight");
+                @McpToolParam java.util.List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
+            return proposed("propose_hex_weight", dedupeKey);
         }
     }
 
