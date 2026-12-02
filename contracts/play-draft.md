@@ -45,6 +45,7 @@ Rules:
 - `owner` is `RED`, `BLUE`, `GREEN` or `null`.
 - `progress` values are integers from 0 to 100. `presence` values are integers of at least 0.
 - `contested` is true when a team other than the owner has progress above 0.
+- The mock (`mobile/dev/mock-gateway.mjs`) sets `contested` true while players of two or more teams stand in the cell, takes each socket's team from its joined player (else `MOCK_TEAM`), and sends progress only while the cell is not contested.
 - `deviceTs` is a `date-time` string ending in `Z`.
 - The client sends no cell: the server computes it (design section 3.12).
 - Extra fields are allowed.

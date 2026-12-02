@@ -215,3 +215,24 @@ test('sanctionForUnknownPlayerGives404', async () => {
   const r = await fetch(`http://127.0.0.1:${queryPort}/dev/sanction`, { method: 'POST', body: JSON.stringify({ playerId: 'ghost', level: 'WARN' }) });
   assert.equal(r.status, 404);
 });
+
+test('twoTeamsInOneCellAreContested', async () => {
+  await ledgerCall('/v1/players', 'dev-ct1', { handle: 'ContestRed', teamId: 'RED' });
+  await ledgerCall('/v1/players', 'dev-ct2', { handle: 'ContestGreen', teamId: 'GREEN' });
+  const a = await connect(true, 'ct1'), b = await connect(true, 'ct2');
+  a.ws.send(pos(FAR)); b.ws.send(pos(FAR));
+  const f = await a.next((x) => isHex(x) && x.presence.RED === 1 && x.presence.GREEN === 1);
+  assert.equal(f.contested, true);
+  assert.equal(f.progress.RED, 0);
+  a.ws.close(); b.ws.close();
+});
+
+test('oneTeamIsNotContested', async () => {
+  await ledgerCall('/v1/players', 'dev-nc1', { handle: 'NoContest1', teamId: 'RED' });
+  await ledgerCall('/v1/players', 'dev-nc2', { handle: 'NoContest2', teamId: 'RED' });
+  const a = await connect(true, 'nc1'), b = await connect(true, 'nc2');
+  a.ws.send(pos(21.2457)); b.ws.send(pos(21.2457));
+  const f = await a.next((x) => isHex(x) && x.presence.RED === 2);
+  assert.equal(f.contested, false);
+  a.ws.close(); b.ws.close();
+});

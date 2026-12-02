@@ -44,18 +44,22 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
     });
   });
 
+  const teamOf = (c) => players.get(c.playerId)?.teamId ?? team;
   const timer = setInterval(() => {
-    for (const c of conns) {
-      if (!c.cell || c.ws.readyState !== 1) continue;
-      c.progress += 10;
+    const live = [...conns].filter((c) => c.cell && c.ws.readyState === 1);
+    for (const c of live) {
+      const presence = Object.fromEntries(TEAMS.map((t) => [t, live.filter((o) => o.cell === c.cell && teamOf(o) === t).length]));
+      const contested = TEAMS.filter((t) => presence[t] > 0).length >= 2;
+      const mine = teamOf(c);
+      if (!contested) c.progress += 10; // progress goes to the leading team only while not contested
       if (c.progress >= 100) {
-        captured.set(c.cell, { team, version: (captured.get(c.cell)?.version ?? 0) + 1, prev: owner(c.cell) });
+        captured.set(c.cell, { team: mine, version: (captured.get(c.cell)?.version ?? 0) + 1, prev: owner(c.cell) });
         c.progress = 0;
       }
       c.ws.send(JSON.stringify({
-        type: 'hexProgress', h3: c.cell, owner: owner(c.cell), contested: false,
-        progress: Object.fromEntries(TEAMS.map((t) => [t, t === team ? c.progress : 0])),
-        presence: Object.fromEntries(TEAMS.map((t) => [t, t === team ? 1 : 0])),
+        type: 'hexProgress', h3: c.cell, owner: owner(c.cell), contested,
+        progress: Object.fromEntries(TEAMS.map((t) => [t, t === mine ? c.progress : 0])),
+        presence,
       }));
     }
   }, tickMs);
