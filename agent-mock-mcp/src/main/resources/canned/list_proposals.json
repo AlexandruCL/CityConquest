@@ -1,4 +1,8 @@
 { "proposals": [
-  { "proposalId": "prop_mock_0001", "status": "APPROVED", "outcome": "APPLIED" },
-  { "proposalId": "prop_mock_0002", "status": "REJECTED", "outcome": null }
+  { "proposalId": "prop_mock_0001", "status": "APPROVED", "outcome": "APPLIED", "proposalType": "SANCTION",
+    "dedupeKey": "sanction:TELEPORT_MOCK:2026-11-01", "caseIds": ["case_0193b001"], "playerIds": ["pl_9001"],
+    "occurredAt": "2026-11-01T04:00:00Z" },
+  { "proposalId": "prop_mock_0002", "status": "REJECTED", "outcome": null, "proposalType": "SANCTION",
+    "dedupeKey": "sanction:SPEED_CAPTURE:2026-11-01", "caseIds": ["case_0193b002"], "playerIds": ["pl_9002"],
+    "occurredAt": "2026-11-01T04:00:00Z" }
 ] }

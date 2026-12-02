@@ -52,7 +52,7 @@ public class AgentStore {
                 .param(runId)
                 .query((rs, n) -> rs.getString("result") != null ? json.readValue(rs.getString("result"), Run.class)
                         : new Run(rs.getString("id"), rs.getString("status"), rs.getBoolean("dry_run"), rs.getString("day"),
-                                rs.getInt("case_count"), List.of(), List.of(), List.of(), rs.getString("summary")))
+                                rs.getInt("case_count"), List.of(), List.of(), List.of(), List.of(), rs.getString("summary")))
                 .optional();
     }
 

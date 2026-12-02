@@ -209,7 +209,8 @@ public class ProviderChain {
         }
         if (!allowed.contains(d.action())) return "action " + d.action() + " is not in allowedActions";
         if (d.level() != null && !d.level().equals("WARN")) return "level must be WARN or null";
-        if (d.needMovementFor().size() > cluster.movementBudget()) return "needMovementFor is over movementBudget";
+        // On the second ask (movement filled) needMovementFor is ignored ("Extra reads").
+        if (cluster.movement() == null && d.needMovementFor().size() > cluster.movementBudget()) return "needMovementFor is over movementBudget";
         if (d.rationale().length() > 500) return "rationale is over 500 characters";
         return null;
     }
@@ -227,9 +228,8 @@ public class ProviderChain {
             m.put("playerId", k.playerId());
             m.put("ruleHits", k.ruleHits());
             m.put("modelScore", k.modelScore());
-            // shortcut: Case has no feature summary or evidence IDs until WK3-2 adds them.
-            m.put("featureSummary", null);
-            m.put("evidenceIds", List.of());
+            m.put("featureSummary", k.featureSummary());
+            m.put("evidenceIds", k.evidenceIds());
             return m;
         }).toList());
         if (c.hexes() != null) in.put("hexes", c.hexes());

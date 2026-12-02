@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -31,7 +30,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
-/** Agent v0: gather, group, validate, act; it only proposes. Unless LLM_MODE is rule-only, each group's verdict from the chain is recorded, not acted on (until WK3-2). */
+/** Gather, pre-group into clusters, diagnose each cluster, validate, act; it only proposes. Act files sanctions and dismissals only (WK3-3 adds the rest). */
 @Component
 public class RuleLoop {
 
@@ -40,8 +39,17 @@ public class RuleLoop {
 
     static final int MAX_PROPOSALS = 8;
 
-    public record Run(String runId, String status, boolean dryRun, String day, int caseCount,
+    /** Movement summaries the model may ask for, in total per run ("Extra reads"). */
+    static final int MOVEMENT_READS = 6;
+
+    static final double DOMINANCE_SHARE = 0.90;
+    static final int MAX_HEXES = 30;
+
+    public record Run(String runId, String status, boolean dryRun, String day, int caseCount, List<ClusterVerdict> clusters,
                       List<Proposal> proposals, List<String> unclear, List<String> skipped, String summary) {}
+
+    /** One cluster of the run JSON; provider is the one that gave the verdict. */
+    public record ClusterVerdict(String pattern, String zone, List<String> caseIds, String verdict, String action, String provider) {}
 
     public record Proposal(String tool, String dedupeKey, List<String> caseIds, List<String> playerIds,
                            @JsonInclude(JsonInclude.Include.NON_NULL) String level,
@@ -56,7 +64,14 @@ public class RuleLoop {
         }
     }
 
-    record Case(String caseId, String playerId, List<String> ruleHits, double modelScore, String zone) {}
+    record Case(String caseId, String playerId, List<String> ruleHits, double modelScore, String zone,
+                String featureSummary, List<String> evidenceIds, List<String> hexes) {
+
+        // shortcut: the Week 2 fields only, for ProviderChainTest; remove when that test passes the Week 3 fields.
+        Case(String caseId, String playerId, List<String> ruleHits, double modelScore, String zone) {
+            this(caseId, playerId, ruleHits, modelScore, zone, null, null, null);
+        }
+    }
 
     record Cases(List<Case> cases) {}
 
@@ -64,10 +79,11 @@ public class RuleLoop {
 
     record Zones(List<Zone> zones) {}
 
-    /** Dominance and proposals are kept for the run's steps only (WK2-9). */
+    /** Proposals are kept for the run's steps only (WK2-9). */
     record Gathered(List<Case> cases, List<Zone> zones, JsonNode dominance, JsonNode proposals) {}
 
-    record Group(String tool, String level, String pattern, List<Case> cases) {}
+    /** What act files for one cluster: a sanction (level set) or a dismissal. */
+    record Group(String tool, String level, String pattern, String zone, List<Case> cases, String rationale) {}
 
     private final McpSyncClient mcp;
     private final JsonMapper json;
@@ -96,19 +112,18 @@ public class RuleLoop {
             Gathered gathered = gather(runId, day);
             List<Case> cases = gathered.cases();
             step(runId, "GATHER", null, null, Map.of("caseCount", cases.size(), "zoneCount", gathered.zones().size()));
+            List<ProviderChain.Cluster> clusters = preGroup(cases, gathered.zones(), gathered.dominance());
+            step(runId, "GROUP", null, null, Map.of("clusters", clusters.stream().map(c -> label(c.pattern(), c.zone())).toList()));
             Set<String> unclear = new HashSet<>();
-            List<Group> grouped = group(cases, gathered.zones(), unclear);
-            step(runId, "GROUP", null, null, Map.of("groups", grouped, "unclear", List.copyOf(unclear)));
-            if (chain != null && !chain.ruleOnly()) {
-                diagnose(runId, grouped, gathered.zones());
-            }
+            List<ClusterVerdict> verdicts = new ArrayList<>();
+            List<Group> grouped = diagnose(runId, clusters, unclear, verdicts);
             List<Group> groups = validate(grouped, unclear);
             step(runId, "VALIDATE", null, null, Map.of("groups", groups, "unclear", List.copyOf(unclear)));
 
             List<Proposal> proposals = new ArrayList<>();
             List<String> skipped = new ArrayList<>();
             for (Group g : groups) {
-                String key = (g.tool().equals("propose_sanction") ? "sanction:" : "dismiss:") + g.pattern() + ":" + day;
+                String key = (g.tool().equals("propose_sanction") ? "sanction:" : "dismiss:") + label(g.pattern(), g.zone()) + ":" + day;
                 if (store != null && store.isLinked(key)) {
                     skipped.add(key);
                 } else if (proposals.size() == MAX_PROPOSALS) {
@@ -126,7 +141,7 @@ public class RuleLoop {
             String summary = cases.size() + " cases, " + proposals.size() + " proposals, "
                     + unclearIds.size() + " unclear, " + skipped.size() + " skipped";
             step(runId, "REPORT", null, null, Map.of("summary", summary));
-            return new Run(runId, "COMPLETED", dryRun, day.toString(), cases.size(), proposals, unclearIds, skipped, summary);
+            return new Run(runId, "COMPLETED", dryRun, day.toString(), cases.size(), verdicts, proposals, unclearIds, skipped, summary);
         } finally {
             RUN_ID.remove();
         }
@@ -181,31 +196,37 @@ public class RuleLoop {
         };
     }
 
-    /** "Agent v0 actions": groups in first-case order; a case no action fits goes to unclear. */
-    static List<Group> group(List<Case> cases, List<Zone> zones, Set<String> unclear) {
+    /** Section 1 "Pre-group": clusters of pattern and zone in first-case order, then DOMINANCE when a hex has a team above 0.90. */
+    static List<ProviderChain.Cluster> preGroup(List<Case> cases, List<Zone> zones, JsonNode dominance) {
         Map<String, Set<String>> zoneRules = zones.stream().collect(Collectors.toMap(Zone::zone, z -> Set.copyOf(z.rules()), (a, b) -> a));
-        Map<String, Group> groups = new LinkedHashMap<>();
+        Map<String, ProviderChain.Cluster> clusters = new LinkedHashMap<>();
         for (Case c : cases) {
-            List<String> hits = c.ruleHits().stream().sorted().toList();
-            String hitsPattern = String.join("+", hits);
+            String pattern = pattern(c, zoneRules);
             Set<String> rules = c.zone() == null ? null : zoneRules.get(c.zone());
-            Group g;
-            if (hits.equals(List.of("MOCK_FLAG", "TELEPORT"))) {
-                g = new Group("propose_sanction", "SUSPEND_24H", hitsPattern, new ArrayList<>());
-            } else if (rules != null && !hits.isEmpty() && rules.containsAll(hits)) {
-                g = new Group("propose_case_dismissal", null, hitsPattern + "@" + c.zone(), new ArrayList<>());
-            } else if (hits.equals(List.of("SPEED")) && rules == null) {
-                g = new Group("propose_sanction", "WARN", hitsPattern, new ArrayList<>());
-            } else {
-                unclear.add(c.caseId());
-                continue;
-            }
-            groups.computeIfAbsent(g.tool() + ":" + g.pattern(), k -> g).cases().add(c);
+            clusters.computeIfAbsent(label(pattern, c.zone()), k -> new ProviderChain.Cluster(pattern, c.zone(),
+                    rules == null ? null : rules.stream().sorted().toList(), new ArrayList<>(), null, 0, null)).cases().add(c);
         }
-        return List.copyOf(groups.values());
+        List<ProviderChain.Cluster> out = new ArrayList<>(clusters.values());
+        List<Map<String, Object>> hexes = new ArrayList<>();
+        for (JsonNode h : dominance.path("hexes")) {
+            boolean dominated = false;
+            for (JsonNode share : h.path("timeShare")) {
+                dominated |= share.asDouble() > DOMINANCE_SHARE;
+            }
+            if (dominated && hexes.size() < MAX_HEXES) {
+                Map<String, Object> hex = new LinkedHashMap<>();
+                hex.put("h3", h.path("h3").asString());
+                hex.put("timeShare", h.path("timeShare"));
+                hexes.add(hex);
+            }
+        }
+        if (!hexes.isEmpty()) {
+            out.add(new ProviderChain.Cluster("DOMINANCE", null, null, List.of(), hexes, 0, null));
+        }
+        return out;
     }
 
-    /** Week 3 pattern of a case: section 1 "Pre-group", first match wins. */
+    /** The pattern of a case: section 1 "Pre-group", first match wins. */
     static String pattern(Case c, Map<String, Set<String>> zoneRules) {
         List<String> hits = c.ruleHits();
         Set<String> rules = c.zone() == null ? null : zoneRules.get(c.zone());
@@ -217,22 +238,76 @@ public class RuleLoop {
         return "MIXED";
     }
 
-    /** One chain call per Week 2 group, named by its first case's pattern; every model call and the verdict go into GROUP steps. */
-    private void diagnose(String runId, List<Group> groups, List<Zone> zones) {
-        Map<String, Set<String>> zoneRules = zones.stream().collect(Collectors.toMap(Zone::zone, z -> Set.copyOf(z.rules()), (a, b) -> a));
-        ProviderChain.Session session = chain.start();
-        for (Group g : groups) {
-            Case first = g.cases().getFirst();
-            Set<String> rules = first.zone() == null ? null : zoneRules.get(first.zone());
-            // shortcut: movementBudget 0, as the movement reads come with WK3-2's diagnose step.
-            ProviderChain.Cluster cluster = new ProviderChain.Cluster(pattern(first, zoneRules), first.zone(),
-                    rules == null ? null : rules.stream().sorted().toList(), g.cases(), null, 0, null);
-            ProviderChain.Result result = session.diagnose(cluster);
-            Map<String, Object> input = Map.of("group", g.tool() + ":" + g.pattern(), "pattern", cluster.pattern());
-            for (ProviderChain.Attempt a : result.attempts()) {
-                step(runId, "GROUP", null, input, a);
+    /** The cluster part of a dedupe_key: the pattern, and @zone when the cluster has one. */
+    private static String label(String pattern, String zone) {
+        return zone == null ? pattern : pattern + "@" + zone;
+    }
+
+    /**
+     * One diagnosis per cluster (MIXED and rule-only mode take the rule-only verdict without a model call), with at most
+     * MOVEMENT_READS movement reads per run and one second ask; every model call is a GROUP step. Returns what act may file.
+     */
+    private List<Group> diagnose(String runId, List<ProviderChain.Cluster> clusters, Set<String> unclear, List<ClusterVerdict> verdicts) {
+        ProviderChain.Session session = chain == null ? null : chain.start();
+        int movementLeft = MOVEMENT_READS;
+        List<Group> groups = new ArrayList<>();
+        for (ProviderChain.Cluster c : clusters) {
+            ProviderChain.Result result = diagnose(runId, session, withMovement(c, movementLeft, null));
+            Set<String> players = c.cases().stream().map(Case::playerId).collect(Collectors.toSet());
+            // Only players of the cluster are read: the model's list is not trusted as tool input.
+            List<String> asked = result.diagnosis().needMovementFor().stream()
+                    .filter(players::contains).distinct().limit(movementLeft).toList();
+            if (!asked.isEmpty()) {
+                movementLeft -= asked.size();
+                Map<String, Object> movement = new LinkedHashMap<>();
+                asked.forEach(p -> movement.put(p, movement(runId, p)));
+                result = diagnose(runId, session, withMovement(c, 0, movement));
+            }
+            Diagnosis d = result.diagnosis();
+            List<String> caseIds = c.cases().stream().map(Case::caseId).toList();
+            verdicts.add(new ClusterVerdict(c.pattern(), c.zone(), caseIds, d.verdict().name(), d.action(), result.provider()));
+            if (d.action().equals("SANCTION")) {
+                // Section 1 "Sanction level": by pattern; the model may only lower it to WARN.
+                String level = "WARN".equals(d.level()) || c.pattern().equals("SPEED_CAPTURE") ? "WARN" : "SUSPEND_24H";
+                groups.add(new Group("propose_sanction", level, c.pattern(), c.zone(), c.cases(), d.rationale()));
+            } else if (d.action().startsWith("DISMISS")) {
+                groups.add(new Group("propose_case_dismissal", null, c.pattern(), c.zone(), c.cases(), d.rationale()));
+            } else {
+                // NONE; WEIGHT has no cases and is filed from WK3-3.
+                unclear.addAll(caseIds);
             }
         }
+        return groups;
+    }
+
+    private ProviderChain.Result diagnose(String runId, ProviderChain.Session session, ProviderChain.Cluster cluster) {
+        if (session == null) {
+            return new ProviderChain.Result(ProviderChain.ruleOnlyVerdict(cluster), ProviderChain.RULE_ONLY, List.of());
+        }
+        ProviderChain.Result result = session.diagnose(cluster);
+        Map<String, Object> input = Map.of("cluster", label(cluster.pattern(), cluster.zone()), "ask", cluster.movement() == null ? 1 : 2);
+        for (ProviderChain.Attempt a : result.attempts()) {
+            step(runId, "GROUP", null, input, a);
+        }
+        return result;
+    }
+
+    private static ProviderChain.Cluster withMovement(ProviderChain.Cluster c, int budget, Map<String, Object> movement) {
+        return new ProviderChain.Cluster(c.pattern(), c.zone(), c.zoneRules(), c.cases(), c.hexes(), budget, movement);
+    }
+
+    /** get_player_movement_summary for 7 days; a failed read reaches the model as its error instead of failing the run. */
+    private Object movement(String runId, String playerId) {
+        Map<String, Object> args = Map.of("playerId", playerId, "days", 7);
+        Object out;
+        try {
+            CallToolResult result = mcp.callTool(new CallToolRequest("get_player_movement_summary", args));
+            out = Boolean.TRUE.equals(result.isError()) ? Map.of("error", text(result)) : output(text(result));
+        } catch (RuntimeException e) {
+            out = Map.of("error", String.valueOf(e.getMessage()));
+        }
+        step(runId, "GATHER", "get_player_movement_summary", args, out);
+        return out;
     }
 
     /** "Validator": a sanction keeps only cases with at least 2 rule hits or modelScore at least 0.95; sanctions first, then dismissals. */
@@ -253,7 +328,7 @@ public class RuleLoop {
                 }
             }
             if (!kept.isEmpty()) {
-                sanctions.add(new Group(g.tool(), g.level(), g.pattern(), kept));
+                sanctions.add(new Group(g.tool(), g.level(), g.pattern(), g.zone(), kept, g.rationale()));
             }
         }
         sanctions.addAll(dismissals);
@@ -269,7 +344,7 @@ public class RuleLoop {
             args.put("pattern", g.pattern());
         }
         args.put("caseIds", g.cases().stream().map(Case::caseId).toList());
-        args.put("rationale", rationale(g));
+        args.put("rationale", g.rationale());
         CallToolResult result;
         try {
             result = mcp.callTool(new CallToolRequest(g.tool(), args));
@@ -311,19 +386,6 @@ public class RuleLoop {
 
     private static List<String> players(Group g) {
         return g.cases().stream().map(Case::playerId).distinct().toList();
-    }
-
-    static String rationale(Group g) {
-        if (g.level() == null) {
-            Case first = g.cases().getFirst();
-            return "Rule-only: " + String.join("+", first.ruleHits().stream().sorted().toList())
-                    + " inside known false-positive zone " + first.zone() + ".";
-        }
-        List<String> hits = g.cases().stream().flatMap(c -> c.ruleHits().stream()).distinct().sorted().toList();
-        double min = g.cases().stream().mapToDouble(Case::modelScore).min().orElseThrow();
-        double max = g.cases().stream().mapToDouble(Case::modelScore).max().orElseThrow();
-        return String.format(Locale.ROOT, "Rule-only: %s on %d cases, rule hits %s, scores %.2f–%.2f.",
-                g.pattern(), g.cases().size(), String.join(", ", hits), min, max);
     }
 
     private static String text(CallToolResult result) {
