@@ -1,0 +1,14 @@
+{
+  "type": "HexWeightChanged",
+  "eventId": "0b9e4f7a-6c1d-4b82-9d35-8a2c7e5f1b39",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 4,
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a1fffffff",
+  "weight": 2,
+  "previousWeight": 1,
+  "ownerTeam": "BLUE",
+  "ownerVersion": 4,
+  "proposalId": null,
+  "ledgerTs": "2026-12-10T10:05:00.010Z"
+}

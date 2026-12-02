@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/ResyncHex.schema.json",
+  "title": "ResyncHex",
+  "description": "DRAFT. Command on game.commands.v1, key = region. The ledger answers by writing the hex's current HexOwner again on hex.owners.v1 (key = h3) without changing owner_version.",
+  "type": "object",
+  "required": ["type", "commandId", "h3", "region"],
+  "properties": {
+    "type": { "const": "ResyncHex" },
+    "commandId": { "type": "string", "minLength": 1 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" }
+  }
+}

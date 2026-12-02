@@ -1,0 +1,13 @@
+{
+  "type": "CaptureRejected",
+  "eventId": "d4a1f6b2-7c3e-4e58-b9a0-2f8d1c5e7a46",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 2,
+  "captureId": "cap-891ec2a1d23ffff-1-RED",
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a17ffffff",
+  "reason": "SANCTIONED",
+  "currentOwnerVersion": 2,
+  "fencedPlayers": ["pl_0417"],
+  "ledgerTs": "2026-12-10T09:00:01.010Z"
+}
