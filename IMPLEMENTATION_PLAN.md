@@ -67,6 +67,8 @@ The rule: **nobody waits for another person's service to exist.** Four things ma
 | MCP read tools need cases | W2 detector, W4 query | seeded `suspicion_case` rows (W4) |
 | Agent needs MCP | W4 | W5 builds against the MCP tool schema with a mock MCP server |
 | Moderation queue needs proposals | W1 | seeded proposals by W4 |
+| Agent's hex mask needs the hexes behind a case (added by W5, Week 3) | W2 detector emits `hexes` on `SuspicionRaised`, W4 projects and serves it | W5 draft: optional `hexes` on a `list_suspicion_cases` case (`contracts/mcp/tools.json`); until it lands the agent skips the mask |
+| Agent needs the known false-positive zones (added by W5, Week 3) | W4 `arena_read.false_positive_zone` | `make load-zones` (W5, with W4 and W1 agreeing): `old_town` → `[ACCURACY]`, `tram_corridor` → `[SPEED, STEPS]` |
 
 ---
 
@@ -105,7 +107,7 @@ Each week ends with a **demo checkpoint**: one thing runs end to end on `make up
 | **W2 Edge + Fair-play** | Admission control (token bucket, 200 connects/s), alerts to players on sanction ("warned"); reconnect storm test (H7), slow client test (H8), clock-skew test (H13); poison message to DLT with backoff (H14); AsyncAPI doc finished. Detector: rules table at `GET /v1/rules`, accuracy gate for known noisy zones. | H4, H7, H8, H13, H14 green. |
 | **W3 Engine + Bots** | Hot-hex test (400 bots, tick p99 under 20 ms); H1 (500 runs, one owner per completion); H5 (replay 60 s on reconnect); chaos mode v2 (10% duplicates, 1 poison message/min); bot swarm to 2,000; Gatling for HTTP. jqwik property tests on tug-of-war. | H1, H5, H6 green; 2,000 bots connect. |
 | **W4 Read side + Console** | Leaderboard rebuild with atomic `RENAME` (H10); proposals inbox and moderation queue (approve/reject buttons, evidence, detector quality next to each proposal); match control (start/stop) UI; `proposal_view`; propose tools in MCP: `propose_sanction`, `propose_case_dismissal` (guards: schema, evidence verified, bounds, at most 10 per run). | A moderator approves a proposal from the console and the ledger applies it. |
-| **W5 Mobile + Agent** | Agent LLM path: Spring AI diagnose step returning structured JSON per cluster, Java validator (two independent signals or score of at least 0.95, no duplicates, no repeats of rejections within 14 days), max 8 proposals; provider chain Gemini, Groq, GitHub Models, Ollama, rule-only; temperature 0.1; trace logging. Mobile: "capture reversed" banner, sanction/warning on profile. | Agent run on a seeded night produces the proposals from the PDF sample (§3.10); a simulated 429 falls back and finishes (H15). |
+| **W5 Mobile + Agent** | Agent LLM path: Spring AI diagnose step returning structured JSON per cluster, Java validator (two independent signals or score of at least 0.95, no duplicates, no repeats of rejections within 14 days), max 8 proposals; provider chain Gemini, Groq, GitHub Models, Ollama, rule-only; temperature 0.1; trace logging. Mobile: "capture reversed" banner, sanction/warning on profile; the client reconnect policy W2's H7 needs; Retry look on Team and Profile, the mock sends `contested`. Carried from Week 2: on a real phone, walking into a hex fills the ring; outdoor GPS test with W2. | Agent run on a seeded night produces the proposals from the PDF sample (§3.10); a simulated 429 falls back and finishes (H15). |
 
 ### Week 4: Stretch, integration, load, and demo
 **Goal / checkpoint:** *Five-minute demo (§4.6) runs twice in a row on the demo machine.*

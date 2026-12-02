@@ -50,6 +50,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > From W3 (Week 2): the labelled cheat data is ready. `make up-bots N=500` makes 5% of the bots cheaters (`TELEPORT_MOCK`, `SPEED_SPOOF`, `MOCK_FLAG`) and writes `bots/labels/labels.csv` (`day,player_id,cheating,pattern`); `BOTS_SCENARIO=night` adds honest patterns that look like cheating (tram riders, old-town multipath, mixed signals). See `bots/README.md`. Chaos mode v1 (`--chaos-dup-pct`, `--chaos-replay-s`) reconnects with a new `hello` (`lastDeviceSeq` 0) before it replays, so the gateway's resume decides what to drop. The engine and bot Dockerfiles run `sh ./mvnw`, which fixes the exit 126.
 
+> From W5 (Week 3): please emit the res-9 cells of a case's evidence as an optional `hexes` array (at most 30) on `SuspicionRaised`; W4 then serves it on `list_suspicion_cases` (W5 draft in `contracts/mcp/tools.json`). The agent's hex mask for tram riders (design §3.10, "mask 18 corridor hexes as TRANSIT") has no other source of hexes. Please also send `alert` kind `CAPTURE_REVERTED` (`h3`, restored `owner`, `ownerVersion`) from `CaptureReverted` to the sockets that follow the hex (W5 draft in `contracts/schemas/PlayAlert.schema.json`). The app reconnects with your Week 3 policy, uniform(1, min(30, 2 + n/2)) s. Details: `alex/week_3/week_3_prompt.md`.
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.
