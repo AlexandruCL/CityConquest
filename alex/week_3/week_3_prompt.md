@@ -1,6 +1,6 @@
 # Prompt: Alex's Week 3 (W5 Mobile + Agent, CityConquest)
 
-**Status: prompt completed and checked against `IMPLEMENTATION_PLAN.md` on Day 1, Wednesday 2 December 2026. Implementation not started. Waiting for Alex's approval.**
+**Status: prompt completed and checked against `IMPLEMENTATION_PLAN.md` on Day 1, Wednesday 2 December 2026. Approved by Alex on Day 1, with the team's agreement to the cross-lane asks (section 1). Merged to `main` through its own PR (branch `w5/week-3-prompt`). Implementation not started.**
 
 You are implementing Alex's part of Week 3 (Day 1 to Day 3, Wednesday 2 to Friday 4 December 2026) in this repository. Follow the checklist in section 3 in order, except where it says agent tasks run in parallel. Tick a box only after its verify command has run and passed.
 
@@ -24,13 +24,13 @@ Words used in this file:
 - **The block ends on Day 3 (Friday 4 December).** Each task carries its day budget. When a task has used its budget and is not done, stop and tell Alex: carrying on, cutting (the cut order in section 1) or moving it is their decision.
 - **Contract first.** `contracts/` holds the schemas, fixtures, topic table, OpenAPI files and tool schemas. It is not frozen yet (`contracts/README.md`, "Status: DRAFT, not frozen", checked Day 1): the files this prompt writes there are drafts for the workshop. After the freeze, a change goes through a PR labelled `contract-change` that all affected owners approve. Do not change a frozen contract without Alex, who takes it to the team.
 - **Nobody waits for another person's service.** When another lane's service has not landed, work against its fixtures (`make replay-fixtures`), its stub or a mock built from the contract.
-- **No service except `game-ledger` writes `gamedb`.** The agent writes only `agentdb`. The one W5 write outside it is `make load-zones` (WK3-5), into W4's `arena_read.false_positive_zone`, and only with Capa's and Ionut's agreement.
+- **No service except `game-ledger` writes `gamedb`.** The agent writes only `agentdb`. The one W5 write outside it is `make load-zones` (WK3-5), into W4's `arena_read.false_positive_zone`, agreed by Capa and Ionut (W3 D1).
 - **Week 3 is Week 3.** These belong to Week 4 and are not built now: match recap; the live capture-hold trigger from `SuspicionRaised` (`propose_capture_hold`, the `cc-agent-trigger` mini-run); the agent dry-run polish; the recorded agent run as the demo fallback (not the same thing as `LLM_MODE=recorded` below); mobile polish beyond WK3-10; demo APK or Expo link; demo script slides. Not in any week yet: Keycloak PKCE in the app, the Keycloak token in the `/play` handshake, client credentials for the agent, a `traceparent` header on the `/play` handshake, the 04:00 schedule, the morning report in the moderation queue.
 - Auth: the app and the agent stay on `AUTH=dev` (Alex, W3 D1). The app sends `Authorization: Bearer dev-<playerId>`; the agent sends `MCP_AUTH_TOKEN` (`dev-mcp-proposer` for `arena-mcp`).
 - No library beyond the design's stack without Alex's approval. Approved: everything approved in Weeks 1 and 2 (`alex/GLOSSARY.md`, Decisions). Nothing new this block: the provider chain uses the Spring AI OpenAI starter already in `agent/pom.xml`, JSON logs use logback's own `JsonEncoder`, test stubs use the JDK `com.sun.net.httpserver.HttpServer`.
 - Nothing is installed on this machine by an agent. `npm ci` in the mobile worktree is part of WK3-0. Ollama is not installed and is not needed (Alex, W3 D1). If a tool is missing, stop and tell Alex.
 - No secrets in git, in a container image or in an app bundle. `.env` stays out of git; `.env.example` is committed with key names and empty values only. LLM keys live only in `.env` and reach only the `agent` container.
-- Work on two branches, both created from `origin/main` (`810ab20` on Day 1): `w5/week-3-agent` holds `alex/` (prompt, glossary), the plan updates, the `contracts/README.md` lines, the agent track and the session's own tasks; `w5/week-3-mobile` (in the mobile worktree) holds the mobile track and its contract drafts. PR order: `w5/week-3-agent` first, then `w5/week-3-mobile` rebased on `main` after the first is merged (the session resolves the `alex/GLOSSARY.md` conflict by keeping both sets of lines). Open a PR only after its verify commands pass and CI is green. Alex merges; this session never merges into `main`. `main` is the team's: a broken `main` blocks five people.
+- Work on two branches, both created from `origin/main` once the prompt PR is merged (`810ab20` before it, on Day 1): `w5/week-3-agent` holds `alex/` (prompt, glossary), the plan updates, the `contracts/README.md` lines, the agent track and the session's own tasks; `w5/week-3-mobile` (in the mobile worktree) holds the mobile track and its contract drafts. PR order: `w5/week-3-agent` first, then `w5/week-3-mobile` rebased on `main` after the first is merged (the session resolves the `alex/GLOSSARY.md` conflict by keeping both sets of lines). Open a PR only after its verify commands pass and CI is green. Alex merges; this session never merges into `main`. `main` is the team's: a broken `main` blocks five people.
 - Commit messages follow the repo's style: one imperative sentence, as in `git log`.
 - Mobile: a check that needs a real phone, GPS or a mobile network is Alex's. Do not mark it done from an emulator or a unit test. Service addresses come from app config, never from a hard-coded host. No emulator and no `adb` until Alex says so (Week 2 decision, still in force).
 - Agent: the agent only proposes. A moderator approves and the ledger applies. LLM provider keys live in `.env` on the service side. Tests and day-to-day runs use the mock MCP server and recorded model replies (`LLM_MODE=recorded`); a live LLM call runs only in WK3-6.b, when Alex says go.
@@ -90,7 +90,9 @@ Alex's decisions (all Day 1, Wednesday 2 December):
 | Mock follow-ups | Retry on Team and Profile: `Pressable`, 1 px border `#1F2937`, radius 6, padding 8 vertical and 16 horizontal, text 14, `accessibilityRole="button"`. Mock: `contested: true` while players of two or more teams stand in the cell |
 | Budgets | As "Plan coverage" (5.50 agent-days; the agent track's 3.50 is 0.5 over the block); when late, apply the cut order |
 | Cut order if late | 1) the mask, rule and weight actions (keep sanction and dismissal); 2) the GitHub Models and Ollama links (keep Gemini → Groq → rule-only); 3) the capture-reversed notice |
-| Plan update | `IMPLEMENTATION_PLAN.md` and `plan/W5-mobile-agent.md` gain the Week 3 additions; the case-hexes request to W2 goes into the plan (section 2 dependency map) and a "From W5 (Week 3)" note in `plan/W2-edge-fairplay.md`. Alex tells the team |
+| Plan update | `IMPLEMENTATION_PLAN.md` and `plan/W5-mobile-agent.md` gain the Week 3 additions; the case-hexes request to W2 goes into the plan (section 2 dependency map) and a "From W5 (Week 3)" note in `plan/W2-edge-fairplay.md`. Alex told the team |
+| Team agreement (Alex, W3 D1) | Capa and Ionut agree to `make load-zones` writing `arena_read.false_positive_zone` and the `Makefile` target; Abud agrees to emit `alert` `CAPTURE_REVERTED` and case `hexes`; Ionut agrees to implement `sanctions` on `GET /v1/players/me`, without `SHADOW_FLAG`. Until each lands, the agent and the app use the mock and the W5 drafts |
+| Prompt PR | The prompt, glossary, plan updates and `alex/docs/` go to `main` first on branch `w5/week-3-prompt`; the two implementation branches start from `main` after it is merged |
 
 Smaller values this prompt fixes so that no agent has to guess. They are not in the plan or the design. **Alex confirms them by approving this prompt**; an agent that finds one of them wrong stops and reports.
 
@@ -238,14 +240,14 @@ Rules for this session:
 
 ### WK3-0 Preflight (0.25 d, first, this session)
 
-- [ ] `git status`, `git branch --show-current`, `git pull`. List local changes; do not touch them. Branch `w5/week-3-agent` already exists: it was created from `origin/main` on Day 1 with the prompt commit (this prompt, `alex/GLOSSARY.md`, the plan updates, `alex/docs/`). Check it out; if `origin/main` moved, rebase it.
+- [ ] `git status`, `git branch --show-current`, `git pull`. List local changes; do not touch them. Check that the prompt PR (branch `w5/week-3-prompt`: this prompt, `alex/GLOSSARY.md`, the plan updates, `alex/docs/`) is merged; if not, stop and ask Alex. Create `w5/week-3-agent` from `origin/main`.
 - [ ] `git worktree add D:\CityConquest-w5-mobile -b w5/week-3-mobile origin/main`; `npm ci` in its `mobile/`.
 - [ ] Toolchain: `java -version` (25.0.5), `node -v` (v26.7.0), `make --version` (4.4.1), `gh auth status`, `docker compose version` (v5.8.1 or later), `docker info` (answers once Alex has started Docker Desktop). If one fails, stop and tell Alex.
 - [ ] Baseline before any change, summary lines recorded: in the mobile worktree `npm run typecheck`, `npm test` (90), `npm run test:mock` (14); `./mvnw -B verify` in `agent/` (Surefire 11, Failsafe 17) and `agent-mock-mcp/` (4); `make up` and its health column.
 - [ ] Re-check section 1: the other members' `GLOSSARY.md` files (Hand-offs, Changes) and `origin/abud`, new files on `main`, the state of `contracts/`. If a contract this prompt relies on has changed, stop and ask Alex.
 - [ ] `contracts/README.md`, "Open for the workshop", three lines: "`hexes` on a suspicion case (W5 draft; W2 emits the res-9 cells of the case's evidence, at most 30; W4 projects and serves); the agent's hex mask needs it"; "`alert` kind `CAPTURE_REVERTED` on `/play` (W5 draft in `PlayAlert.schema.json`; W2 sends it from `CaptureReverted`)"; "`sanctions` on `GET /v1/players/me` (W5 draft in `ledger.yaml`; W1 implements; `SHADOW_FLAG` is never listed)".
 - [ ] Commit `contracts/README.md` on `w5/week-3-agent`.
-- [ ] Tell Alex the messages to send: to Capa and Ionut (WK3-5 zones), to Abud (`CAPTURE_REVERTED`, case `hexes`), to Ionut (`sanctions`).
+- [ ] The cross-lane asks are agreed (Alex, W3 D1: Capa and Ionut to `make load-zones`; Abud to `CAPTURE_REVERTED` and case `hexes`; Ionut to `sanctions`). Re-check their glossaries for when each lands; until then the mock and the drafts stand in.
 - Done when: the baseline is recorded, anything that differs from section 1 is listed, failures that were already there are listed, not fixed silently, and the commit is on `w5/week-3-agent`.
 
 ### WK3-1 Provider chain Gemini, Groq, GitHub Models, Ollama, rule-only; temperature 0.1 (0.75 d, Day 1, branch `w5/week-3-agent`)
@@ -339,7 +341,7 @@ Rules for this session:
 
 ### WK3-5 Known false-positive zones for the real server (0.25 d, Day 3, branch `w5/week-3-agent`)
 
-This session's own task (no subagent: one script and one Makefile target). **Starts only after Alex reports Capa's and Ionut's agreement** (Blocked until then).
+This session's own task (no subagent: one script and one Makefile target). Capa and Ionut agreed (Alex, W3 D1).
 
 #### WK3-5.a `arena-mcp` returns the detector's zones
 
@@ -474,7 +476,7 @@ Alex's own (the Week 3 checkpoint, with W1 and W4). Do not mark it done. After W
 
 After each ID, post one line and add it to the glossary's Done table: `<ID> done | verify: <command> → <summary line> | commit: <sha>`. End the block with:
 
-- **Blocked:** one line each, the question and your recommendation. Known on Day 1: Capa's and Ionut's agreement to `make load-zones` (WK3-5); the Gemini Flash model ID (`GEMINI_MODEL`, from the live model list once Alex has a key); the Ollama model tag (only if Alex installs Ollama); W2 emitting case `hexes` and `CAPTURE_REVERTED`; W1 implementing `sanctions`; W4's mask, rule and weight tools (Week 4); the contracts workshop (WK1-1.c); the MCP spec version (WK1-7).
+- **Blocked:** one line each, the question and your recommendation. Known on Day 1: the Gemini Flash model ID (`GEMINI_MODEL`, from the live model list once Alex has a key); the Ollama model tag (only if Alex installs Ollama); W2 emitting case `hexes` and `CAPTURE_REVERTED`; W1 implementing `sanctions`; W4's mask, rule and weight tools (Week 4); the contracts workshop (WK1-1.c); the MCP spec version (WK1-7).
 - **Not finished on Day 3:** each ID, what is left, and its place in the cut order (mask, rule and weight actions; GitHub Models and Ollama links; capture-reversed notice).
 - **Checks for Alex:** what you could not run here.
 - **For the Friday demo:** what the other lanes should know before integrating.

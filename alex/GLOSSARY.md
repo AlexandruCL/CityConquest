@@ -206,6 +206,8 @@ The owner's answers only.
 | W3 D1 | Budgets as the prompt's "Plan coverage" (5.50 agent-days, agent track 0.5 d over), cut order when late | Alex picked the recommendation |
 | W3 D1 | Cut order: mask/rule/weight actions, then GitHub Models and Ollama links, then the capture-reversed notice | Alex picked the recommendation |
 | W3 D1 | The Week 3 additions go into `IMPLEMENTATION_PLAN.md` and `plan/W5-mobile-agent.md` | Alex picked the recommendation |
+| W3 D1 | Team agreement: Capa and Ionut agree to `make load-zones` (W4's `arena_read.false_positive_zone`, Ionut's `Makefile`); Abud agrees to emit `alert` `CAPTURE_REVERTED` and case `hexes`; Ionut agrees to implement `sanctions` on `GET /v1/players/me` without `SHADOW_FLAG`. Until each lands, the mock and the W5 drafts stand in | Alex: "everyone agrees with the changes" |
+| W3 D1 | The Week 3 prompt is approved; it goes to `main` with the glossary, plan updates and `alex/docs/` on its own branch `w5/week-3-prompt` (one PR), and `w5/week-3-agent` and `w5/week-3-mobile` start from `main` after that PR is merged | Alex: "pr it" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
@@ -216,7 +218,6 @@ The owner's answers only.
 | W2 D1 | WK2-8 | `zone` on a suspicion case: W2 emits it, W4 projects and serves it | Add it as an optional field at the workshop | Alex, with W2 and W4 |
 | W2 D1 | WK2-last | `arena-mcp` returns no known false-positive zones, so a case in `old_town` cannot be dismissed on the real server | W4 seeds the zones (or `get_known_false_positive_zones` reads them from config) before the Week 3 agent run | W4 |
 
-| W3 D1 | WK3-5 | May W5 fill W4's `arena_read.false_positive_zone` with `make load-zones` (and add the target to Ionut's Makefile)? | Yes, with the two detector zones | Alex, with Capa and Ionut |
 | W3 D1 | WK3-1 | Gemini Flash model ID for `GEMINI_MODEL` | Read it from the live Gemini model list once Alex has a key | Alex |
 | W3 D1 | WK3-1 | Ollama model tag for `OLLAMA_MODEL` | Only if Alex installs Ollama | Alex |
 | W3 D1 | WK3-3 | Case `hexes` for the hex mask; `alert` `CAPTURE_REVERTED` | W2 emits both (W5 drafts in `tools.json`, `PlayAlert.schema.json`) | Alex, with Abud |

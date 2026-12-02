@@ -68,7 +68,7 @@ The rule: **nobody waits for another person's service to exist.** Four things ma
 | Agent needs MCP | W4 | W5 builds against the MCP tool schema with a mock MCP server |
 | Moderation queue needs proposals | W1 | seeded proposals by W4 |
 | Agent's hex mask needs the hexes behind a case (added by W5, Week 3) | W2 detector emits `hexes` on `SuspicionRaised`, W4 projects and serves it | W5 draft: optional `hexes` on a `list_suspicion_cases` case (`contracts/mcp/tools.json`); until it lands the agent skips the mask |
-| Agent needs the known false-positive zones (added by W5, Week 3) | W4 `arena_read.false_positive_zone` | `make load-zones` (W5, with W4 and W1 agreeing): `old_town` → `[ACCURACY]`, `tram_corridor` → `[SPEED, STEPS]` |
+| Agent needs the known false-positive zones (added by W5, Week 3) | W4 `arena_read.false_positive_zone` | `make load-zones` (W5; W4 and W1 agreed, Week 3 Day 1): `old_town` → `[ACCURACY]`, `tram_corridor` → `[SPEED, STEPS]` |
 
 ---
 
