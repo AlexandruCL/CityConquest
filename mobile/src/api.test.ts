@@ -58,9 +58,23 @@ test('joinSendsHandleTeamAndBearer', async () => {
 
 test('meReturnsPlayer', async () => {
   reply(200, { id: 'pl_0417', handle: 'alex1', teamId: 'BLUE' });
-  expect(await fetchMe('pl_0417')).toEqual(PLAYER);
+  expect(await fetchMe('pl_0417')).toEqual({ player: PLAYER, sanctions: [] });
   expect(fetchMock.mock.calls[0][0]).toBe(`${config.ledgerUrl}/v1/players/me`);
   expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer dev-pl_0417');
+});
+
+test('meReturnsSanctions', async () => {
+  const sanctions = [
+    { level: 'SUSPEND_24H', startsAt: '2026-12-04T08:00:00Z', endsAt: '2026-12-05T08:00:00Z', proposalId: 'prop_1' },
+    { level: 'WARN', startsAt: '2026-11-20T08:00:00Z', endsAt: null, proposalId: 'prop_0' },
+  ];
+  reply(200, { id: 'pl_0417', handle: 'alex1', teamId: 'BLUE', sanctions });
+  expect(await fetchMe('pl_0417')).toEqual({ player: PLAYER, sanctions });
+});
+
+test('meWithoutSanctionsFieldGivesEmptyList', async () => {
+  reply(200, { id: 'pl_0417', handle: 'alex1', teamId: 'BLUE' });
+  expect((await fetchMe('pl_0417')).sanctions).toEqual([]);
 });
 
 test('errorsCarryStatus', async () => {
