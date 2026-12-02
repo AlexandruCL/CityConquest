@@ -29,12 +29,12 @@ class McpProtocolIT {
     private final HttpClient http = HttpClient.newHttpClient();
 
     @Test
-    void discoversSevenToolsAndRequiresAuthentication() throws Exception {
+    void discoversTheReadToolsAndTheDefaultProposeToolsAndRequiresAuthentication() throws Exception {
         assertThat(rpc(null, "tools/list", Map.of()).statusCode()).isEqualTo(401);
         var result = result("dev-mcp", "tools/list", Map.of());
         assertThat(result.path("tools").findValuesAsString("name")).containsExactlyInAnyOrder(
                 "list_suspicion_cases", "get_player_movement_summary", "get_hex_dominance", "get_known_false_positive_zones",
-                "list_proposals", "propose_sanction", "propose_case_dismissal");
+                "list_proposals", "propose_sanction", "propose_case_dismissal", "propose_capture_hold");
     }
 
     @Test
