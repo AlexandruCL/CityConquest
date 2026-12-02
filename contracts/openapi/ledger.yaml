@@ -311,6 +311,30 @@ components:
         joinedAt:
           type: string
           format: date-time
+        sanctions:
+          type: array
+          description: >-
+            W5 draft for W1, not implemented. Active sanctions plus those that ended in the last 30 days,
+            newest startsAt first. SHADOW_FLAG is never listed.
+          items:
+            $ref: '#/components/schemas/PlayerSanction'
+    PlayerSanction:
+      type: object
+      required: [level, startsAt, endsAt, proposalId]
+      properties:
+        level:
+          type: string
+          enum: [WARN, SUSPEND_24H, SUSPEND_7D]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null for WARN.
+        proposalId:
+          type: string
     DedupeKey:
       type: string
       description: Client-chosen key; a repeat returns the existing proposal (200).
