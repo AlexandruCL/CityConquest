@@ -323,7 +323,15 @@ services:
     environment:
       MCP_URL: ${STEWARD_MCP_URL:-http://agent-mock-mcp:8090}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
-      LLM_MODE: canned
+      LLM_MODE: ${LLM_MODE:-recorded}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      GITHUB_MODELS_TOKEN: ${GITHUB_MODELS_TOKEN:-}
+      GITHUB_MODELS_MODEL: ${GITHUB_MODELS_MODEL:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       AGENTDB_URL: jdbc:postgresql://readdb:5432/agentdb
       READDB_PASSWORD: ${READDB_PASSWORD}
     mem_limit: 300m

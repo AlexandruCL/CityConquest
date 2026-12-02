@@ -58,12 +58,18 @@ class MockMcpIT {
     }
 
     @Test
-    void listSuspicionCasesReturnsThreeCannedCases() throws Exception {
+    void listSuspicionCasesReturnsFourCannedCases() throws Exception {
         JsonNode cases = callTool("list_suspicion_cases", "{\"day\":\"2026-12-09\",\"minScore\":0.5,\"limit\":200}").get("cases");
 
-        assertThat(cases).hasSize(3);
-        assertThat(cases.findValuesAsString("caseId")).containsExactly("case_0193c8a1", "case_0193c8b7", "case_0193c8c2");
-        assertThat(cases.findValuesAsString("playerId")).containsExactly("pl_0417", "pl_1102", "pl_0733");
+        assertThat(cases).hasSize(4);
+        assertThat(cases.findValuesAsString("caseId")).containsExactly("case_0193c8a1", "case_0193c8b7", "case_0193c8d4", "case_0193c8c2");
+        assertThat(cases.findValuesAsString("playerId")).containsExactly("pl_0417", "pl_1102", "pl_0581", "pl_0733");
+        JsonNode tram = cases.get(2);
+        assertThat(tram.get("ruleHits")).extracting(JsonNode::asString).containsExactly("SPEED", "STEPS");
+        assertThat(tram.get("modelScore").asDouble()).isEqualTo(0.76);
+        assertThat(tram.get("zone").asString()).isEqualTo("tram_corridor");
+        assertThat(tram.get("evidenceIds")).extracting(JsonNode::asString).containsExactly("pos_93001", "pos_93002");
+        assertThat(tram.get("hexes")).extracting(JsonNode::asString).containsExactly("891ec2a1d2bffff", "891ec2a1d2fffff");
     }
 
     @Test

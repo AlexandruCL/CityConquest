@@ -39,3 +39,8 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves). fairplay-detector emits `old_town` and `tram_corridor` (`fairplay/README.md`); W4's `get_known_false_positive_zones` needs the same names
 - `SuspicionRaised` (W2, `fairplay/README.md`): `caseId` `case_<yyyymmdd>_<playerId>`, one case per player per UTC day, re-sent with a higher `aggregateVersion` when a new rule hits; extra fields `features`, `aggregateVersion`, `zone`; evidence IDs `pos_<playerId>_<deviceSeq>`
 - `steps` in `PlayerPosition`: the pedometer count since the previous position (the design's sample, `steps: 6`), not a running total
+- `hexes` on a suspicion case (W5 draft; W2 emits the res-9 cells of the case's evidence, at most 30; W4 projects and serves); the agent's hex mask needs it
+- `alert` kind `CAPTURE_REVERTED` on `/play` (W5 draft in `PlayAlert.schema.json`; W2 sends it from `CaptureReverted`)
+- `sanctions` on `GET /v1/players/me` (W5 draft in `ledger.yaml`; W1 implements; `SHADOW_FLAG` is never listed)
+- `proposalType` for the rule, mask and weight proposals (W5 asks W1 and W4): the agent assumes `DETECTOR_RULE`, `HEX_MASK` and `HEX_WEIGHT` to find repeats of rejections; `ProposalEvent.schema.json` lists only `SANCTION`, `CASE_DISMISSAL`, `CAPTURE_HOLD`
+- `dedupeKey` through `arena-mcp` (W5 asks W4): `ProposalService` stores its own digest as the proposal's `dedupeKey`, so `list_proposals` never returns the agent's key and the agent finds duplicates on the real server only by shared case IDs. Pass the agent's key through (it is the `dedupe_key` of design §3.9)

@@ -1,0 +1,9 @@
+{
+  "pattern": "TELEPORT_MOCK",
+  "verdict": "LIKELY_CHEATING",
+  "action": "SANCTION",
+  "level": null,
+  "evidenceIds": [],
+  "needMovementFor": [],
+  "rationale": "Every case pairs a teleport jump with the mock-location flag, which honest GPS does not produce."
+}
