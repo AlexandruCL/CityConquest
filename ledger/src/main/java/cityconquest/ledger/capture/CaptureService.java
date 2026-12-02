@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import cityconquest.ledger.hex.HexService;
 import cityconquest.ledger.outbox.OutboxWriter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class CaptureService {
-    private record Updated(long ownerVersion, int weight, boolean masked) {}
+    private record Updated(long ownerVersion, java.math.BigDecimal weight, boolean masked) {}
 
     private final JdbcClient jdbc;
     private final OutboxWriter outbox;
@@ -71,7 +72,7 @@ public class CaptureService {
                 WHERE h3 = :h3 AND owner_version = :seen AND masked = false
                 RETURNING owner_version, weight, masked""")
                 .param("team", cmd.toTeam()).param("h3", cmd.h3()).param("seen", cmd.seenOwnerVersion())
-                .query((rs, n) -> new Updated(rs.getLong(1), rs.getInt(2), rs.getBoolean(3)))
+                .query((rs, n) -> new Updated(rs.getLong(1), HexService.plain(rs.getBigDecimal(2)), rs.getBoolean(3)))
                 .optional();
 
         if (updated.isEmpty()) {
@@ -134,7 +135,7 @@ public class CaptureService {
                 UPDATE hex SET owner_version = owner_version + 1 WHERE h3 = :h3
                 RETURNING owner_team, owner_version, weight, masked""")
                 .param("h3", cmd.h3())
-                .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getBoolean(4)})
+                .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), HexService.plain(rs.getBigDecimal(3)), rs.getBoolean(4)})
                 .single();
         long version = (Long) h[1];
 
@@ -155,7 +156,7 @@ public class CaptureService {
         owner.put("h3", cmd.h3());
         owner.put("ownerTeam", (String) h[0]);
         owner.put("ownerVersion", version);
-        owner.put("weight", (Integer) h[2]);
+        owner.put("weight", (java.math.BigDecimal) h[2]);
         owner.put("masked", (Boolean) h[3]);
         outbox.append("HexOwner", cmd.h3(), cmd.h3(), version, owner);
     }

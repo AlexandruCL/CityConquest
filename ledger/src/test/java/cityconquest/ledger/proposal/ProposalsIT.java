@@ -340,6 +340,29 @@ class ProposalsIT extends LedgerIntegrationTest {
     }
 
     @Test
+    void dedupeKeyMayContainAtAndHashButNotSpaceOrSlash() throws Exception {
+        ObjectNode dismiss = dismissal("case_" + UUID.randomUUID());
+        dismiss.put("dedupeKey", "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-02");
+        String id = created(propose(dismiss), 201);
+        var again = propose(dismiss);
+        assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+        assertThat(json.readTree(again.body()).path("proposalId").asString()).isEqualTo(id);
+
+        ObjectNode sanction = sanction("WARN", newPlayer());
+        sanction.put("dedupeKey", "sanction:TELEPORT_MOCK:2026-12-02#2");
+        created(propose(sanction), 201);
+
+        String player = newPlayer();
+        List<Long> before = totals();
+        for (String bad : List.of("has space", "a/b")) {
+            ObjectNode b = sanction("WARN", player);
+            b.put("dedupeKey", bad);
+            assertProblem(propose(b), 400);
+        }
+        assertThat(totals()).isEqualTo(before);
+    }
+
+    @Test
     void invalidProposalsReturn400() throws Exception {
         String player = newPlayer();
         Map<String, ObjectNode> bad = new LinkedHashMap<>();
