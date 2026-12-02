@@ -26,6 +26,9 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,8 +44,11 @@ import cityconquest.agent.Diagnosis.Verdict;
 @Component
 public class RuleLoop {
 
-    /** The active run's ID, read on the calling thread into the MCP transport context for X-Agent-Run-Id. */
-    static final ThreadLocal<String> RUN_ID = new ThreadLocal<>();
+    private static final Logger log = LoggerFactory.getLogger(RuleLoop.class);
+
+    /** MDC keys of the active run, read on the calling thread into the MCP transport context for X-Agent-Run-Id and traceparent. */
+    static final String RUN_ID = "runId";
+    static final String TRACE_ID = "traceId";
 
     static final int MAX_PROPOSALS = 8;
 
@@ -154,8 +160,10 @@ public class RuleLoop {
     }
 
     public Run run(String runId, String traceId, LocalDate day, boolean dryRun) {
-        RUN_ID.set(runId);
+        MDC.put(RUN_ID, runId);
+        MDC.put(TRACE_ID, traceId);
         try {
+            log.info("Run started: day {}, dryRun {}", day, dryRun);
             Gathered gathered = gather(runId, day);
             List<Case> cases = gathered.cases();
             step(runId, "GATHER", null, null, Map.of("caseCount", cases.size(), "zoneCount", gathered.zones().size()));
@@ -196,20 +204,23 @@ public class RuleLoop {
             String summary = cases.size() + " cases, " + proposals.size() + " proposals, "
                     + unclearIds.size() + " unclear, " + skipped.size() + " skipped";
             step(runId, "REPORT", null, null, Map.of("summary", summary));
+            log.info("Run completed: {}", summary);
             return new Run(runId, traceId, "COMPLETED", dryRun, day.toString(), cases.size(), verdicts, proposals, unclearIds,
                     skipped, summary);
         } finally {
-            RUN_ID.remove();
+            MDC.remove(RUN_ID);
+            MDC.remove(TRACE_ID);
         }
     }
 
     Gathered gather(String runId, LocalDate day) {
+        Map<String, String> mdc = MDC.getCopyOfContextMap();
         Map<String, Map<String, Object>> args = new LinkedHashMap<>();
         args.put("list_suspicion_cases", Map.of("day", day.toString(), "minScore", 0, "limit", 200));
         args.put("get_known_false_positive_zones", Map.of());
         args.put("get_hex_dominance", Map.of("from", day.minusDays(6).toString(), "to", day.toString()));
         args.put("list_proposals", Map.of("sinceDays", REPEAT_DAYS));
-        List<Callable<String>> reads = args.entrySet().stream().map(e -> read(runId, e.getKey(), e.getValue())).toList();
+        List<Callable<String>> reads = args.entrySet().stream().map(e -> read(mdc, e.getKey(), e.getValue())).toList();
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
         try {
             List<String> out = new ArrayList<>();
@@ -242,9 +253,9 @@ public class RuleLoop {
         }
     }
 
-    private Callable<String> read(String runId, String tool, Map<String, Object> args) {
+    private Callable<String> read(Map<String, String> mdc, String tool, Map<String, Object> args) {
         return () -> {
-            RUN_ID.set(runId);
+            if (mdc != null) MDC.setContextMap(mdc);
             CallToolResult result = mcp.callTool(new CallToolRequest(tool, args));
             if (Boolean.TRUE.equals(result.isError())) {
                 throw new IllegalStateException(tool + " failed: " + text(result));
@@ -306,7 +317,7 @@ public class RuleLoop {
 
     /**
      * One diagnosis per cluster (MIXED and rule-only mode take the rule-only verdict without a model call), with at most
-     * MOVEMENT_READS movement reads per run and one second ask; every model call is a GROUP step.
+     * MOVEMENT_READS movement reads per run and one second ask; every model call is a DIAGNOSE step.
      */
     private List<Diagnosed> diagnose(String runId, List<ProviderChain.Cluster> clusters, List<ClusterVerdict> verdicts) {
         ProviderChain.Session session = chain == null ? null : chain.start();
@@ -339,9 +350,12 @@ public class RuleLoop {
             return new ProviderChain.Result(ProviderChain.ruleOnlyVerdict(cluster), ProviderChain.RULE_ONLY, List.of());
         }
         ProviderChain.Result result = session.diagnose(cluster);
-        Map<String, Object> input = Map.of("cluster", label(cluster.pattern(), cluster.zone()), "ask", cluster.movement() == null ? 1 : 2);
+        Map<String, Object> ruleOnlyInput = Map.of("cluster", label(cluster.pattern(), cluster.zone()), "ask", cluster.movement() == null ? 1 : 2);
         for (ProviderChain.Attempt a : result.attempts()) {
-            step(runId, "GROUP", null, input, a);
+            // input the messages sent and output the raw reply; the rule-only verdict has neither, so its cluster and verdict.
+            if (store != null) {
+                store.diagnoseStep(runId, a.messages() != null ? a.messages() : ruleOnlyInput, a.reply() != null ? a.reply() : a.diagnosis(), a);
+            }
         }
         return result;
     }

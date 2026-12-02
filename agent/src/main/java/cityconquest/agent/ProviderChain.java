@@ -65,9 +65,12 @@ public class ProviderChain {
     public record Cluster(String pattern, String zone, List<String> zoneRules, List<Case> cases,
                           List<Map<String, Object>> hexes, int movementBudget, Map<String, Object> movement) {}
 
-    /** One model call, answered or failed; the rule-only verdict is recorded the same way, with provider rule-only and no model. */
-    public record Attempt(String provider, String model, long latencyMs, String reply, Diagnosis diagnosis,
-                          Integer tokensIn, Integer tokensOut, String error) {}
+    /**
+     * One model call, answered or failed, with the messages sent; the rule-only verdict is recorded the same way,
+     * with provider rule-only and no model or messages.
+     */
+    public record Attempt(String provider, String model, List<Map<String, String>> messages, long latencyMs, String reply,
+                          Diagnosis diagnosis, Integer tokensIn, Integer tokensOut, String error) {}
 
     public record Result(Diagnosis diagnosis, String provider, List<Attempt> attempts) {}
 
@@ -165,12 +168,13 @@ public class ProviderChain {
                 }
             }
             Diagnosis verdict = ruleOnlyVerdict(cluster);
-            attempts.add(new Attempt(RULE_ONLY, null, 0, null, verdict, null, null, null));
+            attempts.add(new Attempt(RULE_ONLY, null, null, 0, null, verdict, null, null, null));
             return new Result(verdict, RULE_ONLY, List.copyOf(attempts));
         }
     }
 
     private Outcome call(Link link, String input, Cluster cluster, List<String> allowed) {
+        List<Map<String, String>> messages = List.of(Map.of("role", "system", "content", systemPrompt), Map.of("role", "user", "content", input));
         long start = System.nanoTime();
         ChatResponse response;
         try {
@@ -180,7 +184,7 @@ public class ProviderChain {
             OpenAIServiceException http = cause(e, OpenAIServiceException.class);
             String error = http != null ? "HTTP " + http.statusCode() + ": " + http.getMessage() : String.valueOf(e.getMessage());
             Failure failure = http != null && http.statusCode() == 429 ? Failure.RATE_LIMIT : Failure.OTHER;
-            return new Outcome(new Attempt(link.name(), link.model(), ms, null, null, null, null, error), failure);
+            return new Outcome(new Attempt(link.name(), link.model(), messages, ms, null, null, null, null, error), failure);
         }
         long ms = (System.nanoTime() - start) / 1_000_000;
         String reply = response.getResult() == null ? null : response.getResult().getOutput().getText();
@@ -196,8 +200,8 @@ public class ProviderChain {
             error = "Reply is not a Diagnosis: " + e.getMessage();
         }
         return error == null
-                ? new Outcome(new Attempt(link.name(), link.model(), ms, reply, d, in, out, null), Failure.NONE)
-                : new Outcome(new Attempt(link.name(), link.model(), ms, reply, null, in, out, error), Failure.SCHEMA);
+                ? new Outcome(new Attempt(link.name(), link.model(), messages, ms, reply, d, in, out, null), Failure.NONE)
+                : new Outcome(new Attempt(link.name(), link.model(), messages, ms, reply, null, in, out, error), Failure.SCHEMA);
     }
 
     /** The checks of the "Model reply" schema that the record type cannot express. */

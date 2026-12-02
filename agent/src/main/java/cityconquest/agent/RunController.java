@@ -49,7 +49,7 @@ public class RunController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Another run is in progress");
         }
         try {
-            store.insertRun(runId, day, request.dryRun());
+            store.insertRun(runId, traceId, day, request.dryRun());
             Run run;
             try {
                 run = loop.run(runId, traceId, day, request.dryRun());
@@ -69,6 +69,12 @@ public class RunController {
     @GetMapping("/v1/runs/{id}")
     public Run get(@PathVariable String id) {
         return store.findRun(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Run " + id + " not found"));
+    }
+
+    @GetMapping("/v1/runs/{id}/trace")
+    public AgentStore.Trace trace(@PathVariable String id) {
+        return store.trace(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Run " + id + " not found"));
     }
 }

@@ -3,6 +3,9 @@ server:
 spring:
   application:
     name: fairplay-steward
+  main:
+    # stdout carries only the JSON log lines of logback-spring.xml.
+    banner-mode: off
   threads:
     virtual:
       enabled: true
