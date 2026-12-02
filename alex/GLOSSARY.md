@@ -236,6 +236,9 @@ The owner's answers only.
 | W3 D1 | WK3-3: a rule, mask or weight repeat matches on `pattern` when the entry has one, else on the `<action>:<pattern>` prefix of its `dedupeKey` | Their tools take no `pattern`; Alex chose the recommendation |
 | W3 D1 | WK3-3: duplicates count `PENDING`, `APPROVED` and `APPLIED` | arena-query's latest state of an applied proposal is `APPLIED`; Alex chose the recommendation |
 | W3 D1 | WK3-3: for a `DOMINANCE` cluster the validator accepts the cluster's hex IDs as evidence | The cluster has no cases; a live model would cite hexes; Alex chose the recommendation |
+| W3 D1 | Alex takes over Capa's (W4) remaining work, because Capa cannot continue: W4's Week 3 gaps, the W5 asks to W4 (case `hexes` served, the agent's `dedupeKey` through `arena-mcp`) and W4's whole Week 4 list (this overrides "Week 3 is Week 3" for W4's items) | Capa is not able to continue now |
+| W3 D1 | The W4 takeover runs prompt first: the session writes `alex/week_3/w4_takeover_prompt.md`, Alex approves it, then it is built on branch `w4/week-3-takeover` from `main` after the agent PR | Same process as the Week 3 block |
+| W3 D1 | WK3-last now; the live run (WK3-6.b) later on a re-seeded night, once keys are in `.env` | `make down && make up` may drop tonight's seeded data |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
