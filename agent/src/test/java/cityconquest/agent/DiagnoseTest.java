@@ -53,6 +53,7 @@ class DiagnoseTest {
 
     private Run run(ProviderChain chain, String dominance, String... cases) {
         McpSyncClient client = mock(McpSyncClient.class);
+        when(client.listTools()).thenReturn(OfferedTools.except());
         when(client.callTool(any(CallToolRequest.class))).thenAnswer(inv -> {
             CallToolRequest r = inv.getArgument(0);
             calls.add(r);

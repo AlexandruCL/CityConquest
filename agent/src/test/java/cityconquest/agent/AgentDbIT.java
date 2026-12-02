@@ -108,17 +108,20 @@ class AgentDbIT {
         JsonNode created = json.readTree(response.body());
         String runId = created.get("runId").asString();
         assertThat(db.sql("SELECT status || '|' || case_count || '|' || dry_run FROM agent_run WHERE id = ?").param(runId)
-                .query(String.class).single()).isEqualTo("COMPLETED|3|false");
+                .query(String.class).single()).isEqualTo("COMPLETED|4|false");
         assertThat(db.sql("SELECT kind || ':' || coalesce(tool, '-') FROM agent_step WHERE run_id = ? ORDER BY seq")
                 .param(runId).query(String.class).list())
                 .containsExactly("GATHER:list_suspicion_cases", "GATHER:get_known_false_positive_zones",
-                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "VALIDATE:-",
-                        "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:-", "REPORT:-");
+                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-",
+                        "VALIDATE:-", "ACT:tools/list", "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:propose_case_dismissal",
+                        "ACT:propose_detector_rule", "ACT:propose_hex_mask", "ACT:propose_hex_weight", "ACT:-", "REPORT:-");
         assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
-                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21);
         assertThat(db.sql("SELECT dedupe_key FROM proposal_link WHERE run_id = ? ORDER BY dedupe_key").param(runId)
-                .query(String.class).list()).containsExactly("dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09",
-                        "sanction:TELEPORT_MOCK:2026-12-09");
+                .query(String.class).list()).containsExactlyInAnyOrder("sanction:TELEPORT_MOCK:2026-12-09",
+                        "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-09", "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09",
+                        "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09", "mask:TRANSIT_PASSENGER@tram_corridor:2026-12-09",
+                        "weight:DOMINANCE:2026-12-09");
         HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId)).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(json.readTree(get.body())).isEqualTo(created);
@@ -129,19 +132,22 @@ class AgentDbIT {
         JsonNode first = json.readTree(run("2026-12-10", false).body());
         JsonNode second = json.readTree(run("2026-12-10", false).body());
 
-        assertThat(first.get("proposals")).hasSize(2);
+        assertThat(first.get("proposals")).hasSize(6);
         assertThat(second.get("proposals")).isEmpty();
-        assertThat(second.get("skipped")).extracting(JsonNode::asString)
-                .containsExactlyInAnyOrder("sanction:TELEPORT_MOCK:2026-12-10", "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-10");
-        assertThat(second.get("summary").asString()).isEqualTo("3 cases, 0 proposals, 1 unclear, 2 skipped");
-        assertThat(count("proposal_link")).isEqualTo(2);
+        assertThat(second.get("skipped")).extracting(s -> s.get("dedupeKey").asString()).containsExactlyInAnyOrder(
+                "sanction:TELEPORT_MOCK:2026-12-10", "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-10",
+                "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-10", "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-10",
+                "mask:TRANSIT_PASSENGER@tram_corridor:2026-12-10", "weight:DOMINANCE:2026-12-10");
+        assertThat(second.get("skipped")).extracting(s -> s.get("reason").asString()).containsOnly("linked");
+        assertThat(second.get("summary").asString()).isEqualTo("4 cases, 0 proposals, 1 unclear, 6 skipped");
+        assertThat(count("proposal_link")).isEqualTo(6);
     }
 
     @Test
     void dryRunStoresNoLinks() throws Exception {
         JsonNode dry = json.readTree(run("2026-12-11", true).body());
 
-        assertThat(dry.get("proposals")).hasSize(2);
+        assertThat(dry.get("proposals")).hasSize(6);
         assertThat(count("proposal_link")).isZero();
         assertThat(count("agent_run")).isEqualTo(1);
         // A later real run for the same day is not skipped.

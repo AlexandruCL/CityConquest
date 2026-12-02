@@ -39,11 +39,12 @@ class RuleLoopTest {
     private static String kase(String id, String player, double score, String zone, String... hits) {
         String rules = String.join(",", Arrays.stream(hits).map(h -> "\"" + h + "\"").toList());
         return "{\"caseId\":\"" + id + "\",\"playerId\":\"" + player + "\",\"ruleHits\":[" + rules + "],\"modelScore\":" + score
-                + (zone == null ? "" : ",\"zone\":\"" + zone + "\"") + "}";
+                + ",\"evidenceIds\":[\"pos_" + id + "\"]" + (zone == null ? "" : ",\"zone\":\"" + zone + "\"") + "}";
     }
 
     private Run runWithZones(boolean dryRun, String zones, String... cases) {
         McpSyncClient client = mock(McpSyncClient.class);
+        when(client.listTools()).thenReturn(OfferedTools.except());
         when(client.callTool(any(CallToolRequest.class))).thenAnswer(inv -> {
             CallToolRequest r = inv.getArgument(0);
             calls.add(r);
