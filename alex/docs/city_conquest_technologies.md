@@ -44,7 +44,8 @@ Each entry says what the tool is in general, then what it does in this project a
 | Jackson | Converts between Java objects and JSON | Reads and writes every JSON message and HTTP body |
 | RocksDB | An embedded key-value store on local disk | Kafka Streams keeps the detector's per-player windows in it |
 | Uber H3 (`com.uber:h3`) | Splits the earth into hexagons at fixed resolutions | Each playable zone is an H3 cell at resolution 9. The gateway, engine, query service and bots all turn coordinates into cell IDs with it |
-| SLF4J and Logback | Logging API and its implementation | Logs of the non-Spring services. JSON logs with `traceparent` are planned for Week 3 |
+| SLF4J and Logback | Logging API and its implementation | Logs of every Java service. The agent writes one JSON object per line with logback's `JsonEncoder`, with the run's `runId` and `traceId` on each line; the ledger writes ECS JSON with `traceparent` (W1, PR #31) |
+| W3C Trace Context (`traceparent`) | A standard header that carries one trace ID across services | The agent makes one trace ID per run and sends `traceparent` on every MCP request, so one run can be followed from the agent's log through `arena-mcp` to the ledger |
 
 ## Security
 
@@ -57,9 +58,12 @@ Each entry says what the tool is in general, then what it does in this project a
 
 | Technology | What it is | What it does here |
 |---|---|---|
-| Spring AI | Spring's layer over LLM providers: a `ChatClient`, structured output, tool calling, MCP | The agent (`fairplay-steward`) uses `ChatClient`. Week 3 adds the diagnose step that returns structured JSON per cluster of cases |
-| OpenAI-compatible API | The HTTP shape of OpenAI's chat API, which many providers copy | The agent's model starter speaks it, so one client covers Gemini, Groq, GitHub Models and Ollama in the planned provider chain. Until then a canned model answers |
-| MCP (Model Context Protocol) | A standard way for an AI agent to discover and call tools on a server | `arena-mcp` exposes read tools (cases, movement summaries, false-positive zones) and, from Week 3, propose tools. The agent is its client. Tool schemas live in `contracts/mcp/tools.json` |
+| Spring AI | Spring's layer over LLM providers: chat models, structured output, tool calling, MCP | The agent (`fairplay-steward`) builds one OpenAI-compatible chat model per provider and asks for a JSON reply that must match the `Diagnosis` record (verdict, action, evidence IDs, rationale) for each cluster of cases. Java then checks the reply before anything is proposed |
+| OpenAI-compatible API | The HTTP shape of OpenAI's chat API, which many providers copy | One client covers every provider in the chain: Gemini, Groq, GitHub Models and Ollama. A provider without a key is skipped |
+| Gemini (`gemini-3.5-flash-lite`) | Google's LLM, free tier through AI Studio | First provider in the agent's chain. Free tier: over the limit it answers 429, it never bills |
+| Groq (`openai/gpt-oss-120b`) | A fast LLM host, free tier | Second provider. Free limit of 8,000 tokens per minute, which is why the agent sends at most 3 evidence IDs per case |
+| Provider chain and `LLM_MODE` | The agent's fallback order and its mode switch | `recorded` (default) replays a saved reply per pattern, `live` calls the chain, `rule-only` uses Java verdicts. On a 429, a 5xx, a timeout or an invalid reply the next provider answers; when all fail, the rule-only verdict does (hazard H15) |
+| MCP (Model Context Protocol) | A standard way for an AI agent to discover and call tools on a server | `arena-mcp` exposes five read tools and the propose tools: sanction, dismissal and capture hold, plus detector rule, hex mask and hex weight once the ledger accepts those types (`LEDGER_PROPOSAL_TYPES`). The agent is its client and reads `tools/list` before it proposes. Tool schemas live in `contracts/mcp/tools.json` |
 | Mock MCP server | A fake MCP server with canned answers | `agent-mock-mcp` lets the agent be built and tested without `arena-mcp` |
 
 ## Web console (`web/`)

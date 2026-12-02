@@ -126,26 +126,49 @@ curl -s localhost:8081/v1/players/me -H "Authorization: Bearer dev-demo1"
 
 The last command should show `"sanctionVersion":1`. If you rehearse first, change `demo1` and `demo-1` before the real demo: both must be new each time, or the ledger returns the earlier result.
 
-### Agent
+### Agent on the seeded night
 
-The rule-only agent runs against the mock MCP server and files proposals:
+This is the run that worked on 2 December. The agent reads the night's cases through `arena-mcp`, files its proposals into the ledger, and a moderator approves them in the console.
 
-```bash
-docker compose --profile w5 up -d --build --wait
-curl -s -X POST localhost:8091/v1/runs -H "Content-Type: application/json" -d '{"dryRun":false,"day":"2026-12-09"}'
-```
+1. In `.env`, set:
+   ```
+   LEDGER_PROPOSALS_ENABLED=true
+   ARENA_MCP_PORT=8092
+   STEWARD_MCP_URL=http://arena-mcp:8090
+   MCP_AUTH_TOKEN=dev-mcp-proposer
+   ```
+   Leave `LLM_MODE` unset: the agent then uses its recorded replies, which give the same answer every time.
+2. Start everything and seed the night (about 12 minutes; 100 bots fit a 16 GB laptop):
+   ```bash
+   make up
+   docker compose --profile w2 --profile w3 --profile w4 --profile w5 up -d --build --wait
+   make load-zones
+   make up-bots N=100 BOTS_SCENARIO=night
+   # wait 10 minutes
+   make down-bots
+   make load-labels
+   ```
+3. Run the agent for today's UTC date, first as a dry run, then for real:
+   ```bash
+   DAY=$(date -u +%F)
+   curl -s -X POST localhost:8091/v1/runs -H "Content-Type: application/json" -d "{\"dryRun\":true,\"day\":\"$DAY\"}"
+   curl -s -X POST localhost:8091/v1/runs -H "Content-Type: application/json" -d "{\"dryRun\":false,\"day\":\"$DAY\"}"
+   ```
+   Expect about 50 cases and 3 proposals: one `SUSPEND_24H` for `night_0001` to `night_0007`, a tram dismissal and an old-town dismissal. The rule, mask and weight show as `tool not offered`, because the ledger does not accept those types yet.
+4. Show one run step by step: `curl -s localhost:8091/v1/runs/<runId>/trace`.
+5. In the console (part 1), open **Moderation**, then **Proposals**, and approve the `SUSPEND_24H`. Then `curl -s localhost:8081/v1/players/me -H "Authorization: Bearer dev-night_0001"` shows `"sanctionVersion":1`.
 
-The reply lists the cases it gathered and the proposals it filed. Say plainly that it uses the mock MCP server: the real path through arena-mcp into the ledger is Week 3 work.
+For a live model instead of the recorded replies, put `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite` and `GROQ_API_KEY` in `.env`, set `LLM_MODE=live`, and restart the agent with `docker compose --profile w5 up -d agent`. The free tiers answer 429 when over their limit; the run still finishes, on the next provider or on the fixed rules.
 
 ## 6. Mobile app on the Android emulator (W5)
 
-The app needs the gateway (profile w2) and, since Abud turned the gateway's stub echo off, the real engine (profile w3) to fill the ring. Both are already up if you ran the steps above; otherwise:
+**On the real stack.** The app needs the gateway (profile w2) and the engine (profile w3) to fill the ring. Both are up after part 5; otherwise:
 
 ```bash
 docker compose --profile w2 --profile w3 up -d --build --wait
 ```
 
-Start the Android emulator from Android Studio, then:
+Start the emulator (`emulator -avd cityconquest`, or from Android Studio), then:
 
 ```bash
 cd mobile
@@ -156,8 +179,27 @@ npx expo start --android
 
 1. Join with a handle and a team. The map opens.
 2. In a second Git Bash window: `cd /d/CityConquest/mobile && npm run walk`. This moves the emulator's GPS about 80 m every 2 seconds, roughly 140 km/h, so the safety screen appears while it moves. It then stands still and the capture ring fills.
-3. Open the Team and Profile tabs.
-4. In the emulator's quick settings, turn airplane mode on. The red "Disconnected" banner appears; turn it off and it goes away.
+3. Open the Team and Profile tabs. The Profile lists the player's sanctions and warnings.
+4. In the emulator's quick settings, turn airplane mode on. The red "Disconnected" banner appears; turn it off and the app reconnects within a few seconds.
+
+**On the mock, to show the notices.** The real gateway does not send "capture reversed" yet (W2). The mock does, on request. Stop the stack's ledger, gateway and query first, because the mock uses the same ports (8081, 8082, 8085):
+
+```bash
+docker compose stop game-ledger presence-gateway arena-query
+cd mobile && npm run mock
+```
+
+Join and walk as above, then, from another window:
+
+```bash
+H=$(node -e "console.log(require('h3-js').latLngToCell(45.75372,21.23471,9))")
+curl -X POST localhost:8085/dev/revert -H "Content-Type: application/json" -d "{\"h3\":\"$H\"}"
+P=$(curl -s localhost:8085/v1/leaderboards/players | sed -E 's/.*"id":"([^"]+)".*/\1/')
+curl -X POST localhost:8085/dev/sanction -H "Content-Type: application/json" -d "{\"playerId\":\"$P\",\"level\":\"WARN\"}"
+curl -X POST localhost:8085/dev/sanction -H "Content-Type: application/json" -d "{\"playerId\":\"$P\",\"level\":\"SUSPEND_24H\"}"
+```
+
+The orange notice reads "Capture reversed: hex ..." for 4 seconds, then "You received a warning. Play fair." and "You are suspended until ..." for 6 seconds each, and the Profile lists both. Run `npm run walk` and the `node` line from `mobile/`. The mock keeps players in memory: after a mock restart, join again.
 
 ## Shutting down
 
@@ -166,4 +208,4 @@ make down-bots
 docker compose --profile w2 --profile w3 --profile w4 --profile w5 down
 ```
 
-> Step 4 follows Abud's own end-to-end check in `abud/GLOSSARY.md`, which he ran on compose. I put these commands together from the Makefile, the compose file and the code; I didn't run any of them, because Docker isn't running here. Rehearse the whole list once tonight. If step 6 says adb isn't found, add Android SDK platform-tools to your PATH.
+> Part 4 follows Abud's own end-to-end check in `abud/GLOSSARY.md`. Part 5's agent run and console approval, and part 6 on the mock, were run on 2 December 2026; parts 1 to 4 and part 6 on the real stack were put together from the Makefile, the compose file and the code. Rehearse the whole list once before the demo. If `npm run walk` says adb isn't found, add Android SDK platform-tools to your PATH. With 16 GB of RAM, quit other programs before starting the emulator next to the whole stack.

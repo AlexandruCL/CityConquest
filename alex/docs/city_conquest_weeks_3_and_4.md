@@ -11,8 +11,22 @@ Taken from section 3 of `IMPLEMENTATION_PLAN.md`, the lane plans in `plan/`, and
 | Ionut (W1) | Ledger + infra | Fencing by `sanctionVersion` and the revert saga (recompute without sanctioned players, emit `CaptureReverted`); `ResyncHex`; `GET /internal/hexes/{h3}`; `HexMasked` and `HexWeightChanged` events; `OutboxCrashIT` (kill after commit, every event published once); JSON logs with `traceparent` | H2, H3, H9, H11 green |
 | Abud (W2) | Gateway + fair-play | Admission control (token bucket, 200 connects/s), "warned" alerts to players on sanction, reconnect storm, slow client and clock-skew tests, poison message to DLT with backoff, finished AsyncAPI doc, `GET /v1/rules`, accuracy gate for known noisy zones; JSON logs with `traceparent` | H4, H7, H8, H13, H14 green |
 | Fabi (W3) | Engine + bots | Hot-hex test (400 bots in Piața Victoriei, tick p99 under 20 ms); H1 (500 runs, one owner per completion); H5 (replay 60 s on reconnect); chaos mode v2 (10% duplicates, one poison message a minute); 2,000 bots; Gatling for HTTP; jqwik property tests on tug-of-war; JSON logs with `traceparent` | H1, H5, H6 green; 2,000 bots connect |
-| Capa (W4) | Read side + console | Leaderboard rebuild with atomic `RENAME`; proposals inbox and moderation queue (approve/reject, evidence, detector quality next to each proposal); match start/stop UI; `proposal_view`; MCP tools `propose_sanction` and `propose_case_dismissal` (schema, verified evidence, bounds, at most 10 per run) | H10 green; a moderator approves a proposal from the console and the ledger applies it |
+| Capa (W4), Alex from Week 3 | Read side + console | Leaderboard rebuild with atomic `RENAME`; proposals inbox and moderation queue (approve/reject, evidence, detector quality next to each proposal); match start/stop UI; `proposal_view`; MCP tools `propose_sanction` and `propose_case_dismissal` (schema, verified evidence, bounds, at most 10 per run) | H10 green; a moderator approves a proposal from the console and the ledger applies it |
 | Alex (W5) | Mobile + agent | Agent LLM path: Spring AI diagnose step with structured JSON per cluster; Java validator (two independent signals or score at least 0.95, no duplicates, no repeat of a rejection within 14 days), at most 8 proposals; provider chain Gemini, Groq, GitHub Models, Ollama, rule-only; temperature 0.1; trace logging. Mobile: "capture reversed" banner, sanction or warning on the profile | The agent run on the seeded night gives the §3.10 sample proposals; a simulated 429 falls back and finishes (H15) |
+
+### Where Week 3 stands (Wednesday 2 December)
+
+From each lane's pull request or branch on that day. A lane's own hazard numbers are its own claim; the checkpoint needs all of H1 to H15.
+
+| Lane | State | What is in it |
+|---|---|---|
+| W1 (Ionut) | PR #31 open, CI green | Fencing by `sanctionVersion` and the revert saga, `ResyncHex`, `GET /internal/hexes/{h3}`, `HexMasked` and `HexWeightChanged` (no proposal types yet), `sanctions` on `GET /v1/players/me`, ECS JSON logs with `traceparent`. Claims H2, H3, H9, H11 |
+| W2 (Abud) | Pushed on branch `abud`, CI green, no PR | Admission control (200 connects/s, 503 at the handshake), reconnect policy, `/play` AsyncAPI 1.0.0, rule changes per zone from applied `DETECTOR_RULE` proposals, `traceparent`. Claims H7, H8, H13, H14 |
+| W3 (Fabi) | No Week 3 branch yet | |
+| W4 (Alex, took over from Capa) | Merged, PR #30 | The Week 3 list: H10 rebuild, moderation queue with detector quality next to each proposal, `proposal_view`, match control screen (behind a flag, waits for W1's endpoints), `propose_sanction` and `propose_case_dismissal`. Ahead of Week 4: `propose_capture_hold` working against the ledger; `propose_detector_rule`, `propose_hex_mask`, `propose_hex_weight` built but hidden until the ledger accepts their types; case `hexes`; the agent's `dedupeKey` passed to the ledger |
+| W5 (Alex) | Merged, PRs #28 and #29 | Provider chain (Gemini, Groq, GitHub Models, Ollama, rule-only), per-cluster diagnose, Java validator, five proposal types, trace, `make load-zones`; app reconnect policy, "capture reversed" and sanction notices, sanctions on the Profile. Claims H15. On the seeded night the agent filed one `SUSPEND_24H` for the 7 teleporters and the two zone dismissals; a moderator approved the sanction in the console and the ledger applied it |
+
+The second half of the checkpoint, "the agent proposes sanctions that a moderator approves in the console", was met on 2 December. Still open from W5: the real-phone walk and the outdoor GPS test.
 
 ### Carried over from Week 2
 
@@ -39,7 +53,7 @@ Taken from section 3 of `IMPLEMENTATION_PLAN.md`, the lane plans in `plan/`, and
 | Ionut (W1) | Ledger + infra | Remaining sanction levels and proposal types (hex mask, hex weight, rule change) end to end; `capture_hold` hardening; GDPR account delete and the 6 h raw positions retention job (with Abud); bug fixes; compose healthchecks and Docker secrets; ledger README | Moderator approvals of every proposal type take effect |
 | Abud (W2) | Gateway + fair-play | Cut line item: gradient-boosted classifier in the Python notebook on bot labels, exported to ONNX and run in the stream; H12 (kill one Streams instance, detection resumes within 10 s); precision and recall numbers for the report | The classifier beats rules-only on recall at equal precision, or it is dropped (decision on Day 3) |
 | Fabi (W3) | Engine + bots | Final load tests (city load, hot hex, reconnect storm, chaos); dashboard numbers (`double_capture_total`, tick p99, consumer lag); Prometheus/Grafana profile; tune bot counts for the demo machine | Load report with every scenario passing, with screenshots |
-| Capa (W4) | Read side + console | Remaining MCP propose tools (mask, weight, rule, capture hold); `get_hex_dominance` and the dominance stats endpoint; console polish; final OpenAPI for every service; Redpanda Console topic walkthrough; the final report and compliance slide | OpenAPI validates for every HTTP service |
+| Capa (W4), Alex from Week 3 | Read side + console | Remaining MCP propose tools (mask, weight, rule, capture hold); `get_hex_dominance` and the dominance stats endpoint; console polish; final OpenAPI for every service; Redpanda Console topic walkthrough; the final report and compliance slide | OpenAPI validates for every HTTP service |
 | Alex (W5) | Mobile + agent | Cut line item: match recap from computed stats. Live capture-hold trigger from `SuspicionRaised`; agent dry-run endpoint; recorded agent run as the demo fallback; mobile polish; demo APK or Expo link; demo script slides | Live demo with phones works on campus Wi-Fi and on mobile data |
 | Everyone | | Day 4: feature freeze. Day 5: two full rehearsals, compliance matrix check (§5 of the PDF), fix list. Everyone reviews the final report | The demo ran twice without intervention |
 
@@ -51,4 +65,4 @@ Taken from section 3 of `IMPLEMENTATION_PLAN.md`, the lane plans in `plan/`, and
 4. Propose tools for mask, weight and detector rule, keeping sanction and dismissal (Capa, Ionut)
 5. Live capture-hold trigger (Alex)
 
-> W4's name comes from the notes in section 8 of `IMPLEMENTATION_PLAN.md`; `plan/W4-readside-console.md` still says the owner is to be decided.
+> W4: Capa built Weeks 1 and 2. From Week 3, Day 1, Alex owns every open W4 item, because Capa cannot continue (`alex/week_3/w4_takeover_prompt.md`). Of W4's Week 4 list, the capture-hold tool and the three hidden tools are already built; console polish, the OpenAPI check of every service, the Redpanda Console walkthrough and the final report remain.
