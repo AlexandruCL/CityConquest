@@ -1,6 +1,6 @@
 # Prompt: Alex takes over W4 (Read side + Console, CityConquest)
 
-**Status: written on Day 1, Wednesday 2 December 2026. Approved by Alex on Day 1 ("start working on the leftoff from capa"), with every section 2 question answered by its recommendation. Branch `w4/week-3-takeover` starts from `w5/week-3-agent` (PR #28, not merged yet) at Alex's request, so it carries that branch's `tools.json` and glossary; it is rebased on `main` once #28 is merged.**
+**Status: written on Day 1, Wednesday 2 December 2026. Approved by Alex on Day 1 ("start working on the leftoff from capa"), with every section 2 question answered by its recommendation. Branch `w4-takeover` starts from `w5/week-3-agent` (PR #28, not merged yet) at Alex's request, so it carries that branch's `tools.json` and glossary; it is rebased on `main` once #28 is merged.**
 
 You are finishing the W4 lane (Read side + Console) in this repository. Capa owned it and cannot continue; Alex takes over every W4 requirement that is still open (Alex, W3 D1). Follow the checklist in section 4 in order. Tick a box only after its verify command has run and passed.
 
@@ -18,7 +18,7 @@ Words used in this file:
 - No service except `game-ledger` writes `gamedb`. `arena-query` writes only `readdb` and Redis; `arena-mcp` writes only Redis (its run budget) and calls the ledger's HTTP API.
 - Contract first. `contracts/` is still a draft (`contracts/README.md`, "Status: DRAFT, not frozen"). A W4 contract change is drafted before the code that needs it, in the same branch.
 - No new library or tool without Alex's approval (section 2, Q4 for the OpenAPI validator). Nothing is installed by the session.
-- Work on branch `w4/week-3-takeover`, created from `w5/week-3-agent` (both edit `contracts/mcp/tools.json` and `alex/GLOSSARY.md`) and rebased on `main` once PR #28 is merged. One PR, opened after its verify commands pass and CI is green. Alex merges.
+- Work on branch `w4-takeover`, created from `w5/week-3-agent` (both edit `contracts/mcp/tools.json` and `alex/GLOSSARY.md`) and rebased on `main` once PR #28 is merged. One PR, opened after its verify commands pass and CI is green. Alex merges.
 - Commit messages: one imperative sentence, as in `git log`.
 - Keep `alex/GLOSSARY.md` current, as in the Week 3 prompt, under the heading "W4 takeover".
 - No claim without output: paste the verify summary line for each box.
@@ -89,7 +89,7 @@ Alex confirms them by approving this file. An item that finds one wrong stops an
 
 ### W4T-0 Preflight (0.25 d, this session)
 
-- [ ] `git switch -c w4/week-3-takeover` from `w5/week-3-agent` (Alex, W3 D1: do not wait for #28).
+- [ ] `git switch -c w4-takeover` from `w5/week-3-agent` (Alex, W3 D1: do not wait for #28).
 - [ ] Baseline, summary lines recorded: `./mvnw -B verify` in `query/` and `mcp/`; `npm test` and `npm run build` in `web/`; `make up` and `docker compose --profile w4 up -d --wait` healthy.
 - [ ] `plan/W4-readside-console.md`: owner line "Alex (taking over from Capa, W3 D1)"; `IMPLEMENTATION_PLAN.md` W4 rows note the takeover. Alex tells the team.
 - [ ] The asks of Q1, Q2 and Q5 written to `contracts/README.md` "Open for the workshop".

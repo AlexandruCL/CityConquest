@@ -241,10 +241,10 @@ The owner's answers only.
 | W3 D1 | WK3-3: duplicates count `PENDING`, `APPROVED` and `APPLIED` | arena-query's latest state of an applied proposal is `APPLIED`; Alex chose the recommendation |
 | W3 D1 | WK3-3: for a `DOMINANCE` cluster the validator accepts the cluster's hex IDs as evidence | The cluster has no cases; a live model would cite hexes; Alex chose the recommendation |
 | W3 D1 | Alex takes over Capa's (W4) remaining work, because Capa cannot continue: W4's Week 3 gaps, the W5 asks to W4 (case `hexes` served, the agent's `dedupeKey` through `arena-mcp`) and W4's whole Week 4 list (this overrides "Week 3 is Week 3" for W4's items) | Capa is not able to continue now |
-| W3 D1 | The W4 takeover runs prompt first: the session writes `alex/week_3/w4_takeover_prompt.md`, Alex approves it, then it is built on branch `w4/week-3-takeover` from `main` after the agent PR | Same process as the Week 3 block |
+| W3 D1 | The W4 takeover runs prompt first: the session writes `alex/week_3/w4_takeover_prompt.md`, Alex approves it, then it is built on branch `w4-takeover` from `main` after the agent PR | Same process as the Week 3 block |
 | W3 D1 | WK3-last now; the live run (WK3-6.b) later on a re-seeded night, once keys are in `.env` | `make down && make up` may drop tonight's seeded data |
 | W3 D1 | PRs #28 (agent) and #29 (mobile) opened before CI finished, at Alex's request; the mobile worktree removed, its branch kept | Alex: "don't wait for the CI, open the PRs now" |
-| W3 D1 | The W4 takeover prompt (`alex/week_3/w4_takeover_prompt.md`) is approved with every section 2 recommendation (Q1 ask W1, tools hidden behind `LEDGER_PROPOSAL_TYPES`; Q2 optional `dedupeKey` input, `@`/`#` rewritten until W1 widens the pattern; Q3 polish = demo moments only; Q4 `npx @redocly/cli lint`; Q5 W4 validates, owners fix their files; Q6 `alex/w4/`; Q7 SQL view `arena_read.proposal_view`; Q8 W4T-0 to W4T-4 in this block, the rest in Week 4); branch `w4/week-3-takeover` from `w5/week-3-agent` | Alex: "start working on the leftoff from capa" |
+| W3 D1 | The W4 takeover prompt (`alex/week_3/w4_takeover_prompt.md`) is approved with every section 2 recommendation (Q1 ask W1, tools hidden behind `LEDGER_PROPOSAL_TYPES`; Q2 optional `dedupeKey` input, `@`/`#` rewritten until W1 widens the pattern; Q3 polish = demo moments only; Q4 `npx @redocly/cli lint`; Q5 W4 validates, owners fix their files; Q6 `alex/w4/`; Q7 SQL view `arena_read.proposal_view`; Q8 W4T-0 to W4T-4 in this block, the rest in Week 4); branch `w4-takeover` from `w5/week-3-agent` | Alex: "start working on the leftoff from capa" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
@@ -320,7 +320,7 @@ What other lanes built that W5 uses or must match. W4 (Capa) pushed branch `w4` 
 - Small follow-ups not done: Retry on Team and Profile has no button look; the alert check on the mock needs a contested frame (the mock never sends `contested: true`).
 
 ## W4 takeover
-Alex's takeover of Capa's W4 lane (`alex/week_3/w4_takeover_prompt.md`, branch `w4/week-3-takeover`).
+Alex's takeover of Capa's W4 lane (`alex/week_3/w4_takeover_prompt.md`, branch `w4-takeover`).
 
 | ID | What | Verify summary | Commit | Day |
 |---|---|---|---|---|
@@ -338,6 +338,7 @@ Alex's takeover of Capa's W4 lane (`alex/week_3/w4_takeover_prompt.md`, branch `
 | W3 D1 | W4T-2 | The agent change for `dedupeKey` is on this branch, not its own W5 branch | `agent/src/main/java/cityconquest/agent/RuleLoop.java`, agent tests, `agent-mock-mcp` | This branch already sits on `w5/week-3-agent` (Alex: do not wait for #28) |
 | W3 D1 | W4T-3/4 | `optional rationale` added to `propose_capture_hold` and `propose_detector_rule`; `rule` enum and `evidence` 1 to 50 in `tools.json`; weight evidence kept as `evidence` in the ledger body, rule and mask evidence sent as `caseIds`; ledger bodies of `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` are W4's drafts until W1 defines them | `contracts/mcp/tools.json`, `mcp/src/main/**` | Not given by the prompt |
 | W3 D1 | Build | `agent/target` was overwritten by an outside compiler (Eclipse-style "Unresolved compilation problem"), likely an IDE; `./mvnw -B clean verify` fixes it | none | Found while verifying W4T-2 |
+| W3 D1 | W4T-0 | Branch named `w4-takeover`, not `w4/week-3-takeover` | branch | GitHub refuses `w4/…` while Capa's branch `w4` exists (directory/file ref conflict); Capa's branch is left alone |
 
 | Day | Decision | Reason |
 |---|---|---|
