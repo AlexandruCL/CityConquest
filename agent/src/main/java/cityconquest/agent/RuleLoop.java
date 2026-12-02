@@ -413,7 +413,9 @@ public class RuleLoop {
         };
         if (!fits) return "verdict " + d.verdict() + " does not fit action " + d.action();
         Set<String> evidence = c.cases().stream().filter(k -> k.evidenceIds() != null)
-                .flatMap(k -> k.evidenceIds().stream()).collect(Collectors.toSet());
+                .flatMap(k -> k.evidenceIds().stream()).collect(Collectors.toCollection(HashSet::new));
+        // A DOMINANCE cluster has no cases: its evidence is its hexes (Alex, W3 D1).
+        if (c.hexes() != null) c.hexes().forEach(h -> evidence.add((String) h.get("h3")));
         List<String> unknown = d.evidenceIds().stream().filter(id -> !evidence.contains(id)).toList();
         if (!unknown.isEmpty()) return "evidence IDs not in the cluster's cases: " + unknown;
         return null;
@@ -509,10 +511,10 @@ public class RuleLoop {
         return null;
     }
 
-    /** A PENDING or APPROVED proposal with the same dedupe_key or any of the same case IDs. */
+    /** A PENDING, APPROVED or APPLIED proposal with the same dedupe_key or any of the same case IDs. */
     static boolean duplicate(Plan p, List<Listed> listed) {
         Set<String> ids = Set.copyOf(caseIds(p.cases()));
-        return listed.stream().anyMatch(l -> ("PENDING".equals(l.status()) || "APPROVED".equals(l.status()))
+        return listed.stream().anyMatch(l -> Set.of("PENDING", "APPROVED", "APPLIED").contains(l.status())
                 && (p.key().equals(l.dedupeKey()) || l.caseIds() != null && l.caseIds().stream().anyMatch(ids::contains)));
     }
 
@@ -524,7 +526,13 @@ public class RuleLoop {
                 && l.occurredAt() != null && !l.occurredAt().isBefore(since)
                 && (p.kind().equals("sanction")
                         ? l.playerIds() != null && l.playerIds().stream().anyMatch(players::contains)
-                        : p.pattern().equals(l.pattern())));
+                        : samePattern(p, l)));
+    }
+
+    /** Rule, mask and weight tools send no pattern, so an entry without one is matched on its dedupe_key's "<action>:<pattern>" (Alex, W3 D1). */
+    private static boolean samePattern(Plan p, Listed l) {
+        if (l.pattern() != null || p.kind().equals("dismiss")) return p.pattern().equals(l.pattern());
+        return l.dedupeKey() != null && (p.kind() + ":" + p.pattern()).equals(l.dedupeKey().replaceFirst("^([^:]+:[^:@]+).*$", "$1"));
     }
 
     private Proposal act(String runId, Plan p) {
