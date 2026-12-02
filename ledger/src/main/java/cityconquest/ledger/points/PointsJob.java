@@ -2,6 +2,7 @@ package cityconquest.ledger.points;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -11,8 +12,11 @@ import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
+import cityconquest.ledger.trace.Traceparent;
 import jakarta.annotation.PreDestroy;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
@@ -51,6 +55,15 @@ public class PointsJob {
 
     /** Sends the minute before {@code now}, once, if this instance leads and a season covers it. A failed send leaves it unsent. */
     public synchronized void tick(Instant now) {
+        Traceparent.set(null); // one new traceparent per tick
+        try {
+            send(now);
+        } finally {
+            Traceparent.clear();
+        }
+    }
+
+    private void send(Instant now) {
         Instant minute = now.truncatedTo(ChronoUnit.MINUTES).minus(1, ChronoUnit.MINUTES);
         if (lastSent != null && !minute.isAfter(lastSent)) {
             return;
@@ -73,7 +86,9 @@ public class PointsJob {
         cmd.put("seasonId", season);
         cmd.put("minute", minute.toString());
         try {
-            template().send("game.commands.v1", "points", json.writeValueAsString(cmd)).get(10, TimeUnit.SECONDS);
+            var record = new ProducerRecord<>("game.commands.v1", "points", json.writeValueAsString(cmd));
+            record.headers().add(new RecordHeader("traceparent", Traceparent.current().getBytes(StandardCharsets.UTF_8)));
+            template().send(record).get(10, TimeUnit.SECONDS);
             lastSent = minute;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

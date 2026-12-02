@@ -5,11 +5,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,7 +33,7 @@ public class OutboxRelay implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final String LOCK = "hashtext('cc-ledger-outbox')";
 
-    private record Row(long seq, String type, String key, String payload) {}
+    private record Row(long seq, String type, String key, String payload, String traceparent) {}
 
     private final DataSource dataSource;
     private final JdbcClient jdbc;
@@ -163,16 +166,16 @@ public class OutboxRelay implements SmartLifecycle {
 
     private void publishBatch() throws InterruptedException {
         List<Row> rows = jdbc.sql("""
-                SELECT seq, type, key, payload::text FROM domain_event
+                SELECT seq, type, key, payload::text, traceparent FROM domain_event
                 WHERE published_at IS NULL ORDER BY seq LIMIT :n""")
                 .param("n", batchSize)
-                .query((ResultSet rs, int n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)))
+                .query((ResultSet rs, int n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)))
                 .list();
         for (Row row : rows) {
             String topic = "HexOwner".equals(row.type()) ? "hex.owners.v1"
                     : row.type().startsWith("Proposal") ? "proposal.events.v1" : "game.events.v1";
             try {
-                template().send(topic, row.key(), row.payload()).get(10, TimeUnit.SECONDS); // wait for the broker's ack
+                template().send(record(topic, row)).get(10, TimeUnit.SECONDS); // wait for the broker's ack
             } catch (InterruptedException e) {
                 throw e;
             } catch (Exception e) {
@@ -181,6 +184,14 @@ public class OutboxRelay implements SmartLifecycle {
             }
             jdbc.sql("UPDATE domain_event SET published_at = now() WHERE seq = :seq").param("seq", row.seq()).update();
         }
+    }
+
+    private static ProducerRecord<String, String> record(String topic, Row row) {
+        var record = new ProducerRecord<>(topic, row.key(), row.payload());
+        if (row.traceparent() != null) {
+            record.headers().add(new RecordHeader("traceparent", row.traceparent().getBytes(StandardCharsets.UTF_8)));
+        }
+        return record;
     }
 
     /** The relay's own producer (acks=all, idempotent), so Boot's template used for dead letters is untouched. */
