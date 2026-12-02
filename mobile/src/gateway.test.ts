@@ -212,6 +212,32 @@ test('savesEachSentDeviceSeq', async () => {
   expect(saveDeviceSeq.mock.calls).toEqual([[1], [2]]);
 });
 
+test('firstRetryIsBetweenOneAndTwoSeconds', () => {
+  for (const [random, delay] of [[0, 1000], [0.999, 1999]]) {
+    FakeWebSocket.instances = [];
+    const { ws } = setup({ random: () => random });
+    ws().drop();
+    jest.advanceTimersByTime(delay - 1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    jest.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  }
+});
+
+test('windowGrowsHalfASecondPerFailure', () => {
+  const { ws } = setup({ random: () => 0.999 });
+  for (let i = 0; i < 4; i++) {
+    ws().drop();
+    jest.advanceTimersByTime(30000);
+  }
+  const before = FakeWebSocket.instances.length;
+  ws().drop(); // n = 4: round(1000 x (1 + 0.999 x 3)) = 3997
+  jest.advanceTimersByTime(3996);
+  expect(FakeWebSocket.instances).toHaveLength(before);
+  jest.advanceTimersByTime(1);
+  expect(FakeWebSocket.instances).toHaveLength(before + 1);
+});
+
 test('windowIsCappedAtThirtySeconds', () => {
   const { ws } = setup({ random: () => 0.999 });
   // push the attempt counter to 100 with drops; each drop schedules a try that is cleared by the next drop
