@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/HexMasked.schema.json",
+  "title": "HexMasked",
+  "description": "DRAFT. Event on game.events.v1, key = Region.of(h3). aggregateId = h3. reason is null when unmasking; proposalId is null when no proposal caused the change. A change of mask raises owner_version (ownerVersion is the new value) and a HexOwner follows in the same transaction; an unchanged mask writes nothing.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "h3", "region", "masked", "reason", "ownerTeam", "ownerVersion", "proposalId", "ledgerTs"],
+  "properties": {
+    "type": { "const": "HexMasked" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "masked": { "type": "boolean" },
+    "reason": { "enum": ["TRANSIT", "UNSAFE", "PRIVATE", null] },
+    "ownerTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "ownerVersion": { "type": "integer", "minimum": 0 },
+    "proposalId": { "type": ["string", "null"], "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

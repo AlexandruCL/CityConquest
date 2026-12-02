@@ -1,0 +1,17 @@
+{
+  "type": "CaptureReverted",
+  "eventId": "e7c2b9a4-1d5f-4a63-8e0b-3a9f6d2c8b17",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 1,
+  "captureId": "cap-891ec2a1d23ffff-0-BLUE",
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a1fffffff",
+  "revertedTeam": "BLUE",
+  "ownerTeam": null,
+  "ownerVersion": 2,
+  "restored": true,
+  "reason": "SANCTIONED",
+  "playerIds": ["pl_0417"],
+  "proposalId": "prop_5b1e7c2a-3d4f-4e86-9a10-7c2b8d6e4f13",
+  "ledgerTs": "2026-12-10T09:00:00.010Z"
+}

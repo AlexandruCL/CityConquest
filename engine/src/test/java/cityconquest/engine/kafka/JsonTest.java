@@ -61,12 +61,15 @@ class JsonTest {
     @Test
     void readsTheLedgerEventFixtures() throws Exception {
         try (var files = Files.list(CONTRACTS.resolve("fixtures/game.events.v1"))) {
-            // the player fixtures (W1 Week 2) and the stale capture are the ledger events the engine uses; it skips the rest
+            // the player fixtures (W1 Week 2), the rejected and reverted captures are the ledger events the engine uses; it skips the rest
             Map<String, HexManager.Command> used = Map.of(
                     "pl_0417__player-joined.json", new HexManager.PlayerJoined("pl_0417", BLUE),
                     "pl_0417__player-sanctioned.json", new HexManager.PlayerSanctioned("pl_0417", 1),
                     "861ec2a17ffffff__capture-rejected.json",
-                    new HexManager.CaptureRejected("891ec2a1d23ffff", "cap-891ec2a1d23ffff-000002", 1));
+                    new HexManager.CaptureRejected("891ec2a1d23ffff", "cap-891ec2a1d23ffff-000002", 1),
+                    "861ec2a17ffffff__capture-rejected-sanctioned.json",
+                    new HexManager.CaptureRejected("891ec2a1d23ffff", "cap-891ec2a1d23ffff-1-RED", 2),
+                    "861ec2a1fffffff__capture-reverted.json", new HexManager.CaptureReverted("891ec2a1d23ffff"));
             for (Path f : files.toList()) {
                 var event = json.event(Files.readString(f));
                 HexManager.Command expected = used.get(f.getFileName().toString());
@@ -82,7 +85,7 @@ class JsonTest {
                 {"type":"CaptureRejected","aggregateId":"891e1928ecfffff","h3":"891e1928ecfffff",
                  "captureId":"cap-891e1928ecfffff-0-BLUE","reason":"STALE","currentOwnerVersion":3}"""))
                 .contains(new HexManager.CaptureRejected("891e1928ecfffff", "cap-891e1928ecfffff-0-BLUE", 3));
-        // CaptureReverted has no W1 schema yet: the hex is h3, else aggregateId, as on every hex event
+        // CaptureReverted (W1 Week 3 draft): the hex is h3, else aggregateId, as on every hex event
         assertThat(json.event("{\"type\":\"CaptureReverted\",\"h3\":\"891e1928ecfffff\",\"captureId\":\"x\"}"))
                 .contains(new HexManager.CaptureReverted("891e1928ecfffff"));
         assertThat(json.event("{\"type\":\"CaptureReverted\",\"aggregateId\":\"891e1928ecfffff\"}"))

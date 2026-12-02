@@ -24,6 +24,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+logging:
+  structured:
+    format:
+      console: ecs
 management:
   endpoint:
     health:
@@ -35,6 +39,7 @@ management:
         include: health
 ledger:
   relay:
+    enabled: ${RELAY_ENABLED:true}
     poll-interval-ms: 200
     batch-size: 100
   auth:

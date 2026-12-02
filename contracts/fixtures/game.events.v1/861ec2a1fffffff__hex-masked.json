@@ -1,0 +1,14 @@
+{
+  "type": "HexMasked",
+  "eventId": "f1a8d3c5-9b2e-4d70-a6c4-5e7b0a1d9f28",
+  "aggregateId": "891ec2a1d23ffff",
+  "aggregateVersion": 3,
+  "h3": "891ec2a1d23ffff",
+  "region": "861ec2a1fffffff",
+  "masked": true,
+  "reason": "TRANSIT",
+  "ownerTeam": "BLUE",
+  "ownerVersion": 3,
+  "proposalId": null,
+  "ledgerTs": "2026-12-10T10:00:00.010Z"
+}

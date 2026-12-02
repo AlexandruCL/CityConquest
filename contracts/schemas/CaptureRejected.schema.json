@@ -13,8 +13,9 @@
     "captureId": { "type": "string", "minLength": 1 },
     "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
     "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
-    "reason": { "enum": ["STALE"] },
+    "reason": { "enum": ["STALE", "SANCTIONED"] },
     "currentOwnerVersion": { "type": "integer", "minimum": 0 },
+    "fencedPlayers": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
   }
 }

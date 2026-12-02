@@ -3,6 +3,8 @@ package cityconquest.ledger.player;
 import java.security.Principal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
 
 import cityconquest.ledger.outbox.OutboxWriter;
 import jakarta.validation.Valid;
@@ -77,10 +79,27 @@ class PlayerController {
         return player;
     }
 
+    record SanctionView(String level, Instant startsAt, Instant endsAt, String proposalId) {}
+
+    record Me(String id, String handle, String teamId, String status, long sanctionVersion, Instant joinedAt,
+            List<SanctionView> sanctions) {}
+
     @GetMapping("/me")
-    Player me(Principal principal) {
-        String caller = principal.getName();
-        return find(caller);
+    Me me(Principal principal) {
+        Player p = find(principal.getName());
+        // A WARN has no ends_at: it stays listed for 30 days after starts_at. SHADOW_FLAG is never shown.
+        List<SanctionView> sanctions = jdbc.sql("""
+                SELECT level, starts_at, ends_at, proposal_id FROM sanction
+                WHERE player_id = :id AND level <> 'SHADOW_FLAG'
+                  AND ((ends_at IS NULL AND starts_at > now() - interval '30 days') OR ends_at > now() - interval '30 days')
+                ORDER BY starts_at DESC, id""")
+                .param("id", p.id())
+                .query((rs, n) -> new SanctionView(rs.getString("level"),
+                        rs.getObject("starts_at", OffsetDateTime.class).toInstant(),
+                        Optional.ofNullable(rs.getObject("ends_at", OffsetDateTime.class)).map(OffsetDateTime::toInstant).orElse(null),
+                        rs.getString("proposal_id")))
+                .list();
+        return new Me(p.id(), p.handle(), p.teamId(), p.status(), p.sanctionVersion(), p.joinedAt(), sanctions);
     }
 
     private Player find(String id) {

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/CaptureReverted.schema.json",
+  "title": "CaptureReverted",
+  "description": "DRAFT. Event on game.events.v1, key = Region.of(h3). aggregateId = h3, aggregateVersion = the reverted capture's version. ownerTeam and ownerVersion are the hex's values after the revert: restored when restored is true, else unchanged. With restored true a HexOwner with ownerVersion follows in the same transaction; with restored false nothing else is written.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "captureId", "h3", "region", "revertedTeam", "ownerTeam", "ownerVersion", "restored", "reason", "playerIds", "proposalId", "ledgerTs"],
+  "properties": {
+    "type": { "const": "CaptureReverted" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "captureId": { "type": "string", "minLength": 1 },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "revertedTeam": { "enum": ["RED", "BLUE", "GREEN"] },
+    "ownerTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "ownerVersion": { "type": "integer", "minimum": 0 },
+    "restored": { "type": "boolean" },
+    "reason": { "enum": ["SANCTIONED"] },
+    "playerIds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "proposalId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

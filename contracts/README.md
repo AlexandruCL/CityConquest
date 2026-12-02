@@ -19,6 +19,8 @@ Status: DRAFT, not frozen.
 - `asyncapi/play.yaml`: the `/play` WebSocket as presence-gateway serves it (fan-out, `hexCaptured`, `alert`, `AUTH=oidc` handshake), W2 draft (finished in Week 3).
 - `schemas/{AwardTeamPoints,TeamPointsAwarded,PlayerJoined,PlayerSanctioned,CaptureHoldApplied,ProposalEvent}.schema.json`: the Week 2 ledger messages, W1 drafts. Keys and versions are in `topics.md`.
 - `fixtures/game.commands.v1/points__award-team-points.json`; `fixtures/game.events.v1/{BLUE__team-points-awarded,pl_0417__player-joined,pl_0417__player-sanctioned,pl_1102__capture-hold-applied}.json`; `fixtures/proposal.events.v1/<proposalId>__proposal-{created,approved,applied}.json` (one `SANCTION` of `pl_0417`).
+- `schemas/{CaptureReverted,HexMasked,HexWeightChanged,ResyncHex}.schema.json`: the Week 3 ledger messages, W1 drafts; `CaptureRejected.schema.json` gains reason `SANCTIONED` and `fencedPlayers`.
+- `fixtures/game.commands.v1/861ec2a17ffffff__resync-hex.json`; `fixtures/game.events.v1/{861ec2a17ffffff__capture-rejected-sanctioned,861ec2a1fffffff__capture-reverted,861ec2a1fffffff__hex-masked,861ec2a1fffffff__hex-weight-changed}.json`.
 - `schemas/PlayWelcome.schema.json` and `schemas/PlayerPosition.schema.json` carry W2's additions: the resume point and `sessionId` in `welcome`; `rawH3` and `distanceM` in the ping.
 
 ## Freeze rule
@@ -27,15 +29,16 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 
 ## Open for the workshop
 
-- `ResyncHex`
+- `ResyncHex`: W1 draft in `schemas/ResyncHex.schema.json` and `fixtures/game.commands.v1/861ec2a17ffffff__resync-hex.json` (fields `type`, `commandId`, `h3`, `region`)
 - `proposal.events.v1` and the proposal payloads: W1 drafts in `schemas/ProposalEvent.schema.json` and the three fixtures
 - the `/play` frames and the `GET /v1/hexes` response (W5 drafts, owned by W2 and W4)
 - the MCP tool schemas (W5 draft, with W4)
 - `PlayerPosition` (W3 draft, owned by W2): the design's sample fields; `team` and `sanctionVersion` are interim, until the ledger emits `PlayerJoined` and `PlayerSanctioned`. W2 keeps the draft and adds `rawH3` and `distanceM`
 - `PlayerJoined` and `PlayerSanctioned` (W1 drafts in `schemas/`): zone-engine reads the player from `playerId` (else `aggregateId`), the team from `teamId`, and `sanctionVersion`
 - `HexProgress` (W3 draft, with W2 and W4)
-- `CaptureReverted` (W1, Week 3): zone-engine reads only the hex (`h3`, else `aggregateId`) and clears its progress; the owner the ledger restores comes on `hex.owners.v1`
-- Unmasking a hex (W1, Week 3): zone-engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so an unmask that keeps `owner_version` makes a team's next capture repeat an id the ledger already processed. Bump `owner_version` on unmask, or agree a change to the id with W3
+- `CaptureReverted` (W1 draft in `schemas/CaptureReverted.schema.json` and `fixtures/game.events.v1/861ec2a1fffffff__capture-reverted.json`; `CaptureRejected` `SANCTIONED` and `fencedPlayers` likewise): zone-engine reads only the hex (`h3`, else `aggregateId`) and clears its progress; the owner the ledger restores comes on `hex.owners.v1`
+- Unmasking a hex (W1 draft in `schemas/HexMasked.schema.json`, fixture `861ec2a1fffffff__hex-masked.json`): zone-engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so an unmask that keeps `owner_version` would make a team's next capture repeat an id the ledger already processed. The W1 drafts bump `owner_version` on mask, unmask and weight change, and write a `HexOwner` with it
+- Hex weight (W1 draft in `schemas/HexWeightChanged.schema.json`): the ledger stores an integer 0 to 10 with no end date. W5's `propose_hex_weight` (`mcp/tools.json`) sends `weight` 0.25 to 3 and `until`. The difference is settled with W4 and W5 before Week 4's proposal types
 - `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves). fairplay-detector emits `old_town` and `tram_corridor` (`fairplay/README.md`); W4's `get_known_false_positive_zones` needs the same names
 - `SuspicionRaised` (W2, `fairplay/README.md`): `caseId` `case_<yyyymmdd>_<playerId>`, one case per player per UTC day, re-sent with a higher `aggregateVersion` when a new rule hits; extra fields `features`, `aggregateVersion`, `zone`; evidence IDs `pos_<playerId>_<deviceSeq>`
 - `steps` in `PlayerPosition`: the pedometer count since the previous position (the design's sample, `steps: 6`), not a running total
