@@ -107,3 +107,11 @@ test('sanctionsKeyChangeReloadsProfile', async () => {
   expect(me).toHaveBeenCalledTimes(2);
   expect(screen.getByText(/^Warning\s+4 Dec$/)).toBeTruthy();
 });
+
+test('retryIsAButtonWithBorder', async () => {
+  me.mockRejectedValueOnce(new Error('HTTP 500'));
+  await show();
+  const buttons = screen.getAllByRole('button', { name: 'Retry' });
+  expect(buttons).toHaveLength(2);
+  for (const b of buttons) expect(b).toHaveStyle({ borderWidth: 1, borderColor: '#1F2937' });
+});
