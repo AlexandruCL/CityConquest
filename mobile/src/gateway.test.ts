@@ -132,11 +132,11 @@ test('dropsPositionsWhileDisconnectedAndKeepsDeviceSeq', async () => {
 });
 
 test('reconnectsAfterTheJitteredDelay', async () => {
-  const { handlers, ws } = setup(); // random 0.5, attempt 0: 500 ms
+  const { handlers, ws } = setup(); // random 0.5, attempt 0: 1500 ms
   await ws().open();
   ws().drop();
   expect(handlers.onStatus).toHaveBeenLastCalledWith('disconnected');
-  jest.advanceTimersByTime(499);
+  jest.advanceTimersByTime(1499);
   expect(FakeWebSocket.instances).toHaveLength(1);
   jest.advanceTimersByTime(1);
   expect(FakeWebSocket.instances).toHaveLength(2);
@@ -212,31 +212,31 @@ test('savesEachSentDeviceSeq', async () => {
   expect(saveDeviceSeq.mock.calls).toEqual([[1], [2]]);
 });
 
-test('backoffDoublesUpToCapWithJitter', () => {
-  let n = 0;
-  const random = () => (n++ < 7 ? 0.999 : 0.5);
-  const { ws } = setup({ random });
-  // attempts 0..6: 0.999 x min(30000, 1000 x 2^attempt); attempt 7: 0.5 x 30000
-  const delays = [999, 1998, 3996, 7992, 15984, 29970, 29970, 15000];
-  delays.forEach((d, i) => {
+test('windowIsCappedAtThirtySeconds', () => {
+  const { ws } = setup({ random: () => 0.999 });
+  // push the attempt counter to 100 with drops; each drop schedules a try that is cleared by the next drop
+  for (let i = 0; i < 100; i++) {
     ws().drop();
-    jest.advanceTimersByTime(d - 1);
-    expect(FakeWebSocket.instances).toHaveLength(i + 1);
-    jest.advanceTimersByTime(1);
-    expect(FakeWebSocket.instances).toHaveLength(i + 2);
-  });
+    jest.advanceTimersByTime(30000);
+  }
+  const before = FakeWebSocket.instances.length;
+  ws().drop(); // n = 100: round(1000 x (1 + 0.999 x 29)) = 29971
+  jest.advanceTimersByTime(29970);
+  expect(FakeWebSocket.instances).toHaveLength(before);
+  jest.advanceTimersByTime(1);
+  expect(FakeWebSocket.instances).toHaveLength(before + 1);
 });
 
 test('attemptResetsAfterWelcome', async () => {
   const { ws, welcomed } = setup({ random: () => 0.999 });
-  ws().drop(); // attempt 0: 999
-  jest.advanceTimersByTime(999);
-  ws().drop(); // attempt 1: 1998
-  jest.advanceTimersByTime(1998);
+  ws().drop(); // attempt 0: 1999
+  jest.advanceTimersByTime(1999);
+  ws().drop(); // attempt 1: 2499
+  jest.advanceTimersByTime(2499);
   expect(FakeWebSocket.instances).toHaveLength(3);
   await welcomed();
   ws().drop(); // back to attempt 0
-  jest.advanceTimersByTime(998);
+  jest.advanceTimersByTime(1998);
   expect(FakeWebSocket.instances).toHaveLength(3);
   jest.advanceTimersByTime(1);
   expect(FakeWebSocket.instances).toHaveLength(4);
@@ -247,7 +247,7 @@ test('close4000Reconnects', async () => {
   await ws().open();
   ws().drop(4000); // server replaced this connection
   expect(handlers.onStatus).toHaveBeenLastCalledWith('disconnected');
-  jest.advanceTimersByTime(500);
+  jest.advanceTimersByTime(1500);
   expect(FakeWebSocket.instances).toHaveLength(2);
 });
 
@@ -267,7 +267,7 @@ test('networkLossDisconnectsAtOnce', async () => {
   expect(handlers.onStatus).toHaveBeenLastCalledWith('disconnected');
   expect(ws().readyState).toBe(3);
   expect(jest.getTimerCount()).toBe(1);
-  jest.advanceTimersByTime(500);
+  jest.advanceTimersByTime(1500);
   expect(FakeWebSocket.instances).toHaveLength(2);
 });
 
