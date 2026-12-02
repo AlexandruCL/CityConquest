@@ -59,6 +59,19 @@ describe('console', () => {
     expect(props.refresh).toHaveBeenCalledOnce();
   });
 
+  it('shows the detector quality of each proposal day next to the proposal', async () => {
+    const fetcher = vi.fn((url: string) => Promise.resolve(Response.json(
+      url.includes('/detector/quality') ? { labeled: 100, precision: 0.875, recall: 1, truePositives: 7, falsePositives: 1, falseNegatives: 0, trueNegatives: 92 }
+        : url.includes('/proposals') ? [{ proposalId: 'prop_a', status: 'PENDING', outcome: null, occurredAt: '2026-12-02T19:05:00Z' }]
+          : [])));
+    vi.stubGlobal('fetch', fetcher);
+    render(<Moderation {...props} />);
+    await screen.findByText('No records found.');
+    fireEvent.click(screen.getByRole('button', { name: 'Proposals' }));
+    expect(await screen.findByText(/Precision 87\.5%, recall 100/)).toBeTruthy();
+    expect(fetcher.mock.calls.map(call => call[0])).toContainEqual(expect.stringMatching(/detector\/quality\?from=2026-12-02&to=2026-12-02/));
+  });
+
   it('reports API errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ detail: 'Query unavailable' }, { status: 503 })));
     render(<Leaderboards {...props} />);

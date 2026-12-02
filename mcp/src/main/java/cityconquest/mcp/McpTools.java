@@ -10,6 +10,7 @@ import java.util.Set;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -20,16 +21,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 class McpTools {
-    private static final Set<String> PROPOSALS = Set.of("propose_sanction", "propose_case_dismissal");
     private static final TypeReference<Map<String, Object>> OBJECT = new TypeReference<>() {};
 
-    @Bean List<SyncToolSpecification> arenaTools(JsonMapper json, ArenaClients clients, ProposalService proposals) throws IOException {
+    @Bean List<SyncToolSpecification> arenaTools(JsonMapper json, ArenaClients clients, ProposalService proposals,
+            @Value("${arena.proposal-types}") Set<String> proposalTypes) throws IOException {
         var registrations = new ArrayList<SyncToolSpecification>();
         try (var input = new ClassPathResource("contracts/tools.json").getInputStream()) {
             for (var spec : json.readTree(input)) {
                 String name = spec.path("name").asText();
                 boolean read = "read".equals(spec.path("kind").asText());
-                if (!read && !PROPOSALS.contains(name)) continue;
+                if (!read && !proposalTypes.contains(ProposalService.TYPES.get(name))) continue;
                 Tool tool = Tool.builder().name(name).description(spec.path("description").asText())
                         .inputSchema(json.convertValue(spec.path("inputSchema"), OBJECT))
                         .outputSchema(json.convertValue(spec.path("outputSchema"), OBJECT)).build();

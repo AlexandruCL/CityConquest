@@ -119,7 +119,8 @@ class ProjectionIT {
         send("hex.owners.v1", CELL, "{invalid");
         send("fairplay.signals.v1", "pl_0417", """
                 {"playerId":"pl_0417","caseId":"case_a","modelScore":0.9,"day":"%s",
-                "aggregateVersion":2,"featureSummary":"Mock flag","ruleHits":["MOCK_FLAG"],"evidenceIds":["pos_a"]}
+                "aggregateVersion":2,"featureSummary":"Mock flag","ruleHits":["MOCK_FLAG"],"evidenceIds":["pos_a"],
+                "hexes":["891ec2a1d23ffff","861ec2a17ffffff","nope"]}
                 """.formatted(DAY));
         send("fairplay.signals.v1", "pl_0417", """
                 {"playerId":"pl_0417","caseId":"case_a","modelScore":0.3,"day":"%s",
@@ -146,6 +147,8 @@ class ProjectionIT {
             assertThat(get("/v1/leaderboards/players").findValuesAsString("id")).contains("pl_0417", "pl_1102");
             assertThat(get("/v1/cases?day={day}&minScore=0.8", DAY).findValuesAsString("caseId")).containsExactly("case_a");
             assertThat(get("/v1/cases/case_a").path("evidenceIds").get(0).asText()).isEqualTo("pos_a");
+            // Only res-9 cells are kept: the res-6 cell and the malformed one are dropped, the case stays.
+            assertThat(get("/v1/cases/case_a").path("hexes").valueStream().map(JsonNode::asText)).containsExactly("891ec2a1d23ffff");
             assertThat(get("/v1/proposals?status=APPLIED").get(0).path("rationale").asText()).isEqualTo("Evidence verified");
             assertThat(get("/v1/dlq").findValuesAsString("topic")).contains("hex.owners.v1.cc-query.dlt");
             assertThat(get("/v1/players/pl_0417/movement?days=1").path("days").get(0).path("positions").asInt()).isEqualTo(1);

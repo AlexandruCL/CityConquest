@@ -529,7 +529,7 @@ public class RuleLoop {
     static boolean duplicate(Plan p, List<Listed> listed) {
         Set<String> ids = Set.copyOf(caseIds(p.cases()));
         return listed.stream().anyMatch(l -> Set.of("PENDING", "APPROVED", "APPLIED").contains(l.status())
-                && (p.key().equals(l.dedupeKey()) || l.caseIds() != null && l.caseIds().stream().anyMatch(ids::contains)));
+                && (p.key().equals(l.dedupeKey()) || ledgerKey(p.key()).equals(l.dedupeKey()) || l.caseIds() != null && l.caseIds().stream().anyMatch(ids::contains)));
     }
 
     /** A REJECTED proposal of the same type from the 14 days before the run's day, on any of the same players (sanction) or the same pattern. */
@@ -546,12 +546,19 @@ public class RuleLoop {
     /** Rule, mask and weight tools send no pattern, so an entry without one is matched on its dedupe_key's "<action>:<pattern>" (Alex, W3 D1). */
     private static boolean samePattern(Plan p, Listed l) {
         if (l.pattern() != null || p.kind().equals("dismiss")) return p.pattern().equals(l.pattern());
-        return l.dedupeKey() != null && (p.kind() + ":" + p.pattern()).equals(l.dedupeKey().replaceFirst("^([^:]+:[^:@]+).*$", "$1"));
+        return l.dedupeKey() != null && (p.kind() + ":" + p.pattern()).equals(l.dedupeKey().replaceFirst("^([^:]+:[^:@.]+).*$", "$1"));
+    }
+
+    /** The form arena-mcp files a key under: @ as . and # as -, until the ledger accepts them (W4 takeover, Q2). */
+    static String ledgerKey(String key) {
+        return key.replace('@', '.').replace('#', '-');
     }
 
     private Proposal act(String runId, Plan p) {
         String tool = TOOLS.get(p.kind());
         Map<String, Object> args = new LinkedHashMap<>(p.args());
+        // arena-mcp files the proposal under this key, so list_proposals returns it (W4 takeover, Q2).
+        args.put("dedupeKey", p.key());
         // Only these two tools take a rationale (contracts/mcp/tools.json).
         if (p.kind().equals("sanction") || p.kind().equals("dismiss")) {
             args.put("rationale", p.rationale());

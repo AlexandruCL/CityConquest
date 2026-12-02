@@ -126,6 +126,7 @@ class AgentRunIT {
     @Test
     void mockRunGivesAllFiveActions() throws Exception {
         McpStubApplication.PROPOSE_CALLS.clear();
+        McpStubApplication.PROPOSE_KEYS.clear();
 
         JsonNode run = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":false,\"day\":\"2026-12-20\"}").body());
 
@@ -136,6 +137,8 @@ class AgentRunIT {
                 "sanction:TELEPORT_MOCK:2026-12-20", "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-20",
                 "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-20", "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-20",
                 "mask:TRANSIT_PASSENGER@tram_corridor:2026-12-20", "weight:DOMINANCE:2026-12-20");
+        // Each propose call hands its dedupe_key to the MCP server, which files the proposal under it (W4 takeover, Q2).
+        assertThat(McpStubApplication.PROPOSE_KEYS).containsExactlyElementsOf(proposals.findValuesAsString("dedupeKey"));
         assertThat(proposals).allSatisfy(p -> {
             assertThat(p.get("proposalId").asString()).startsWith("prop_");
             assertThat(p.get("provider").asString()).isEqualTo("recorded");

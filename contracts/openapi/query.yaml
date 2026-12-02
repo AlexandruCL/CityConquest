@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: arena-query
-  version: 0.1.0
+  version: 0.2.0
   description: Game read projections and scoped moderation data. All dates and ranges use UTC.
 servers:
   - url: http://localhost:8085
@@ -350,6 +350,11 @@ components:
         modelScore: { type: number, minimum: 0, maximum: 1 }
         featureSummary: { type: string }
         evidenceIds: { type: array, items: { type: string } }
+        hexes:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/H3' }
+          description: Res-9 cells of the case's evidence; absent until fairplay-detector sends them (W2). Invalid or extra cells are dropped, the case is kept.
     Dominance:
       type: object
       required: [h3, timeShare, captures, visits]

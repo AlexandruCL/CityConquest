@@ -271,6 +271,27 @@ class ValidatorTest {
     }
 
     @Test
+    void openProposalFiledUnderTheLedgersFormOfTheKeyIsDuplicate() {
+        reply = c -> diag(c.pattern(), Verdict.LIKELY_FALSE_POSITIVE, "DISMISS", null);
+        listed = entry("PENDING", "CASE_DISMISSAL", "dismiss:OLD_TOWN_MULTIPATH.old_town:2026-12-09", "\"case_other\"", "", "OLD_TOWN_MULTIPATH", "2026-12-09T03:00:00Z");
+
+        Run run = run(oldTownCase());
+
+        assertThat(run.proposals()).isEmpty();
+        assertThat(run.skipped()).containsExactly(new Skipped(KEY_DISMISS, "duplicate"));
+    }
+
+    @Test
+    void rejectedRuleFiledUnderTheLedgersFormOfTheKeyIsRepeat() {
+        reply = c -> diag(c.pattern(), Verdict.LIKELY_FALSE_POSITIVE, "DISMISS_AND_RULE", null);
+        listed = entry("REJECTED", "DETECTOR_RULE", "rule:OLD_TOWN_MULTIPATH.old_town:2026-12-02", "", "", null, "2026-12-02T04:00:00Z");
+
+        Run run = run(oldTownCase());
+
+        assertThat(run.skipped()).containsExactly(new Skipped("rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09", "repeat"));
+    }
+
+    @Test
     void dominanceHexIdsAreAcceptedAsEvidence() {
         dominance = "{\"hexes\":[{\"h3\":\"891ec2a1d23ffff\",\"timeShare\":{\"BLUE\":0.96,\"RED\":0.04}}]}";
         reply = c -> diag("DOMINANCE", Verdict.LIKELY_FALSE_POSITIVE, "WEIGHT", null, "891ec2a1d23ffff");

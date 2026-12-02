@@ -9,15 +9,21 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import com.uber.h3core.H3Core;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.support.KafkaHeaders;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 record ArenaEvent(String kind, String id, String aggregate, long version, Instant occurred,
                   ObjectNode body, String hex, boolean latest, boolean ranking) {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ArenaEvent.class);
+    private static final int MAX_CASE_HEXES = 30;
 
     static ArenaEvent read(ConsumerRecord<String, String> record, JsonMapper json, H3Core h3) {
         String offset = record.topic() + ":" + record.partition() + ":" + record.offset();
@@ -84,6 +90,7 @@ record ArenaEvent(String kind, String id, String aggregate, long version, Instan
                     if (!body.path("featureSummary").isTextual()) {
                         body.put("featureSummary", body.has("features") ? body.get("features").toString() : "");
                     }
+                    if (body.has("hexes")) caseHexes(body, id, h3);
                     long version = body.has("aggregateVersion") ? number(body, "aggregateVersion") : 0;
                     yield new ArenaEvent("case", id + ":" + version, id, version, at, body, null, true, false);
                 }
@@ -171,6 +178,19 @@ record ArenaEvent(String kind, String id, String aggregate, long version, Instan
         var value = body.path(name);
         if (!value.isTextual() || value.asText().isBlank() || value.asText().length() > 180) throw invalid("Invalid " + name);
         return value.asText();
+    }
+
+    /** Optional res-9 cells of a case (W5 draft, W2 emits): bad or extra cells are dropped, the case is kept. */
+    private static void caseHexes(ObjectNode body, String caseId, H3Core h3) {
+        JsonNode given = body.path("hexes");
+        ArrayNode kept = body.arrayNode();
+        for (JsonNode item : given) {
+            String cell = item.isTextual() ? item.asText() : "";
+            if (kept.size() < MAX_CASE_HEXES && cell.matches("[0-9a-f]{15}") && h3.isValidCell(cell) && h3.getResolution(cell) == 9) kept.add(cell);
+        }
+        if (kept.size() != given.size()) LOG.warn("Case {}: kept {} of {} hexes (res-9 cells only, at most {})", caseId, kept.size(), given.size(), MAX_CASE_HEXES);
+        if (kept.isEmpty()) body.remove("hexes");
+        else body.set("hexes", kept);
     }
 
     private static void strings(JsonNode body, String name, int limit) {
