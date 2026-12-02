@@ -9,9 +9,11 @@ import { JoinScreen } from './src/screens/JoinScreen';
 import { PlayScreen } from './src/screens/PlayScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { TeamScreen } from './src/screens/TeamScreen';
+import { Notice } from './src/components/Notice';
+import { noticeFor } from './src/notice';
 import { nextAlerts, type AlertState } from './src/alerts';
 import { loadPlayer } from './src/storage';
-import type { HexProgress, Player } from './src/types';
+import type { GatewayStatus, HexProgress, PlayAlert, Player } from './src/types';
 
 type Permission = 'pending' | 'granted' | 'denied';
 
@@ -27,6 +29,21 @@ export default function App() {
     },
     [player],
   );
+
+  const [notice, setNotice] = useState<{ text: string; ms: number } | null>(null);
+  const [status, setStatus] = useState<GatewayStatus>('connecting');
+  const [sanctionsKey, setSanctionsKey] = useState(0);
+  const onAlert = useCallback((a: PlayAlert) => {
+    const n = noticeFor(a, new Date());
+    if (n) setNotice(n); // a null result must not clear a shown notice
+    if (a.kind === 'SANCTIONED') setSanctionsKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), notice.ms);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   useEffect(() => {
     loadPlayer().then(setPlayer, () => setPlayer(null));
@@ -54,12 +71,13 @@ export default function App() {
       {permission === 'granted' && player && (
         <View style={styles.tabs}>
           <NavigationContainer>
-            <Tab.Navigator screenOptions={{ tabBarIcon: () => null }}>
-              <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} />}</Tab.Screen>
+            <Tab.Navigator screenOptions={{ tabBarIcon: () => null, tabBarIconStyle: { display: 'none' }, tabBarLabelStyle: { fontSize: 18, fontWeight: '700', padding: 5 } }}>
+              <Tab.Screen name="Map">{() => <PlayScreen player={player} onFrame={onFrame} onAlert={onAlert} onStatus={setStatus} />}</Tab.Screen>
               <Tab.Screen name="Team">{() => <TeamScreen player={player} alerts={alertState.alerts} />}</Tab.Screen>
-              <Tab.Screen name="Profile">{() => <ProfileScreen player={player} />}</Tab.Screen>
+              <Tab.Screen name="Profile">{() => <ProfileScreen player={player} sanctionsKey={sanctionsKey} />}</Tab.Screen>
             </Tab.Navigator>
           </NavigationContainer>
+          {notice && status !== 'disconnected' && <Notice text={notice.text} />}
         </View>
       )}
       <StatusBar style="auto" />

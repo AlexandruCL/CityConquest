@@ -1,5 +1,5 @@
 import { config } from './config';
-import type { HexState, Player, TeamId } from './types';
+import type { HexState, Player, Sanction, TeamId } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -29,14 +29,14 @@ export async function joinPlayer(player: Player): Promise<Player> {
   return player;
 }
 
-export async function fetchMe(playerId: string): Promise<Player> {
+export async function fetchMe(playerId: string): Promise<{ player: Player; sanctions: Sanction[] }> {
   const res = await fetch(`${config.ledgerUrl}/v1/players/me`, {
     headers: { Authorization: `Bearer dev-${playerId}` },
     signal: AbortSignal.timeout(5000),
   });
   if (res.status !== 200) throw new ApiError(res.status, `Profile fetch failed: HTTP ${res.status}`);
-  const b = (await res.json()) as { id: string; handle: string; teamId: Player['teamId'] };
-  return { playerId: b.id, handle: b.handle, teamId: b.teamId };
+  const b = (await res.json()) as { id: string; handle: string; teamId: Player['teamId']; sanctions?: Sanction[] };
+  return { player: { playerId: b.id, handle: b.handle, teamId: b.teamId }, sanctions: b.sanctions ?? [] };
 }
 
 export type Rank = { rank: number; id: string; score: number };

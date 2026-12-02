@@ -1,9 +1,10 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { fetchMe, fetchPlayerRanks, type Rank } from '../api';
 import { TEAM_COLOURS } from '../teams';
-import type { Player } from '../types';
+import { fmtDate, fmtDateTime } from '../notice';
+import type { Player, Sanction } from '../types';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
 
@@ -30,7 +31,7 @@ function Section<T>({ title, load, retry, children }: {
         <>
           <Text>Could not load.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-            <Text>Retry</Text>
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </>
       )}
@@ -39,11 +40,17 @@ function Section<T>({ title, load, retry, children }: {
   );
 }
 
-export function ProfileScreen({ player }: { player: Player }) {
+function sanctionRow(s: Sanction, now: number): string {
+  if (s.level === 'WARN') return `Warning  ${fmtDate(s.startsAt)}`;
+  if (s.endsAt && new Date(s.endsAt).getTime() > now) return `Suspended until ${fmtDateTime(s.endsAt)}`;
+  return `Suspended ${s.level === 'SUSPEND_24H' ? '24 h' : '7 days'}  ${fmtDate(s.startsAt)}`;
+}
+
+export function ProfileScreen({ player, sanctionsKey = 0 }: { player: Player; sanctionsKey?: number }) {
   const id = player.playerId;
   const fetchYou = useCallback(() => fetchMe(id), [id]);
   const fetchSeason = useCallback(() => fetchPlayerRanks(id), [id]);
-  const [you, runYou] = useSection<Player>(fetchYou);
+  const [you, runYou] = useSection<{ player: Player; sanctions: Sanction[] }>(fetchYou);
   const [season, runSeason] = useSection<Rank[]>(fetchSeason);
 
   useFocusEffect(
@@ -53,10 +60,15 @@ export function ProfileScreen({ player }: { player: Player }) {
     }, [runYou, runSeason]),
   );
 
+  const firstKey = useRef(sanctionsKey);
+  useEffect(() => {
+    if (sanctionsKey !== firstKey.current) runYou();
+  }, [sanctionsKey, runYou]);
+
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <Section title="You" load={you} retry={runYou}>
-        {(p) => (
+        {({ player: p }) => (
           <>
             <Text>{p.handle}</Text>
             <Text style={{ color: TEAM_COLOURS[p.teamId] }}>{p.teamId}</Text>
@@ -69,10 +81,11 @@ export function ProfileScreen({ player }: { player: Player }) {
           return mine ? <Text>{`Rank ${mine.rank}  Score ${mine.score}`}</Text> : <Text>Not ranked yet</Text>;
         }}
       </Section>
-      <View style={styles.section}>
-        <Text style={styles.title}>Sanctions and warnings</Text>
-        <Text>None</Text>
-      </View>
+      <Section title="Sanctions and warnings" load={you} retry={runYou}>
+        {({ sanctions }) => sanctions.length === 0
+          ? <Text>None</Text>
+          : sanctions.map((s) => <Text key={s.proposalId}>{sanctionRow(s, Date.now())}</Text>)}
+      </Section>
     </ScrollView>
   );
 }
@@ -81,5 +94,6 @@ const styles = StyleSheet.create({
   body: { padding: 16, gap: 16 },
   section: { gap: 4 },
   title: { fontSize: 18, fontWeight: '600' },
-  retry: { minHeight: 44, justifyContent: 'center' },
+  retry: { borderWidth: 1, borderColor: '#1F2937', borderRadius: 6, paddingVertical: 8, paddingHorizontal: 16, minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  retryText: { fontSize: 14 },
 });

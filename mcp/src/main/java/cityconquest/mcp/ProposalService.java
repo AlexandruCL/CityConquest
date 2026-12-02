@@ -3,9 +3,11 @@ package cityconquest.mcp;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -40,33 +42,152 @@ class ProposalService {
         this.enabled = enabled;
     }
 
+    /** The ledger proposal type of each propose tool. */
+    static final Map<String, String> TYPES = Map.of(
+            "propose_sanction", "SANCTION", "propose_case_dismissal", "CASE_DISMISSAL",
+            "propose_capture_hold", "CAPTURE_HOLD", "propose_detector_rule", "DETECTOR_RULE",
+            "propose_hex_mask", "HEX_MASK", "propose_hex_weight", "HEX_WEIGHT");
+
+    /** Default threshold of each rule parameter W2 lets a proposal change; newValue stays within half to double (Alex, W3 D1). */
+    static final Map<String, Map<String, Double>> RULE_DEFAULTS = Map.of(
+            "TELEPORT", Map.of("teleportM", 1000.0, "teleportWithinMs", 30000.0, "accuracyGateM", 40.0),
+            "SPEED", Map.of("speedKmh", 20.0, "speedForMs", 60000.0),
+            "MOCK_FLAG", Map.of("mockPositions", 3.0),
+            "ACCURACY", Map.of("accuracyGateM", 40.0, "accuracyJumps", 3.0, "accuracyJumpM", 100.0),
+            "STEPS", Map.of("stepsMinDistanceM", 300.0, "stepLengthM", 0.75, "stepsShare", 0.25));
+
     JsonNode submit(McpApplication.Caller caller, String tool, JsonNode args) {
         String run = identifier(caller.runId());
-        Set<String> cases = ids(args.path("caseIds"), 50);
-        boolean sanction = tool.equals("propose_sanction");
-        Set<String> players = sanction ? ids(args.path("playerIds"), 10) : Set.of();
-        String rationale = text(args, "rationale", 2000);
-        String decision = sanction ? args.path("level").asText() : text(args, "pattern", 200);
+        String type = TYPES.get(tool);
+        if (type == null) throw new IllegalArgumentException("Unknown propose tool");
+        var proposal = json.createObjectNode().put("type", type);
+        Set<String> cases;
+        Set<String> players = Set.of();
+        Object decision;
+        switch (type) {
+            case "SANCTION" -> {
+                cases = ids(args.path("caseIds"), 50);
+                players = ids(args.path("playerIds"), 10);
+                decision = args.path("level").asText();
+                proposal.put("level", (String) decision).put("rationale", text(args, "rationale", 2000));
+                proposal.set("playerIds", json.valueToTree(players));
+                proposal.set("caseIds", json.valueToTree(cases));
+            }
+            case "CASE_DISMISSAL" -> {
+                cases = ids(args.path("caseIds"), 50);
+                decision = text(args, "pattern", 200);
+                proposal.put("pattern", (String) decision).put("rationale", text(args, "rationale", 2000));
+                proposal.set("caseIds", json.valueToTree(cases));
+            }
+            case "CAPTURE_HOLD" -> {
+                String player = identifier(args.path("playerId").asText(null));
+                String caseId = identifier(args.path("caseId").asText(null));
+                int minutes = integer(args, "minutes", 1, 10);
+                cases = Set.of(caseId);
+                players = Set.of(player);
+                decision = String.valueOf(minutes);
+                proposal.put("playerId", player).put("minutes", minutes).put("caseId", caseId)
+                        .put("rationale", optionalText(args, "rationale"));
+            }
+            case "DETECTOR_RULE" -> {
+                String rule = args.path("rule").asText();
+                String parameter = args.path("parameter").asText();
+                Double fallback = RULE_DEFAULTS.getOrDefault(rule, Map.of()).get(parameter);
+                if (fallback == null) throw new IllegalArgumentException("Rule " + rule + " has no parameter " + parameter);
+                double value = number(args, "newValue", fallback / 2, fallback * 2);
+                String zone = args.hasNonNull("zone") ? identifier(args.path("zone").asText()) : null;
+                cases = ids(args.path("evidence"), 50);
+                decision = String.join("|", rule, parameter, String.valueOf(value), zone == null ? "*" : zone);
+                proposal.put("rule", rule).put("parameter", parameter).put("newValue", value).put("zone", zone)
+                        .put("rationale", optionalText(args, "rationale"));
+                proposal.set("caseIds", json.valueToTree(cases));
+            }
+            case "HEX_MASK" -> {
+                Set<String> hexes = hexes(args.path("hexes"));
+                String reason = args.path("reason").asText();
+                if (!Set.of("TRANSIT", "UNSAFE", "PRIVATE").contains(reason)) throw new IllegalArgumentException("Invalid reason");
+                cases = ids(args.path("evidence"), 50);
+                decision = String.join("|", String.join(",", hexes), reason);
+                proposal.put("reason", reason);
+                proposal.set("hexes", json.valueToTree(hexes));
+                proposal.set("caseIds", json.valueToTree(cases));
+            }
+            default -> { // HEX_WEIGHT
+                Set<String> hexes = hexes(args.path("hexes"));
+                double weight = number(args, "weight", 0.25, 3);
+                Instant until = future(args, "until");
+                // Evidence is the weighted cells themselves or case IDs; only case IDs are read back from arena-query.
+                Set<String> evidence = ids(args.path("evidence"), 50);
+                cases = new TreeSet<>(evidence);
+                cases.removeIf(hexes::contains);
+                decision = String.join("|", String.join(",", hexes), String.valueOf(weight), until.toString());
+                proposal.put("weight", weight).put("until", until.toString());
+                proposal.set("hexes", json.valueToTree(hexes));
+                proposal.set("evidence", json.valueToTree(evidence));
+            }
+        }
         if (!enabled) throw new IllegalArgumentException("Ledger proposal API is disabled");
-        validateEvidence(caller, cases, players, sanction);
+        validateEvidence(caller, cases, players, !players.isEmpty());
 
-        String key = digest(json.writeValueAsString(List.of(tool, cases, players, decision)));
+        // The digest of the arguments holds the run budget; the caller's own key, when given, is the ledger's key.
+        String digest = digest(json.writeValueAsString(List.of(tool, cases, players, decision)));
+        String key = args.hasNonNull("dedupeKey") ? ledgerKey(args.path("dedupeKey").asText()) : digest;
         String budget = "cc:mcp:run:" + digest(caller.principal().getName() + ":" + run);
         // A retry reserves the same slot. The ledger must enforce Idempotency-Key durably.
-        if (!Long.valueOf(1).equals(redis.execute(RESERVE, List.of(budget), key))) {
+        if (!Long.valueOf(1).equals(redis.execute(RESERVE, List.of(budget), digest))) {
             throw new IllegalArgumentException("Run already submitted ten distinct proposals");
         }
-
-        var proposal = json.createObjectNode().put("type", sanction ? "SANCTION" : "CASE_DISMISSAL")
-                .put("rationale", rationale).put("dedupeKey", key);
-        proposal.set("caseIds", json.valueToTree(cases));
-        if (sanction) {
-            proposal.put("level", decision);
-            proposal.set("playerIds", json.valueToTree(players));
-        } else {
-            proposal.put("pattern", decision);
-        }
+        proposal.put("dedupeKey", key);
         return client.propose(caller, key, proposal);
+    }
+
+    /**
+     * The caller's dedupe_key in a form the ledger accepts today.
+     * shortcut: @ is sent as . and # as -, until W1 widens the ledger's dedupeKey pattern to take them.
+     */
+    static String ledgerKey(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9._:@#-]{1,200}")) throw new IllegalArgumentException("Invalid dedupeKey");
+        return key.replace('@', '.').replace('#', '-');
+    }
+
+    private static Set<String> hexes(JsonNode node) {
+        if (!node.isArray() || node.isEmpty() || node.size() > 30) throw new IllegalArgumentException("Invalid number of hexes");
+        Set<String> hexes = new TreeSet<>();
+        for (JsonNode hex : node) {
+            if (!hex.asText().matches("[0-9a-f]{15}") || !hexes.add(hex.asText())) throw new IllegalArgumentException("Invalid hex");
+        }
+        return hexes;
+    }
+
+    private static int integer(JsonNode args, String field, int min, int max) {
+        JsonNode value = args.path(field);
+        if (!value.isIntegralNumber() || value.asInt() < min || value.asInt() > max)
+            throw new IllegalArgumentException(field + " must be an integer in [" + min + "," + max + "]");
+        return value.asInt();
+    }
+
+    private static double number(JsonNode args, String field, double min, double max) {
+        JsonNode value = args.path(field);
+        if (!value.isNumber() || value.asDouble() < min || value.asDouble() > max)
+            throw new IllegalArgumentException(field + " must be in [" + min + "," + max + "]");
+        return value.asDouble();
+    }
+
+    private static Instant future(JsonNode args, String field) {
+        Instant value;
+        try {
+            value = Instant.parse(args.path(field).asText());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid " + field);
+        }
+        if (!value.isAfter(Instant.now())) throw new IllegalArgumentException(field + " must be in the future");
+        return value;
+    }
+
+    private static String optionalText(JsonNode args, String field) {
+        String value = args.path(field).asText("");
+        if (value.length() > 2000) throw new IllegalArgumentException("Invalid " + field);
+        return value;
     }
 
     private void validateEvidence(McpApplication.Caller caller, Set<String> cases, Set<String> players, boolean sanction) {

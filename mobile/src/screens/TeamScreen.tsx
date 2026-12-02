@@ -43,7 +43,7 @@ function Section<T>({ title, load, retry, children }: {
         <>
           <Text>Could not load.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-            <Text>Retry</Text>
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </>
       )}
@@ -110,5 +110,6 @@ const styles = StyleSheet.create({
   section: { gap: 4 },
   title: { fontSize: 18, fontWeight: '600' },
   mine: { fontWeight: '700' },
-  retry: { minHeight: 44, justifyContent: 'center' },
+  retry: { borderWidth: 1, borderColor: '#1F2937', borderRadius: 6, paddingVertical: 8, paddingHorizontal: 16, minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  retryText: { fontSize: 14 },
 });

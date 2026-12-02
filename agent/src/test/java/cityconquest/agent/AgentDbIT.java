@@ -108,20 +108,115 @@ class AgentDbIT {
         JsonNode created = json.readTree(response.body());
         String runId = created.get("runId").asString();
         assertThat(db.sql("SELECT status || '|' || case_count || '|' || dry_run FROM agent_run WHERE id = ?").param(runId)
-                .query(String.class).single()).isEqualTo("COMPLETED|3|false");
+                .query(String.class).single()).isEqualTo("COMPLETED|4|false");
         assertThat(db.sql("SELECT kind || ':' || coalesce(tool, '-') FROM agent_step WHERE run_id = ? ORDER BY seq")
                 .param(runId).query(String.class).list())
                 .containsExactly("GATHER:list_suspicion_cases", "GATHER:get_known_false_positive_zones",
-                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "VALIDATE:-",
-                        "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:-", "REPORT:-");
+                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-",
+                        "VALIDATE:-", "ACT:tools/list", "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:propose_case_dismissal",
+                        "ACT:propose_detector_rule", "ACT:propose_hex_mask", "ACT:propose_hex_weight", "ACT:-", "REPORT:-");
         assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
-                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21);
         assertThat(db.sql("SELECT dedupe_key FROM proposal_link WHERE run_id = ? ORDER BY dedupe_key").param(runId)
-                .query(String.class).list()).containsExactly("dismiss:ACCURACY@old_town:2026-12-09",
-                        "sanction:MOCK_FLAG+TELEPORT:2026-12-09");
+                .query(String.class).list()).containsExactlyInAnyOrder("sanction:TELEPORT_MOCK:2026-12-09",
+                        "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-09", "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09",
+                        "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09", "mask:TRANSIT_PASSENGER@tram_corridor:2026-12-09",
+                        "weight:DOMINANCE:2026-12-09");
         HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId)).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(json.readTree(get.body())).isEqualTo(created);
+    }
+
+    /** A second agent in live mode: gemini answers the given status, groq answers a valid Diagnosis; returns the run's id. */
+    private String liveRun(int geminiStatus, String day) throws Exception {
+        try (cityconquest.stub.LlmStub gemini = new cityconquest.stub.LlmStub(); cityconquest.stub.LlmStub groq = new cityconquest.stub.LlmStub()) {
+            gemini.status = geminiStatus;
+            String[] args = Stream.of("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.llm.mode=live",
+                    "--agent.llm.gemini.base-url=" + gemini.url(), "--agent.llm.gemini.api-key=k", "--agent.llm.gemini.model=gem",
+                    "--agent.llm.groq.base-url=" + groq.url(), "--agent.llm.groq.api-key=k", "--agent.llm.groq.model=grq",
+                    "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port"),
+                    "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                    "--spring.datasource.password=" + POSTGRES.getPassword()).toArray(String[]::new);
+            try (ConfigurableApplicationContext live = SpringApplication.run(AgentApplication.class, args)) {
+                int livePort = Integer.parseInt(live.getEnvironment().getProperty("local.server.port"));
+                HttpResponse<String> response = post(livePort, "{\"dryRun\":true,\"day\":\"" + day + "\"}");
+                assertThat(response.statusCode()).isEqualTo(201);
+                return json.readTree(response.body()).get("runId").asString();
+            }
+        }
+    }
+
+    private JsonNode trace(String runId) throws Exception {
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId + "/trace")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
+        return json.readTree(r.body());
+    }
+
+    @Test
+    void traceListsStepsInSeqOrder() throws Exception {
+        JsonNode created = json.readTree(run("2026-12-15", true).body());
+        String runId = created.get("runId").asString();
+
+        JsonNode trace = trace(runId);
+
+        assertThat(trace.get("runId").asString()).isEqualTo(runId);
+        assertThat(trace.get("traceId").asString()).isEqualTo(created.get("traceId").asString()).matches("[0-9a-f]{32}")
+                .isEqualTo(db.sql("SELECT trace_id FROM agent_run WHERE id = ?").param(runId).query(String.class).single());
+        JsonNode steps = trace.get("steps");
+        assertThat(steps).extracting(s -> s.get("seq").asInt())
+                .containsExactlyElementsOf(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list());
+        assertThat(steps).extracting(s -> s.get("kind").asString()).contains("GATHER", "DIAGNOSE", "VALIDATE", "ACT", "REPORT");
+        assertThat(steps.get(0).get("seq").asInt()).isEqualTo(1);
+        assertThat(steps.get(0).get("kind").asString()).isEqualTo("GATHER");
+        assertThat(steps.get(steps.size() - 1).get("kind").asString()).isEqualTo("REPORT");
+        assertThat(steps).allSatisfy(s -> assertThat(s.has("at")).isTrue());
+    }
+
+    @Test
+    void diagnoseStepCarriesProviderModelAndLatency() throws Exception {
+        String runId = liveRun(200, "2026-12-16");
+
+        JsonNode diagnose = null;
+        for (JsonNode s : trace(runId).get("steps")) {
+            if (s.get("kind").asString().equals("DIAGNOSE") && "gemini".equals(s.get("provider").asString())) {
+                diagnose = s;
+                break;
+            }
+        }
+
+        assertThat(diagnose).as("a gemini DIAGNOSE step").isNotNull();
+        assertThat(diagnose.get("model").asString()).isEqualTo("gem");
+        assertThat(diagnose.get("latencyMs").asInt()).isGreaterThanOrEqualTo(0);
+        assertThat(diagnose.get("tokensIn").asInt()).isEqualTo(10);
+        assertThat(diagnose.get("tokensOut").asInt()).isEqualTo(5);
+        assertThat(diagnose.get("error").isNull()).isTrue();
+        assertThat(diagnose.get("input").isArray()).isTrue();
+        assertThat(diagnose.get("input").get(0).has("role")).isTrue();
+        assertThat(diagnose.get("input").get(0).has("content")).isTrue();
+        assertThat(diagnose.get("output").asString()).contains("TELEPORT_MOCK");
+    }
+
+    @Test
+    void failedModelCallIsADiagnoseStepWithError() throws Exception {
+        String runId = liveRun(429, "2026-12-17");
+
+        assertThat(db.sql("SELECT error FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'gemini'").param(runId)
+                .query(String.class).list()).hasSize(1).allSatisfy(e -> assertThat(e).contains("429"));
+        assertThat(db.sql("SELECT output IS NULL FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'gemini'").param(runId)
+                .query(Boolean.class).single()).isTrue();
+        assertThat(db.sql("SELECT count(*) FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'groq' AND error IS NULL").param(runId)
+                .query(Integer.class).single()).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void unknownRunTraceIs404() throws Exception {
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/run_nope/trace")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(r.statusCode()).isEqualTo(404);
+        assertThat(r.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith("application/problem+json"));
+        assertThat(json.readTree(r.body()).get("detail").asString()).isEqualTo("Run run_nope not found");
     }
 
     @Test
@@ -129,19 +224,22 @@ class AgentDbIT {
         JsonNode first = json.readTree(run("2026-12-10", false).body());
         JsonNode second = json.readTree(run("2026-12-10", false).body());
 
-        assertThat(first.get("proposals")).hasSize(2);
+        assertThat(first.get("proposals")).hasSize(6);
         assertThat(second.get("proposals")).isEmpty();
-        assertThat(second.get("skipped")).extracting(JsonNode::asString)
-                .containsExactlyInAnyOrder("sanction:MOCK_FLAG+TELEPORT:2026-12-10", "dismiss:ACCURACY@old_town:2026-12-10");
-        assertThat(second.get("summary").asString()).isEqualTo("3 cases, 0 proposals, 1 unclear, 2 skipped");
-        assertThat(count("proposal_link")).isEqualTo(2);
+        assertThat(second.get("skipped")).extracting(s -> s.get("dedupeKey").asString()).containsExactlyInAnyOrder(
+                "sanction:TELEPORT_MOCK:2026-12-10", "dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-10",
+                "dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-10", "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-10",
+                "mask:TRANSIT_PASSENGER@tram_corridor:2026-12-10", "weight:DOMINANCE:2026-12-10");
+        assertThat(second.get("skipped")).extracting(s -> s.get("reason").asString()).containsOnly("linked");
+        assertThat(second.get("summary").asString()).isEqualTo("4 cases, 0 proposals, 1 unclear, 6 skipped");
+        assertThat(count("proposal_link")).isEqualTo(6);
     }
 
     @Test
     void dryRunStoresNoLinks() throws Exception {
         JsonNode dry = json.readTree(run("2026-12-11", true).body());
 
-        assertThat(dry.get("proposals")).hasSize(2);
+        assertThat(dry.get("proposals")).hasSize(6);
         assertThat(count("proposal_link")).isZero();
         assertThat(count("agent_run")).isEqualTo(1);
         // A later real run for the same day is not skipped.

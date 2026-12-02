@@ -221,3 +221,12 @@ test('aPolygonWhoseFillChangesMountsAgainWithTheNewFill', async () => {
   await firstFix();
   expect(mockPolygonMountFills.some((f) => f !== 'transparent')).toBe(true);
 });
+
+test('alertFramesArePassedUp', async () => {
+  const onAlert = jest.fn();
+  await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} onAlert={onAlert} />);
+  await firstFix();
+  const frame = { type: 'alert', kind: 'CAPTURE_REVERTED', h3: '891ec2a1d23ffff', owner: 'RED' };
+  await act(async () => connectMock.mock.calls[0][2].onAlert(frame));
+  expect(onAlert).toHaveBeenCalledWith(frame);
+});

@@ -18,7 +18,7 @@ export type Case = {
 };
 export type Proposal = {
   proposalId: string; status: string; rationale?: string; outcome: unknown;
-  caseIds?: string[]; playerIds?: string[]; level?: string;
+  caseIds?: string[]; playerIds?: string[]; level?: string; occurredAt?: string;
 };
 export type DeadLetter = { id: string; topic: string; key?: string; receivedAt: string; payload?: string; error?: string };
 export type Dominance = { h3: string; timeShare: Partial<Record<Team, number>>; visits: number; captures: number };

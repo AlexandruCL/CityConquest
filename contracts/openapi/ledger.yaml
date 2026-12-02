@@ -377,11 +377,11 @@ components:
             sanctions:
               type: array
               description: >-
-                Active sanctions and those that ended in the last 30 days, newest startsAt first; [] when none.
-                A WARN has endsAt null and is listed for 30 days after startsAt. SHADOW_FLAG is never listed.
+                Active sanctions plus those that ended in the last 30 days, newest startsAt first. SHADOW_FLAG is never
+                listed. [] when none; a WARN (endsAt null) is listed for 30 days after startsAt.
               items:
-                $ref: '#/components/schemas/Sanction'
-    Sanction:
+                $ref: '#/components/schemas/PlayerSanction'
+    PlayerSanction:
       type: object
       required: [level, startsAt, endsAt, proposalId]
       properties:
@@ -394,7 +394,7 @@ components:
         endsAt:
           type: [string, 'null']
           format: date-time
-          description: null for a WARN.
+          description: Null for WARN.
         proposalId:
           type: string
           description: prop_<uuid>, the proposal that created the sanction.

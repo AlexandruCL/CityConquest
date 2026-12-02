@@ -1,6 +1,6 @@
 # W4 Read side + Console
 
-**Owner:** _TBD_
+**Owner:** Capa; from Week 3 Day 1 (Wednesday 2 December 2026), Alex takes over every open W4 item (`alex/week_3/w4_takeover_prompt.md`)
 **Primary services:** `arena-query` (WebFlux, Redis), web console, `arena-mcp`
 **Secondary duty:** OpenAPI and AsyncAPI quality
 
@@ -53,6 +53,8 @@ H10 (Week 3).
 - Review everyone's OpenAPI / AsyncAPI docs: Weeks 1-4, final check Week 4.
 - **Write the final report / compliance slide** (all review): Week 4.
 - Daily standup, Friday integration demo.
+
+> From W5/W4 takeover (Week 3): W1 is asked for ledger proposal types `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` and a `dedupeKey` pattern with `@` and `#`; W2 for `fairplay.yaml`, the gateway's REST OpenAPI and case `hexes`. Until each lands, `arena-mcp` hides the tool (`LEDGER_PROPOSAL_TYPES`) or rewrites the key.
 
 ## Cut line items that touch you
 

@@ -53,17 +53,9 @@ class ReadModels {
             """;
 
     static final String PROPOSALS = """
-            SELECT (COALESCE(created.body, '{}'::jsonb) || state.body)::text AS body
-            FROM arena_read.latest state
-            LEFT JOIN LATERAL (
-              SELECT body FROM arena_read.fact creation
-              WHERE creation.kind = 'proposal' AND creation.aggregate_id = state.aggregate_id
-                AND creation.body->>'type' = 'ProposalCreated'
-              ORDER BY creation.version LIMIT 1
-            ) created ON true
-            WHERE state.kind = 'proposal' AND state.occurred_at >= :start
-              AND (:status = '' OR state.body->>'status' = :status)
-            ORDER BY state.occurred_at DESC, state.aggregate_id LIMIT :limit OFFSET :offset
+            SELECT body::text AS body FROM arena_read.proposal_view
+            WHERE occurred_at >= :start AND (:status = '' OR body->>'status' = :status)
+            ORDER BY occurred_at DESC, proposal_id LIMIT :limit OFFSET :offset
             """;
 
     static final String DOMINANCE = """

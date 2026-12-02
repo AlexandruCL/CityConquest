@@ -12,14 +12,14 @@ import { TEAM_COLOURS } from '../teams';
 import { Banner } from '../components/Banner';
 import { SafetyOverlay } from '../components/SafetyOverlay';
 import { INITIAL_SAFETY, nextSafety, overlaySpeedKmh, type TimedFix } from '../safety';
-import type { Fix as GatewayFix, GatewayStatus, HexProgress, HexState, Player, TeamId } from '../types';
+import type { Fix as GatewayFix, GatewayStatus, HexProgress, HexState, PlayAlert, Player, TeamId } from '../types';
 
 const GREY = '#9E9E9E';
 const ALPHA_35 = '59';
 
 type Fix = { latitude: number; longitude: number };
 
-export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: HexProgress) => void }) {
+export function PlayScreen({ player, onFrame, onAlert, onStatus }: { player: Player; onFrame?: (f: HexProgress) => void; onAlert?: (a: PlayAlert) => void; onStatus?: (s: GatewayStatus) => void }) {
   const [fix, setFix] = useState<Fix | null>(null);
   const [hexes, setHexes] = useState<HexState[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -52,7 +52,11 @@ export function PlayScreen({ player, onFrame }: { player: Player; onFrame?: (f: 
 
   useEffect(() => {
     const g = connectGateway(config.gatewayWsUrl, player.playerId, {
-      onStatus: setStatus,
+      onStatus: (s) => {
+        setStatus(s);
+        onStatus?.(s);
+      },
+      onAlert: (a) => onAlert?.(a),
       onHexProgress: (f) => {
         setFrame(f);
         onFrame?.(f);

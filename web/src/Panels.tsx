@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { query, request, useApi, utcDay } from './api';
 import type { Case, DeadLetter, Dominance, Proposal, Quality, Score } from './types';
 import { colors, teams } from './types';
@@ -90,6 +90,7 @@ function Proposals({ token, revision, refresh }: Props) {
   const [busy, setBusy] = useState(false);
   const [decided, setDecided] = useState<string[]>([]);
   const rows = useApi<Proposal[]>(query('proposals', { status, offset }), token, revision);
+  const quality = useDayQuality(rows.data, token, revision);
 
   async function decide(id: string, action: 'approve' | 'reject') {
     setBusy(true);
@@ -111,13 +112,14 @@ function Proposals({ token, revision, refresh }: Props) {
     {!proposalsEnabled && <p className="feedback">Ledger proposal actions are unavailable in this deployment.</p>}
     {message && <p className="feedback" role="status">{message}</p>}
     <Feedback {...rows} empty={!rows.data?.length}>
-      <div className="table-scroll"><table><thead><tr><th>Proposal</th><th>Status</th><th>Evidence</th>
+      <div className="table-scroll"><table><thead><tr><th>Proposal</th><th>Status</th><th>Evidence</th><th>Detector quality</th>
         {proposalsEnabled && <th>Decision</th>}</tr></thead><tbody>
         {rows.data?.map(row => <tr key={row.proposalId}><td><strong>{row.proposalId}</strong>
           {row.rationale && <div>{row.rationale}</div>}{row.level && <div>{row.level}</div>}</td>
           <td><Status value={row.status} />{row.outcome != null && <div>{typeof row.outcome === 'string' ? row.outcome : JSON.stringify(row.outcome)}</div>}</td>
           <td>{row.caseIds?.length ? <div className="actions">{row.caseIds.map(id =>
             <button type="button" key={id} className="link" onClick={() => selectEvidence(id)}>{id}</button>)}</div> : '—'}</td>
+          <td><DayQuality value={row.occurredAt ? quality[row.occurredAt.slice(0, 10)] : undefined} /></td>
           {proposalsEnabled && <td>{row.status === 'PENDING' && <div className="actions">
             <button type="button" disabled={busy || decided.includes(row.proposalId)} onClick={() => void decide(row.proposalId, 'approve')}>Approve</button>
             <button type="button" disabled={busy || decided.includes(row.proposalId)} onClick={() => void decide(row.proposalId, 'reject')}>Reject</button>
@@ -127,6 +129,28 @@ function Proposals({ token, revision, refresh }: Props) {
     <Pager offset={offset} hasNext={rows.data?.length === 50} onChange={setOffset} />
     {evidence && <CaseEvidence id={evidence} token={token} revision={revision} />}
   </>;
+}
+
+/** Detector quality for the UTC day of each listed proposal, one request per distinct day. */
+function useDayQuality(rows: Proposal[] | undefined, token: string, revision: number) {
+  const [byDay, setByDay] = useState<Record<string, Quality | 'error'>>({});
+  const days = [...new Set((rows ?? []).flatMap(row => row.occurredAt ? [row.occurredAt.slice(0, 10)] : []))].sort().join(',');
+  useEffect(() => {
+    if (!days) return;
+    const controller = new AbortController();
+    void Promise.all(days.split(',').map(day => request<Quality>(query('detector/quality', { from: day, to: day }), token, controller.signal)
+      .then(value => [day, value] as const, () => [day, 'error'] as const)))
+      .then(entries => { if (!controller.signal.aborted) setByDay(Object.fromEntries(entries)); });
+    return () => controller.abort();
+  }, [days, token, revision]);
+  return byDay;
+}
+
+function DayQuality({ value }: { value: Quality | 'error' | undefined }) {
+  if (value === undefined) return <span>Loading</span>;
+  if (value === 'error') return <span>Unavailable</span>;
+  if (!value.labeled) return <span>No labels for this day</span>;
+  return <span>Precision {percent(value.precision)}, recall {percent(value.recall)}</span>;
 }
 
 export function Operations(props: Props) {

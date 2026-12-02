@@ -1,17 +1,17 @@
-# DRAFT until the v1 freeze at the workshop. Week 2 covers the two run endpoints (built, rule-only loop, no model call); the trace is planned.
+# DRAFT until the v1 freeze at the workshop. Week 3: the model diagnoses each cluster (provider chain or recorded replies), five proposal types, and the trace.
 openapi: 3.1.0
 info:
   title: agent API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: >-
     HTTP surface of the fair-play steward agent. Errors are application/problem+json (RFC 9457).
     The endpoints carry no auth until Keycloak lands. Runs, steps and proposal links are stored in agentdb.
+    Every MCP request of a run carries X-Agent-Run-Id and a W3C traceparent "00-<traceId>-<new span ID>-01";
+    the run's log lines carry runId and traceId.
 servers:
   - url: http://localhost:8091
 tags:
   - name: runs
-  - name: planned
-    description: Listed from design section 3.8, not built yet, no schemas.
 security: []
 paths:
   /v1/runs:
@@ -19,8 +19,9 @@ paths:
       tags: [runs]
       operationId: createRun
       summary: >-
-        Run the rule-only loop for one day: gather the MCP reads, group cases by rule hits, validate,
-        then propose (skipped on a dry run) and report. One run at a time.
+        Run the steward for one day: gather the MCP reads, pre-group cases into clusters by pattern and zone,
+        diagnose each cluster (LLM_MODE recorded, live or rule-only), validate, then propose (skipped on a dry run)
+        and report. One run at a time.
       requestBody:
         required: true
         content:
@@ -48,7 +49,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '502':
           description: >-
-            A gather read failed or missed the 20 s deadline. Detail "MCP server unavailable";
+            A gather read or tools/list failed, or a gather read missed the 20 s deadline. Detail "MCP server unavailable";
             the run is stored with status FAILED and the lease is released.
           content:
             application/problem+json:
@@ -68,7 +69,7 @@ paths:
       responses:
         '200':
           description: >-
-            The run, as POST /v1/runs returned it. A run still RUNNING has empty proposals, unclear and skipped.
+            The run, as POST /v1/runs returned it. A run still RUNNING has empty clusters, proposals, unclear and skipped.
           content:
             application/json:
               schema:
@@ -81,8 +82,28 @@ paths:
                 $ref: '#/components/schemas/Problem'
   /v1/runs/{id}/trace:
     get:
-      tags: [planned]
-      summary: The trace of a run.
+      tags: [runs]
+      operationId: getRunTrace
+      summary: The steps of a run in seq order, with every model call as a DIAGNOSE step.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The run's trace ID and steps. A run still RUNNING lists the steps stored so far.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trace'
+        '404':
+          description: No run with this id. Detail "Run <id> not found".
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   responses:
     Problem400:
@@ -100,19 +121,25 @@ components:
           type: boolean
           description: >-
             true runs every step except the propose calls and writes no proposal link; false also calls
-            propose_sanction and propose_case_dismissal.
+            the propose tools (sanction, case dismissal, detector rule, hex mask, hex weight).
         day:
           type: string
           format: date
           description: The day whose suspicion cases are reviewed (YYYY-MM-DD). Default yesterday in UTC.
     Run:
       type: object
-      required: [runId, status, dryRun, day, caseCount, proposals, unclear, skipped, summary]
+      required: [runId, traceId, status, dryRun, day, caseCount, clusters, proposals, unclear, skipped, summary]
       properties:
         runId:
           type: string
           description: '"run_" followed by a UUID.'
           pattern: '^run_'
+        traceId:
+          type: [string, 'null']
+          description: >-
+            W3C trace ID of the run (32 lowercase hex, random), stored in agent_run.trace_id and sent in the traceparent
+            of every MCP request of the run. null only on runs stored before 0.3.0.
+          pattern: '^[0-9a-f]{32}$'
         status:
           type: string
           enum: [RUNNING, COMPLETED, FAILED]
@@ -125,9 +152,17 @@ components:
           type: integer
           minimum: 0
           description: Number of cases list_suspicion_cases returned for the day.
+        clusters:
+          type: array
+          description: >-
+            The pre-grouped clusters in first-case order, then DOMINANCE (hexes where one team's timeShare is above 0.90),
+            each with the verdict and action of its diagnosis and the provider that gave them.
+          items:
+            $ref: '#/components/schemas/ClusterVerdict'
         proposals:
           type: array
           maxItems: 8
+          description: In proposal order (sanctions, dismissals, rules, masks, weights), at most 8.
           items:
             $ref: '#/components/schemas/Proposal'
         unclear:
@@ -137,45 +172,121 @@ components:
             type: string
         skipped:
           type: array
-          description: >-
-            Dedupe keys already in proposal_link, so not proposed again. A dry run reports them too.
+          description: Proposals not filed, with the reason. A dry run reports them too.
           items:
-            type: string
+            $ref: '#/components/schemas/Skipped'
         summary:
           type: string
           description: '"<n> cases, <p> proposals, <u> unclear, <s> skipped"; "MCP server unavailable" on a FAILED run.'
       example:
-        runId: run_3f2c9a1e-5b7d-4c1a-9e8f-2d6b4a7c0e11
+        runId: run_7e189f93-9197-4ecf-9ef0-ef21456a125e
+        traceId: 2cff36f688fa402f8451c2cf5005711d
         status: COMPLETED
         dryRun: true
         day: '2026-12-09'
-        caseCount: 3
+        caseCount: 4
+        clusters:
+          - {pattern: TELEPORT_MOCK, zone: null, caseIds: [case_0193c8a1], verdict: LIKELY_CHEATING, action: SANCTION, provider: recorded}
+          - {pattern: SPEED_CAPTURE, zone: null, caseIds: [case_0193c8b7], verdict: UNCLEAR, action: NONE, provider: recorded}
+          - {pattern: TRANSIT_PASSENGER, zone: tram_corridor, caseIds: [case_0193c8d4], verdict: LIKELY_FALSE_POSITIVE,
+             action: DISMISS_AND_MASK, provider: recorded}
+          - {pattern: OLD_TOWN_MULTIPATH, zone: old_town, caseIds: [case_0193c8c2], verdict: LIKELY_FALSE_POSITIVE,
+             action: DISMISS_AND_RULE, provider: recorded}
+          - {pattern: DOMINANCE, zone: null, caseIds: [], verdict: LIKELY_FALSE_POSITIVE, action: WEIGHT, provider: recorded}
         proposals:
           - tool: propose_sanction
-            dedupeKey: sanction:MOCK_FLAG+TELEPORT:2026-12-09
+            dedupeKey: sanction:TELEPORT_MOCK:2026-12-09
             caseIds: [case_0193c8a1]
             playerIds: [pl_0417]
             level: SUSPEND_24H
+            args: {playerIds: [pl_0417], level: SUSPEND_24H, caseIds: [case_0193c8a1]}
+            rationale: Every case pairs a teleport jump with the mock-location flag, which honest GPS does not produce.
+            provider: recorded
             proposalId: null
           - tool: propose_case_dismissal
-            dedupeKey: dismiss:ACCURACY@old_town:2026-12-09
+            dedupeKey: dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-09
+            caseIds: [case_0193c8d4]
+            playerIds: [pl_0581]
+            pattern: TRANSIT_PASSENGER
+            args: {caseIds: [case_0193c8d4], pattern: TRANSIT_PASSENGER}
+            rationale: Speed without steps inside the known tram corridor matches a passenger on public transit.
+            provider: recorded
+            proposalId: null
+          - tool: propose_case_dismissal
+            dedupeKey: dismiss:OLD_TOWN_MULTIPATH@old_town:2026-12-09
             caseIds: [case_0193c8c2]
             playerIds: [pl_0733]
-            pattern: ACCURACY@old_town
+            pattern: OLD_TOWN_MULTIPATH
+            args: {caseIds: [case_0193c8c2], pattern: OLD_TOWN_MULTIPATH}
+            rationale: Poor accuracy inside the old town matches GPS multipath between tall buildings.
+            provider: recorded
+            proposalId: null
+          - tool: propose_detector_rule
+            dedupeKey: rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09
+            caseIds: [case_0193c8c2]
+            playerIds: [pl_0733]
+            args: {rule: TELEPORT, parameter: accuracyGateM, newValue: 30, zone: old_town, evidence: [case_0193c8c2]}
+            rationale: Poor accuracy inside the old town matches GPS multipath between tall buildings.
+            provider: recorded
+            proposalId: null
+          - tool: propose_hex_mask
+            dedupeKey: mask:TRANSIT_PASSENGER@tram_corridor:2026-12-09
+            caseIds: [case_0193c8d4]
+            playerIds: [pl_0581]
+            args: {hexes: [891ec2a1d2bffff, 891ec2a1d2fffff], reason: TRANSIT, evidence: [case_0193c8d4]}
+            rationale: Speed without steps inside the known tram corridor matches a passenger on public transit.
+            provider: recorded
+            proposalId: null
+          - tool: propose_hex_weight
+            dedupeKey: weight:DOMINANCE:2026-12-09
+            caseIds: []
+            playerIds: []
+            args: {hexes: [891ec2a1d23ffff], weight: 0.5, until: '2027-02-01T00:00:00Z', evidence: [891ec2a1d23ffff]}
+            rationale: One team holding these hexes most of the week points to an uncontested area, not to cheating.
+            provider: recorded
             proposalId: null
         unclear: [case_0193c8b7]
         skipped: []
-        summary: 3 cases, 2 proposals, 1 unclear, 0 skipped
+        summary: 4 cases, 6 proposals, 1 unclear, 0 skipped
+    ClusterVerdict:
+      type: object
+      required: [pattern, zone, caseIds, verdict, action, provider]
+      properties:
+        pattern:
+          type: string
+          enum: [TELEPORT_MOCK, SPEED_CAPTURE, TRANSIT_PASSENGER, OLD_TOWN_MULTIPATH, DOMINANCE, MIXED]
+        zone:
+          type: [string, 'null']
+          description: The known false-positive zone; only on TRANSIT_PASSENGER and OLD_TOWN_MULTIPATH clusters.
+        caseIds:
+          type: array
+          description: The cluster's cases; empty on DOMINANCE.
+          items:
+            type: string
+        verdict:
+          type: string
+          enum: [LIKELY_CHEATING, LIKELY_FALSE_POSITIVE, UNCLEAR]
+        action:
+          type: string
+          enum: [SANCTION, DISMISS, DISMISS_AND_MASK, DISMISS_AND_RULE, WEIGHT, NONE]
+        provider:
+          type: string
+          description: >-
+            Who gave the verdict: a provider of the chain (LLM_MODE live), recorded (LLM_MODE recorded) or rule-only
+            (LLM_MODE rule-only, a MIXED cluster, or every provider failed).
+          enum: [gemini, groq, github, ollama, recorded, rule-only]
     Proposal:
       type: object
-      required: [tool, dedupeKey, caseIds, playerIds, proposalId]
+      required: [tool, dedupeKey, caseIds, playerIds, args, rationale, provider, proposalId]
       properties:
         tool:
           type: string
-          enum: [propose_sanction, propose_case_dismissal]
+          enum: [propose_sanction, propose_case_dismissal, propose_detector_rule, propose_hex_mask, propose_hex_weight]
         dedupeKey:
           type: string
-          description: '"sanction:<pattern>:<day>" or "dismiss:<pattern>:<day>".'
+          description: >-
+            "<action>:<pattern>[@<zone>]:<day>[#<batch>]", action sanction, dismiss, rule, mask or weight; @<zone> when the
+            cluster has a zone; #2, #3 on the second and later batches (10 players per sanction, 50 cases per dismissal).
         caseIds:
           type: array
           items:
@@ -186,16 +297,110 @@ components:
             type: string
         level:
           type: string
-          description: Sanction level (SUSPEND_24H, WARN); present on propose_sanction only.
+          enum: [SUSPEND_24H, WARN]
+          description: Sanction level; present on propose_sanction only.
         pattern:
           type: string
-          description: '"<rule hits>@<zone>"; present on propose_case_dismissal only.'
+          description: The cluster's pattern name, without zone; present on propose_case_dismissal only.
+        args:
+          type: object
+          description: >-
+            The tool arguments sent (on a dry run, the ones that would be sent), without rationale. Each tool's input
+            schema is in contracts/mcp/tools.json.
+          additionalProperties: true
+        rationale:
+          type: [string, 'null']
+          description: >-
+            The model's (or the rule-only) rationale, at most 500 characters; sent as the tool's rationale where the tool
+            takes one (propose_sanction, propose_case_dismissal).
+          maxLength: 500
+        provider:
+          type: string
+          description: The provider of the cluster's verdict, as ClusterVerdict.provider.
+          enum: [gemini, groq, github, ollama, recorded, rule-only]
         proposalId:
           type: [string, 'null']
           description: The MCP server's proposal ID; null on a dry run or when the propose call failed.
         error:
           type: string
           description: Why the propose call failed; absent otherwise.
+    Skipped:
+      type: object
+      required: [dedupeKey, reason]
+      properties:
+        dedupeKey:
+          type: string
+        reason:
+          type: string
+          description: >-
+            linked: the key is in proposal_link (filed by an earlier run). duplicate: a PENDING, APPROVED or APPLIED
+            proposal in list_proposals has the same dedupeKey or any of the same case IDs. repeat: a REJECTED proposal of
+            the same type from the 14 days before the day, on the same pattern or (sanction) any of the same players.
+            tool not offered: tools/list lacks the tool. no hexes: a mask whose cases carry no hexes. over limit: a rule,
+            mask or weight past the 8 proposals of a run.
+          enum: [linked, duplicate, repeat, tool not offered, no hexes, over limit]
+    Trace:
+      type: object
+      required: [runId, traceId, steps]
+      properties:
+        runId:
+          type: string
+        traceId:
+          type: [string, 'null']
+          description: As Run.traceId.
+        steps:
+          type: array
+          description: In seq order.
+          items:
+            $ref: '#/components/schemas/Step'
+    Step:
+      type: object
+      description: >-
+        One row of agent_step. provider, model, latencyMs, tokensIn, tokensOut and error are set on DIAGNOSE steps only.
+      required: [seq, kind, tool, provider, model, input, output, latencyMs, tokensIn, tokensOut, error, at]
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          description: >-
+            GATHER (one per MCP read, then the counts), GROUP (the clusters), DIAGNOSE (one per model call, failed ones
+            included, and one per rule-only verdict), VALIDATE, ACT (tools/list, each propose call, then the result),
+            REPORT.
+          enum: [GATHER, GROUP, DIAGNOSE, VALIDATE, ACT, REPORT]
+        tool:
+          type: [string, 'null']
+          description: The MCP tool (or tools/list) the step called; null otherwise.
+        provider:
+          type: [string, 'null']
+          enum: [gemini, groq, github, ollama, recorded, rule-only, null]
+        model:
+          type: [string, 'null']
+          description: The model ID sent to the provider ("recorded" for recorded replies); null on a rule-only verdict.
+        input:
+          description: >-
+            The tool arguments; on a DIAGNOSE model call the messages sent ([{role, content}], system then user); on a
+            rule-only verdict {cluster, ask}.
+        output:
+          description: >-
+            The tool's answer; on a DIAGNOSE model call the raw reply text (null when the call failed); on a rule-only
+            verdict the diagnosis.
+        latencyMs:
+          type: [integer, 'null']
+          minimum: 0
+        tokensIn:
+          type: [integer, 'null']
+          minimum: 0
+        tokensOut:
+          type: [integer, 'null']
+          minimum: 0
+        error:
+          type: [string, 'null']
+          description: Why the model call failed or its reply was refused (HTTP status, timeout, schema).
+        at:
+          type: string
+          format: date-time
     Problem:
       type: object
       description: Spring ProblemDetail body.
