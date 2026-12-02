@@ -40,6 +40,7 @@ public class OutboxRelay implements SmartLifecycle {
     private final KafkaProperties kafkaProperties;
     private final long pollMs;
     private final int batchSize;
+    private final boolean enabled;
 
     private volatile boolean running;
     private Thread thread;
@@ -49,7 +50,9 @@ public class OutboxRelay implements SmartLifecycle {
 
     OutboxRelay(DataSource dataSource, JdbcClient jdbc, KafkaProperties kafkaProperties,
                 @Value("${ledger.relay.poll-interval-ms}") long pollMs,
-                @Value("${ledger.relay.batch-size}") int batchSize) {
+                @Value("${ledger.relay.batch-size}") int batchSize,
+                @Value("${ledger.relay.enabled}") boolean enabled) {
+        this.enabled = enabled;
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.kafkaProperties = kafkaProperties;
@@ -59,6 +62,10 @@ public class OutboxRelay implements SmartLifecycle {
 
     @Override
     public void start() {
+        if (!enabled) {
+            log.info("outbox relay disabled (ledger.relay.enabled=false): no polling, no lock, no sends");
+            return; // no thread, so stop() finds nothing to release
+        }
         running = true;
         thread = new Thread(this::loop, "outbox-relay");
         thread.start(); // returns at once: start-up never waits for the database or the broker

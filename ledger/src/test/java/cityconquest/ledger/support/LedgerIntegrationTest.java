@@ -60,6 +60,15 @@ public abstract class LedgerIntegrationTest {
         return REDPANDA.getBootstrapServers();
     }
 
+    /** The shared containers for tests without a Spring context (OutboxCrashIT); the first call starts them. */
+    public static PostgreSQLContainer sharedPostgres() {
+        return POSTGRES;
+    }
+
+    public static RedpandaContainer sharedRedpanda() {
+        return REDPANDA;
+    }
+
     /** Payloads of the outbox rows of one type, oldest first. */
     protected List<JsonNode> outbox(String type) {
         return jdbc.sql("SELECT payload::text FROM domain_event WHERE type = :t ORDER BY seq").param("t", type)
