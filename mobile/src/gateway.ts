@@ -11,8 +11,8 @@ export type GatewayDeps = {
   addNetworkListener?: (cb: (state: { isConnected?: boolean }) => void) => { remove(): void };
 };
 
-export const BACKOFF_BASE_MS = 1000;
-export const BACKOFF_CAP_MS = 30000;
+export const RECONNECT_MIN_S = 1;
+export const RECONNECT_CAP_S = 30;
 
 export function connectGateway(
   url: string,
@@ -47,7 +47,7 @@ export function connectGateway(
       }
       if (closed) return;
       handlers.onStatus('disconnected');
-      retry = setTimeout(open, Math.floor(random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt)));
+      retry = setTimeout(open, Math.round(1000 * (RECONNECT_MIN_S + random() * (Math.min(RECONNECT_CAP_S, 2 + attempt / 2) - RECONNECT_MIN_S))));
       attempt++;
     };
     dropCurrent = () => {
