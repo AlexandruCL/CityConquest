@@ -2,6 +2,8 @@ package cityconquest.ledger.kafka;
 
 import cityconquest.ledger.capture.CaptureCommand;
 import cityconquest.ledger.capture.CaptureService;
+import cityconquest.ledger.hex.HexService;
+import cityconquest.ledger.hex.ResyncHex;
 import cityconquest.ledger.points.AwardTeamPoints;
 import cityconquest.ledger.points.PointsService;
 import org.slf4j.Logger;
@@ -19,9 +21,12 @@ public class CommandListener {
     private final PointsService points;
     private final JsonMapper json;
 
-    CommandListener(CaptureService captures, PointsService points, JsonMapper json) {
+    private final HexService hexes;
+
+    CommandListener(CaptureService captures, PointsService points, HexService hexes, JsonMapper json) {
         this.captures = captures;
         this.points = points;
+        this.hexes = hexes;
         this.json = json;
     }
 
@@ -33,6 +38,7 @@ public class CommandListener {
         switch (type) {
             case "CaptureCompleted" -> captures.capture(json.treeToValue(tree, CaptureCommand.class));
             case "AwardTeamPoints" -> points.award(json.treeToValue(tree, AwardTeamPoints.class));
+            case "ResyncHex" -> hexes.resync(json.treeToValue(tree, ResyncHex.class));
             default -> log.warn("skipping command of type {}", type);
         }
     }
