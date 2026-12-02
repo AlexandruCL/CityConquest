@@ -113,6 +113,22 @@ The owner's answers only.
 | W2 D1 | `cc-agent` keeps the default role (`PLAYER`); `cc-console` gets `webOrigins` `http://localhost:5173` only when the console logs in through Keycloak | Ionut accepted the recommendation |
 | W2 D1 | To Week 4: `POST /v1/matches/{id}/start` and `/stop` if the demo needs them, after the team agrees; `ProposalExpired` for a `PENDING` proposal older than 7 days; W4 adds `propose_capture_hold` with its Week 4 propose tools | Ionut accepted the recommendation |
 | W2 D1 | Ionut changed his mind: W1 makes the `JsonTest` change itself on `w1/keycloak` (PR #21), and Fabi reviews it | Ionut: "Make the change for fabi, i ll let him know" |
+| W3 D1 | The Week 3 prompt is approved as written, including its "Smaller values" table | Ionut: "implement ionut/week_3/week_3_prompt.md" |
+| W3 D1 | All four sanction levels fence: a contributor whose `sanction_version` is newer than the engine's value does not count | Ionut accepted the recommendation; follows design §3.4 and the engine's handling of `PlayerSanctioned` |
+| W3 D1 | A capture keeps its remaining contributors; with none left it is refused (`CaptureRejected` `SANCTIONED`), `owner_version` + 1 with the owner unchanged, and a `HexOwner` | Ionut accepted the recommendation; the engine waits for a newer owner record after any reject |
+| W3 D1 | A contributor with no `player` row counts as version 0 and not held | Ionut accepted the recommendation; keeps the 65 ITs and fixtures unchanged |
+| W3 D1 | The revert saga runs in the approve transaction; captures lock contributor rows `FOR SHARE`; a reverted capture restores `from_team` with a new version only if it is still the hex's latest | Ionut accepted the recommendation |
+| W3 D1 | A capture hold active at `engineTs` fences that player at capture time only; a hold never reverts | Ionut accepted the recommendation |
+| W3 D1 | Week 3 builds mask, unmask and weight operations with `HexMasked`, `HexWeightChanged` and `HexOwner`, each raising `owner_version`; the proposal types stay in Week 4 | Ionut accepted the recommendation; W3's `commandId` ask and arena-query's version gate |
+| W3 D1 | Hex weight stays an integer (0 to 10) with no `until`; the difference with W5's `propose_hex_weight` is settled before Week 4 | Ionut accepted the recommendation |
+| W3 D1 | `OutboxCrashIT` kills a child JVM running the built jar: exactly once after a kill before publish; no loss and duplicates within one batch after a kill while publishing; no Kafka transactions | Ionut accepted the recommendation; the relay is at-least-once |
+| W3 D1 | `ResyncHex` is built minimally (`type`, `commandId`, `h3`, `region`); the ledger writes the hex's current `HexOwner` again | Ionut accepted the recommendation |
+| W3 D1 | `GET /internal/hexes/{h3}` is open to any authenticated caller; unknown hex → 200 with defaults; malformed H3 → 400 | Ionut accepted the recommendation |
+| W3 D1 | Hazard tests run at the design's sizes in CI (H2 200, H3 1,000, H9 10%); a test over 2 minutes is a stop-and-ask | Ionut accepted the recommendation |
+| W3 D1 | JSON logs with Spring Boot's built-in structured logging; `traceparent` read or generated, stored on `domain_event`, sent as a Kafka header | Ionut accepted the recommendation; shared Week 3 duty |
+| W3 D1 | `sanctions` on `GET /v1/players/me` is built in Week 3, without `SHADOW_FLAG` | Ionut accepted the recommendation; agreed with Alex on W3 D1 |
+| W3 D1 | Week 3 works on `w1/week-3` from `origin/main` (`8d1655e`), one PR | Ionut accepted the recommendation |
+| W3 D1 | The merged `w1/*` branches are deleted locally and on `origin`, and the local `*/target` folders are removed | Ionut: "clear the unused branches and artifacts from last week" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
