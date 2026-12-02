@@ -259,6 +259,20 @@ class AgentRunIT {
     }
 
     @Test
+    void mcpRequestsCarryTraceparentOfTheRun() throws Exception {
+        McpStubApplication.TRACEPARENTS.clear();
+
+        JsonNode run = json.readTree(send(port, "POST", "/v1/runs", "{\"dryRun\":true,\"day\":\"2026-12-09\"}").body());
+
+        String traceId = run.get("traceId").asString();
+        assertThat(traceId).matches("[0-9a-f]{32}");
+        List<String> headers = List.copyOf(McpStubApplication.TRACEPARENTS);
+        assertThat(headers).hasSizeGreaterThanOrEqualTo(4).allMatch(h -> h.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-01$"));
+        assertThat(headers).allSatisfy(h -> assertThat(h.substring(3, 35)).isEqualTo(traceId));
+        assertThat(headers.stream().map(h -> h.substring(36, 52)).toList()).doesNotHaveDuplicates();
+    }
+
+    @Test
     void gatherDeadlineGives502() throws Exception {
         McpStubApplication.delayMs = 5000;
         try (ConfigurableApplicationContext slow = SpringApplication.run(AgentApplication.class,
@@ -361,9 +375,9 @@ class AgentRunIT {
                 JsonNode run = json.readTree(response.body());
                 assertThat(run.get("status").asString()).isEqualTo("COMPLETED");
                 String runId = run.get("runId").asString();
-                assertThat(db.sql("SELECT DISTINCT output->>'provider' FROM agent_step WHERE run_id = ? AND kind = 'GROUP' AND output->>'provider' IS NOT NULL AND output->>'error' IS NULL")
+                assertThat(db.sql("SELECT DISTINCT provider FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider IS NOT NULL AND error IS NULL")
                         .param(runId).query(String.class).list()).containsExactly("groq");
-                assertThat(db.sql("SELECT output->>'error' FROM agent_step WHERE run_id = ? AND kind = 'GROUP' AND output->>'provider' = 'gemini'")
+                assertThat(db.sql("SELECT error FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'gemini'")
                         .param(runId).query(String.class).list()).hasSize(1).allSatisfy(e -> assertThat(e).contains("429"));
                 assertThat(groq.hits.get()).isGreaterThanOrEqualTo(1);
             }

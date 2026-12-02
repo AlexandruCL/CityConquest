@@ -41,6 +41,9 @@ public class McpStubApplication {
     /** The X-Agent-Run-Id of every request to /mcp ("-" when absent), in arrival order. */
     public static final List<String> RUN_ID_HEADERS = new CopyOnWriteArrayList<>();
 
+    /** The traceparent of every request to /mcp ("-" when absent), in arrival order. */
+    public static final List<String> TRACEPARENTS = new CopyOnWriteArrayList<>();
+
     /** list_suspicion_cases sleeps this long before answering. */
     public static volatile long delayMs = 0;
 
@@ -175,6 +178,8 @@ public class McpStubApplication {
             if (request instanceof HttpServletRequest http && http.getRequestURI().equals("/mcp")) {
                 String id = http.getHeader("X-Agent-Run-Id");
                 RUN_ID_HEADERS.add(id == null ? "-" : id);
+                String tp = http.getHeader("traceparent");
+                TRACEPARENTS.add(tp == null ? "-" : tp);
             }
             chain.doFilter(request, response);
         }

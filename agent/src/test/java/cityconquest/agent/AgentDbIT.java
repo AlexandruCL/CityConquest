@@ -112,7 +112,7 @@ class AgentDbIT {
         assertThat(db.sql("SELECT kind || ':' || coalesce(tool, '-') FROM agent_step WHERE run_id = ? ORDER BY seq")
                 .param(runId).query(String.class).list())
                 .containsExactly("GATHER:list_suspicion_cases", "GATHER:get_known_false_positive_zones",
-                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-", "GROUP:-",
+                        "GATHER:get_hex_dominance", "GATHER:list_proposals", "GATHER:-", "GROUP:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-", "DIAGNOSE:-",
                         "VALIDATE:-", "ACT:tools/list", "ACT:propose_sanction", "ACT:propose_case_dismissal", "ACT:propose_case_dismissal",
                         "ACT:propose_detector_rule", "ACT:propose_hex_mask", "ACT:propose_hex_weight", "ACT:-", "REPORT:-");
         assertThat(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list())
@@ -125,6 +125,98 @@ class AgentDbIT {
         HttpResponse<String> get = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId)).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(json.readTree(get.body())).isEqualTo(created);
+    }
+
+    /** A second agent in live mode: gemini answers the given status, groq answers a valid Diagnosis; returns the run's id. */
+    private String liveRun(int geminiStatus, String day) throws Exception {
+        try (cityconquest.stub.LlmStub gemini = new cityconquest.stub.LlmStub(); cityconquest.stub.LlmStub groq = new cityconquest.stub.LlmStub()) {
+            gemini.status = geminiStatus;
+            String[] args = Stream.of("--server.port=0", "--spring.ai.mcp.server.enabled=false", "--agent.llm.mode=live",
+                    "--agent.llm.gemini.base-url=" + gemini.url(), "--agent.llm.gemini.api-key=k", "--agent.llm.gemini.model=gem",
+                    "--agent.llm.groq.base-url=" + groq.url(), "--agent.llm.groq.api-key=k", "--agent.llm.groq.model=grq",
+                    "--agent.mcp.url=http://localhost:" + stub.getEnvironment().getProperty("local.server.port"),
+                    "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                    "--spring.datasource.password=" + POSTGRES.getPassword()).toArray(String[]::new);
+            try (ConfigurableApplicationContext live = SpringApplication.run(AgentApplication.class, args)) {
+                int livePort = Integer.parseInt(live.getEnvironment().getProperty("local.server.port"));
+                HttpResponse<String> response = post(livePort, "{\"dryRun\":true,\"day\":\"" + day + "\"}");
+                assertThat(response.statusCode()).isEqualTo(201);
+                return json.readTree(response.body()).get("runId").asString();
+            }
+        }
+    }
+
+    private JsonNode trace(String runId) throws Exception {
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/" + runId + "/trace")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
+        return json.readTree(r.body());
+    }
+
+    @Test
+    void traceListsStepsInSeqOrder() throws Exception {
+        JsonNode created = json.readTree(run("2026-12-15", true).body());
+        String runId = created.get("runId").asString();
+
+        JsonNode trace = trace(runId);
+
+        assertThat(trace.get("runId").asString()).isEqualTo(runId);
+        assertThat(trace.get("traceId").asString()).isEqualTo(created.get("traceId").asString()).matches("[0-9a-f]{32}")
+                .isEqualTo(db.sql("SELECT trace_id FROM agent_run WHERE id = ?").param(runId).query(String.class).single());
+        JsonNode steps = trace.get("steps");
+        assertThat(steps).extracting(s -> s.get("seq").asInt())
+                .containsExactlyElementsOf(db.sql("SELECT seq FROM agent_step WHERE run_id = ? ORDER BY seq").param(runId).query(Integer.class).list());
+        assertThat(steps).extracting(s -> s.get("kind").asString()).contains("GATHER", "DIAGNOSE", "VALIDATE", "ACT", "REPORT");
+        assertThat(steps.get(0).get("seq").asInt()).isEqualTo(1);
+        assertThat(steps.get(0).get("kind").asString()).isEqualTo("GATHER");
+        assertThat(steps.get(steps.size() - 1).get("kind").asString()).isEqualTo("REPORT");
+        assertThat(steps).allSatisfy(s -> assertThat(s.has("at")).isTrue());
+    }
+
+    @Test
+    void diagnoseStepCarriesProviderModelAndLatency() throws Exception {
+        String runId = liveRun(200, "2026-12-16");
+
+        JsonNode diagnose = null;
+        for (JsonNode s : trace(runId).get("steps")) {
+            if (s.get("kind").asString().equals("DIAGNOSE") && "gemini".equals(s.get("provider").asString())) {
+                diagnose = s;
+                break;
+            }
+        }
+
+        assertThat(diagnose).as("a gemini DIAGNOSE step").isNotNull();
+        assertThat(diagnose.get("model").asString()).isEqualTo("gem");
+        assertThat(diagnose.get("latencyMs").asInt()).isGreaterThanOrEqualTo(0);
+        assertThat(diagnose.get("tokensIn").asInt()).isEqualTo(10);
+        assertThat(diagnose.get("tokensOut").asInt()).isEqualTo(5);
+        assertThat(diagnose.get("error").isNull()).isTrue();
+        assertThat(diagnose.get("input").isArray()).isTrue();
+        assertThat(diagnose.get("input").get(0).has("role")).isTrue();
+        assertThat(diagnose.get("input").get(0).has("content")).isTrue();
+        assertThat(diagnose.get("output").asString()).contains("TELEPORT_MOCK");
+    }
+
+    @Test
+    void failedModelCallIsADiagnoseStepWithError() throws Exception {
+        String runId = liveRun(429, "2026-12-17");
+
+        assertThat(db.sql("SELECT error FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'gemini'").param(runId)
+                .query(String.class).list()).hasSize(1).allSatisfy(e -> assertThat(e).contains("429"));
+        assertThat(db.sql("SELECT output IS NULL FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'gemini'").param(runId)
+                .query(Boolean.class).single()).isTrue();
+        assertThat(db.sql("SELECT count(*) FROM agent_step WHERE run_id = ? AND kind = 'DIAGNOSE' AND provider = 'groq' AND error IS NULL").param(runId)
+                .query(Integer.class).single()).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void unknownRunTraceIs404() throws Exception {
+        HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/runs/run_nope/trace")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(r.statusCode()).isEqualTo(404);
+        assertThat(r.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith("application/problem+json"));
+        assertThat(json.readTree(r.body()).get("detail").asString()).isEqualTo("Run run_nope not found");
     }
 
     @Test
