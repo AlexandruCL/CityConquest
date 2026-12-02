@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import cityconquest.ledger.capture.RevertSaga;
 import cityconquest.ledger.outbox.OutboxWriter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,11 +50,13 @@ class ProposalController {
     private final JdbcClient jdbc;
     private final OutboxWriter outbox;
     private final JsonMapper json;
+    private final RevertSaga revertSaga;
 
-    ProposalController(JdbcClient jdbc, OutboxWriter outbox, JsonMapper json) {
+    ProposalController(JdbcClient jdbc, OutboxWriter outbox, JsonMapper json, RevertSaga revertSaga) {
         this.jdbc = jdbc;
         this.outbox = outbox;
         this.json = json;
+        this.revertSaga = revertSaga;
     }
 
     /**
@@ -232,6 +235,7 @@ class ProposalController {
                     outbox.append("PlayerSanctioned", player, player, sanctionVersion, sanction);
                     sanctioned.add(player);
                 }
+                revertSaga.run(id, players, now);
             }
             case "CASE_DISMISSAL" -> outcome.set("dismissedCases", row.evidence().path("caseIds"));
             default -> throw new IllegalStateException("a " + row.type() + " proposal is never PENDING");
