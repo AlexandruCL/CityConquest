@@ -196,14 +196,18 @@ public class RuleLoop {
         };
     }
 
-    /** Section 1 "Pre-group": clusters of pattern and zone in first-case order, then DOMINANCE when a hex has a team above 0.90. */
+    /**
+     * Section 1 "Pre-group": clusters of pattern and zone in first-case order, then DOMINANCE when a hex has a team above 0.90.
+     * Only TRANSIT_PASSENGER and OLD_TOWN_MULTIPATH, defined by their zone, carry one (Alex, W3 D1).
+     */
     static List<ProviderChain.Cluster> preGroup(List<Case> cases, List<Zone> zones, JsonNode dominance) {
         Map<String, Set<String>> zoneRules = zones.stream().collect(Collectors.toMap(Zone::zone, z -> Set.copyOf(z.rules()), (a, b) -> a));
         Map<String, ProviderChain.Cluster> clusters = new LinkedHashMap<>();
         for (Case c : cases) {
             String pattern = pattern(c, zoneRules);
-            Set<String> rules = c.zone() == null ? null : zoneRules.get(c.zone());
-            clusters.computeIfAbsent(label(pattern, c.zone()), k -> new ProviderChain.Cluster(pattern, c.zone(),
+            String zone = pattern.equals("TRANSIT_PASSENGER") || pattern.equals("OLD_TOWN_MULTIPATH") ? c.zone() : null;
+            Set<String> rules = zone == null ? null : zoneRules.get(zone);
+            clusters.computeIfAbsent(label(pattern, zone), k -> new ProviderChain.Cluster(pattern, zone,
                     rules == null ? null : rules.stream().sorted().toList(), new ArrayList<>(), null, 0, null)).cases().add(c);
         }
         List<ProviderChain.Cluster> out = new ArrayList<>(clusters.values());
