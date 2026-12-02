@@ -9,14 +9,14 @@ Status: DRAFT, not frozen.
 - `topics.md`: topic table and region key definition.
 - `keycloak-roles.md`: realm, roles, scopes, clients, dev users, the `AUTH=dev` and `AUTH=oidc` modes, the dev token table (W1 draft).
 - `play-draft.md`: the `/play` frames and `GET /v1/hexes`, W5 draft.
-- `schemas/Play*.schema.json`: the four `/play` frames.
+- `schemas/Play*.schema.json`: the `/play` frames (four W5 drafts; `PlayHexCaptured` and `PlayAlert` are W2 drafts from Week 2).
 - `mcp/tools.json`: the MCP tool schemas, W5 draft.
 - `schemas/HexProgress.schema.json`: the `hex.progress.v1` record, W3 draft (co-owned with W2).
 - `schemas/PlayerPosition.schema.json`: the `presence.pings.v1` record, W3 draft for W2, who owns it.
 - `openapi/engine.yaml`: zone-engine `/health`, `/v1/stats` and `/v1/hexes/{h3}/live` (design 3.8), W3 draft.
 - `openapi/query.yaml`: the implemented arena-query HTTP and SSE API.
 - `asyncapi/arena-query.yaml`: arena-query Kafka inputs and draft expectations for upcoming producers.
-- `asyncapi/play.yaml`: the `/play` WebSocket as presence-gateway serves it, W2 draft (finished in Week 3).
+- `asyncapi/play.yaml`: the `/play` WebSocket as presence-gateway serves it (fan-out, `hexCaptured`, `alert`, `AUTH=oidc` handshake), W2 draft (finished in Week 3).
 - `schemas/{AwardTeamPoints,TeamPointsAwarded,PlayerJoined,PlayerSanctioned,CaptureHoldApplied,ProposalEvent}.schema.json`: the Week 2 ledger messages, W1 drafts. Keys and versions are in `topics.md`.
 - `fixtures/game.commands.v1/points__award-team-points.json`; `fixtures/game.events.v1/{BLUE__team-points-awarded,pl_0417__player-joined,pl_0417__player-sanctioned,pl_1102__capture-hold-applied}.json`; `fixtures/proposal.events.v1/<proposalId>__proposal-{created,approved,applied}.json` (one `SANCTION` of `pl_0417`).
 - `schemas/PlayWelcome.schema.json` and `schemas/PlayerPosition.schema.json` carry W2's additions: the resume point and `sessionId` in `welcome`; `rawH3` and `distanceM` in the ping.
@@ -36,4 +36,6 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - `HexProgress` (W3 draft, with W2 and W4)
 - `CaptureReverted` (W1, Week 3): zone-engine reads only the hex (`h3`, else `aggregateId`) and clears its progress; the owner the ledger restores comes on `hex.owners.v1`
 - Unmasking a hex (W1, Week 3): zone-engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so an unmask that keeps `owner_version` makes a team's next capture repeat an id the ledger already processed. Bump `owner_version` on unmask, or agree a change to the id with W3
-- `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves)
+- `zone` on a suspicion case (W5 draft; W2 emits, W4 projects and serves). fairplay-detector emits `old_town` and `tram_corridor` (`fairplay/README.md`); W4's `get_known_false_positive_zones` needs the same names
+- `SuspicionRaised` (W2, `fairplay/README.md`): `caseId` `case_<yyyymmdd>_<playerId>`, one case per player per UTC day, re-sent with a higher `aggregateVersion` when a new rule hits; extra fields `features`, `aggregateVersion`, `zone`; evidence IDs `pos_<playerId>_<deviceSeq>`
+- `steps` in `PlayerPosition`: the pedometer count since the previous position (the design's sample, `steps: 6`), not a running total

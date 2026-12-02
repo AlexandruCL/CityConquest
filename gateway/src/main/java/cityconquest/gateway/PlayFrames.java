@@ -95,6 +95,73 @@ public final class PlayFrames {
         return json.writeValueAsString(n);
     }
 
+    /**
+     * PlayHexProgress from a hex.progress.v1 record (schemas/HexProgress.schema.json maps 1:1): the frame the phone's
+     * capture ring and map read. {@code ownerVersion} and {@code version} are passed on.
+     */
+    public String hexProgress(JsonNode r, Geo geo) {
+        String h3 = r.path("h3").isString() ? r.get("h3").stringValue() : null;
+        if (!geo.isCell(h3)) throw new Malformed("hex.progress.v1: h3 must be a resolution-9 cell");
+        JsonNode owner = r.get("owner");
+        if (owner != null && !owner.isNull() && !isTeam(owner)) throw new Malformed("hex.progress.v1: unknown owner");
+        if (!r.path("contested").isBoolean()) throw new Malformed("hex.progress.v1: contested must be a boolean");
+        ObjectNode n = json.createObjectNode().put("type", "hexProgress").put("h3", h3);
+        if (owner == null || owner.isNull()) n.putNull("owner");
+        else n.put("owner", owner.stringValue());
+        n.put("contested", r.get("contested").booleanValue());
+        ObjectNode progress = n.putObject("progress"), presence = n.putObject("presence");
+        for (String t : TEAMS) {
+            JsonNode p = r.path("progress").get(t);
+            if (p == null || !p.isIntegralNumber() || p.intValue() < 0 || p.intValue() > 100) {
+                throw new Malformed("hex.progress.v1: progress." + t + " must be an integer from 0 to 100");
+            }
+            progress.put(t, p.intValue());
+            JsonNode c = r.path("presence").get(t);
+            presence.put(t, c != null && c.isIntegralNumber() ? Math.max(0, c.intValue()) : 0);
+        }
+        if (r.path("ownerVersion").isIntegralNumber()) n.put("ownerVersion", r.get("ownerVersion").longValue());
+        if (r.path("version").isIntegralNumber()) n.put("version", r.get("version").longValue());
+        return json.writeValueAsString(n);
+    }
+
+    /** {@code hexCaptured} from HexCaptured on game.events.v1: the hex colour changes now (design §3.4). */
+    public String hexCaptured(JsonNode e) {
+        JsonNode to = e.get("toTeam");
+        if (to == null || !isTeam(to)) throw new Malformed("HexCaptured: toTeam must be a team");
+        ObjectNode n = json.createObjectNode().put("type", "hexCaptured").put("h3", e.path("h3").asString(""))
+                .put("owner", to.stringValue());
+        JsonNode from = e.get("fromTeam");
+        if (from != null && isTeam(from)) n.put("fromTeam", from.stringValue());
+        else n.putNull("fromTeam");
+        if (e.path("ownerVersion").isIntegralNumber()) n.put("ownerVersion", e.get("ownerVersion").longValue());
+        return json.writeValueAsString(n);
+    }
+
+    /** {@code alert} to a sanctioned player (design §3.4: "the gateway warns the player"). */
+    public String sanctionAlert(JsonNode e) {
+        ObjectNode n = json.createObjectNode().put("type", "alert").put("kind", "SANCTIONED")
+                .put("level", e.path("level").asString("WARN"))
+                .put("sanctionVersion", e.path("sanctionVersion").asLong(0));
+        JsonNode ends = e.get("endsAt");
+        if (ends != null && ends.isString()) n.put("endsAt", ends.stringValue());
+        else n.putNull("endsAt");
+        return json.writeValueAsString(n);
+    }
+
+    public JsonNode read(String text) {
+        try {
+            return json.readTree(text);
+        } catch (JacksonException e) {
+            throw new Malformed("not JSON");
+        }
+    }
+
+    private static boolean isTeam(JsonNode n) {
+        if (!n.isString()) return false;
+        for (String t : TEAMS) if (t.equals(n.stringValue())) return true;
+        return false;
+    }
+
     /** PlayerPosition on presence.pings.v1, key = playerId. */
     public String ping(Ping p) {
         Position f = p.position();

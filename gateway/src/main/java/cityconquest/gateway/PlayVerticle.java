@@ -1,5 +1,7 @@
 package cityconquest.gateway;
 
+import java.util.function.BooleanSupplier;
+
 import io.vertx.core.Future;
 import io.vertx.core.VerticleBase;
 import io.vertx.core.http.HttpServer;
@@ -14,15 +16,19 @@ final class PlayVerticle extends VerticleBase {
     static final int MAX_FRAME_BYTES = 4096; // a position frame is about 200 bytes
 
     private final PlayConnection.Shared shared;
+    private final BooleanSupplier ready;
     private HttpServer server;
 
-    PlayVerticle(PlayConnection.Shared shared) {
+    PlayVerticle(PlayConnection.Shared shared, BooleanSupplier ready) {
         this.shared = shared;
+        this.ready = ready;
     }
 
     @Override
     public Future<?> start() {
         server = vertx.createHttpServer(new HttpServerOptions()
+                        // a small kernel buffer too, so a stalled phone fills it soon and its WriteQueue conflates
+                        .setSendBufferSize(shared.settings().writeQueueBytes())
                         .setMaxWebSocketFrameSize(MAX_FRAME_BYTES)
                         .setMaxWebSocketMessageSize(MAX_FRAME_BYTES))
                 .webSocketHandshakeHandler(h -> {
@@ -35,6 +41,11 @@ final class PlayVerticle extends VerticleBase {
     }
 
     private void http(HttpServerRequest req) {
+        if (req.path().equals("/health") && !ready.getAsBoolean()) {
+            // the fan-out has not reached the end of its topics yet: phones would miss hex updates
+            req.response().setStatusCode(503).putHeader("content-type", "application/json").end("{\"status\":\"STARTING\"}");
+            return;
+        }
         String body = switch (req.path()) {
             case "/health" -> "{\"status\":\"UP\"}";
             case "/v1/connections/stats" -> shared.metrics().json();

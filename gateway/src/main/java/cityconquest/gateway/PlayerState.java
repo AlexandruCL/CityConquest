@@ -41,6 +41,23 @@ public final class PlayerState {
         return holder == connection;
     }
 
+    /** The socket that holds the player now, or null. */
+    public synchronized Object holder() {
+        return holder;
+    }
+
+    /** PlayerJoined: the team, from the ledger's event rather than the lookup. */
+    public synchronized void joined(String team) {
+        if (team == null) return;
+        membership = new Membership(team, membership == null ? 0 : membership.sanctionVersion());
+    }
+
+    /** PlayerSanctioned: a newer sanction version replaces the known one. */
+    public synchronized void sanctioned(long sanctionVersion) {
+        if (membership == null) membership = new Membership(null, sanctionVersion);
+        else if (sanctionVersion > membership.sanctionVersion()) membership = new Membership(membership.team(), sanctionVersion);
+    }
+
     public synchronized long lastDeviceSeq() {
         return lastDeviceSeq;
     }
@@ -49,8 +66,12 @@ public final class PlayerState {
         return membership;
     }
 
+    /** The ledger lookup: fills what the events have not told yet, never lowers a sanction version. */
     public synchronized void membership(Membership m) {
-        if (m != null) membership = m;
+        if (m == null) return;
+        if (membership == null) membership = m;
+        else membership = new Membership(membership.team() != null ? membership.team() : m.team(),
+                Math.max(membership.sanctionVersion(), m.sanctionVersion()));
     }
 
     /** Takes a position, or returns null when its deviceSeq is not newer than the last one (a replay, H5). */

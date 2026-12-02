@@ -130,4 +130,48 @@ class PlayFramesTest {
     void extraFieldsAreAllowed() {
         assertThat(frames.position(frames.parse(withField("heading", "90"))).lat()).isEqualTo(45.75372);
     }
+
+    @Test
+    void theEnginesProgressBecomesTheFrameOfThePlaySchema() throws Exception {
+        Geo geo = new Geo(com.uber.h3core.H3Core.newInstance());
+        String record = Files.readString(Path.of("..", "contracts", "fixtures", "hex.progress.v1",
+                "861e1928fffffff__hex-progress-contested.json"));
+        JsonNode n = JSON.readTree(frames.hexProgress(frames.read(record), geo));
+        assertThat(fields(n.toString())).containsAll(required("PlayHexProgress.schema.json"));
+        assertThat(n.get("type").stringValue()).isEqualTo("hexProgress");
+        assertThat(n.get("h3").stringValue()).isEqualTo("891e1928ecfffff");
+        assertThat(n.get("owner").isNull()).isTrue();
+        assertThat(n.get("progress").get("BLUE").intValue()).isEqualTo(40);
+        assertThat(n.get("presence").get("BLUE").intValue()).isEqualTo(2);
+        assertThat(n.get("version").longValue()).isEqualTo(1794823204000L);
+    }
+
+    @Test
+    void refusesProgressItCannotShow() throws Exception {
+        Geo geo = new Geo(com.uber.h3core.H3Core.newInstance());
+        String ok = "{\"h3\":\"891e1928ecfffff\",\"owner\":null,\"contested\":false,\"progress\":{\"RED\":0,\"BLUE\":0,\"GREEN\":0}}";
+        assertThat(frames.hexProgress(frames.read(ok), geo)).contains("\"presence\":{\"RED\":0");
+        assertThatThrownBy(() -> frames.hexProgress(frames.read(ok.replace("891e1928ecfffff", "861e1928fffffff")), geo))
+                .hasMessageContaining("resolution-9");
+        assertThatThrownBy(() -> frames.hexProgress(frames.read(ok.replace("\"BLUE\":0", "\"BLUE\":101")), geo))
+                .hasMessageContaining("progress.BLUE");
+        assertThatThrownBy(() -> frames.hexProgress(frames.read(ok.replace("\"owner\":null", "\"owner\":\"PINK\"")), geo))
+                .hasMessageContaining("owner");
+    }
+
+    @Test
+    void hexCapturedAndTheSanctionAlertComeFromTheLedgerEvents() throws Exception {
+        JsonNode captured = JSON.readTree(frames.hexCaptured(frames.read(Files.readString(Path.of("..", "contracts",
+                "fixtures", "game.events.v1", "861ec2a17ffffff__hex-captured.json")))));
+        assertThat(captured.get("type").stringValue()).isEqualTo("hexCaptured");
+        assertThat(captured.get("owner").stringValue()).isEqualTo("BLUE");
+        assertThat(captured.get("fromTeam").isNull()).isTrue();
+        assertThat(captured.get("ownerVersion").longValue()).isEqualTo(1);
+        JsonNode alert = JSON.readTree(frames.sanctionAlert(frames.read(Files.readString(Path.of("..", "contracts",
+                "fixtures", "game.events.v1", "pl_0417__player-sanctioned.json")))));
+        assertThat(alert.get("type").stringValue()).isEqualTo("alert");
+        assertThat(alert.get("kind").stringValue()).isEqualTo("SANCTIONED");
+        assertThat(alert.get("level").stringValue()).isEqualTo("SUSPEND_24H");
+        assertThat(alert.get("endsAt").stringValue()).isEqualTo("2026-12-11T09:00:00.000Z");
+    }
 }

@@ -64,4 +64,17 @@ class PlayerStateTest {
         assertThat(a.sanctionVersion()).isEqualTo(3);
         assertThat(a.h3()).isEqualTo(geo.cell(45.75372, 21.22571));
     }
+
+    @Test
+    void theLedgersEventsWinOverTheLookup() {
+        PlayerState p = players.of("pl_0417");
+        p.joined("GREEN");
+        p.sanctioned(2);
+        p.membership(new Membership("RED", 1)); // a lookup answered after the events
+        assertThat(p.membership()).isEqualTo(new Membership("GREEN", 2));
+        p.sanctioned(1); // an older event
+        assertThat(p.membership().sanctionVersion()).isEqualTo(2);
+        p.sanctioned(3);
+        assertThat(p.accept(at(1, 45.75372, 21.22571)).sanctionVersion()).isEqualTo(3);
+    }
 }

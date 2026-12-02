@@ -21,6 +21,9 @@ mk game.commands.v1.cc-ledger.dlt 3 retention.ms=$D14
 mk presence.pings.v1.cc-zone-engine.dlt 3 retention.ms=$D14
 mk hex.owners.v1.cc-zone-engine.dlt 3 retention.ms=$D14
 mk game.events.v1.cc-zone-engine.dlt 3 retention.ms=$D14
+mk presence.pings.v1.cc-fairplay.dlt 3 retention.ms=$D14
+mk hex.progress.v1.cc-gateway-fanout.dlt 3 retention.ms=$D14
+mk game.events.v1.cc-gateway-notify.dlt 3 retention.ms=$D14
 for source in presence.pings.v1 hex.progress.v1 game.events.v1 hex.owners.v1 fairplay.signals.v1 proposal.events.v1; do
   mk "$source.cc-query.dlt" 3 retention.ms=$D14
 done

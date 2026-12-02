@@ -18,25 +18,4 @@ zone-engine's own groups and dead letters (W3 draft): `cc-zone-engine` reads `pr
 
 presence-gateway's dead letters (W2 draft): frames it refuses go to `presence.pings.dlt` (3 partitions, 14 days, already in `init-topics.sh`), key = playerId (none before `hello`), value = the frame as received, with the Spring Kafka headers `kafka_dlt-original-topic` (`presence.pings.v1`) and `kafka_dlt-exception-message` (the reason), so arena-query's dead-letter view shows them.
 
-## Region key
-
-`region` is the H3 resolution-6 parent of the hex (about 36 km2): `h3ToParent(h3, 6)`.
-It is the Kafka key of `game.commands.v1` and of the hex events on `game.events.v1`, so one ledger thread orders all captures of neighbouring hexes.
-Player events on `game.events.v1` (`PlayerJoined`, `PlayerSanctioned`, `CaptureHoldApplied`) are keyed by `playerId`. `TeamPointsAwarded` is keyed by team. `AwardTeamPoints` on `game.commands.v1` has the fixed key `points`. `proposal.events.v1` is keyed by `proposalId`. `hex.owners.v1` is keyed by `h3`.
-
-## Week 2 messages (W1 drafts)
-
-Every event also carries `eventId` and `ledgerTs`. Schemas: `schemas/AwardTeamPoints`, `TeamPointsAwarded`, `PlayerJoined`, `PlayerSanctioned`, `CaptureHoldApplied`, `ProposalEvent` (the four proposal events, told apart by `type`).
-
-| Message | Topic | Key | `aggregateId` | `aggregateVersion` |
-|---|---|---|---|---|
-| `AwardTeamPoints` | `game.commands.v1` | `points` | none (command; `commandId` `pts-<seasonId>-<minute>`) | none |
-| `TeamPointsAwarded` | `game.events.v1` | team | team | whole minutes since the Unix epoch |
-| `PlayerJoined` | `game.events.v1` | `playerId` | `playerId` | 0 |
-| `PlayerSanctioned` | `game.events.v1` | `playerId` | `playerId` | the new `sanctionVersion` |
-| `CaptureHoldApplied` | `game.events.v1` | `playerId` | `playerId` | the hold's start in epoch seconds |
-| `ProposalCreated`, `ProposalApproved`, `ProposalApplied`, `ProposalRejected` | `proposal.events.v1` | `proposalId` | `proposalId` | the proposal's `version` after the change |
-
-The ledger relay sends `HexOwner` to `hex.owners.v1`, every type that starts with `Proposal` to `proposal.events.v1`, and every other type to `game.events.v1`.
-
-Open for the workshop: `ResyncHex`.
+W2 Week 2 (draft): presence-gateway's fan-out reads `hex.progress.v1` as `cc-gateway-fanout` and `game.events.v1` as `cc-gateway-notify`. Each gateway assigns itself every partition and starts at the end, so two gateways both see every record. Records it cannot read go to `hex.progress.v1.cc-gateway-fanout.dlt` and `game.events.v1.cc-gateway-notify.dlt`, with `kafka_dlt-original-partition` and `-offset` too. fairplay-detector is Kafka Streams `cc-fairplay` (2 threads, 1 standby replica, store `player-windows`). It reads `presence.pings.v1` from the earliest offset on a new deployment and writes `SuspicionRaised` on `fairplay.signals.v1`, key playerId (fields: `fairplay/README.md`). Records it cannot read go to `presence.pings.v1.cc-fairplay.dlt`. All three DLTs are in `init-topics.sh`.

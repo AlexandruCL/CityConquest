@@ -21,6 +21,17 @@ public final class Geo {
         return h3.latLngToCellAddress(lat, lon, RES);
     }
 
+    /** The cell and the {@code k} rings around it. */
+    public List<String> disk(String cell, int k) {
+        return h3.gridDisk(cell, k);
+    }
+
+    /** Whether the string is a valid resolution-9 cell. */
+    public boolean isCell(String s) {
+        // isValidCell parses the hex first and throws on a string that is not hex
+        return s != null && s.matches("[0-9a-f]{15}") && h3.isValidCell(s) && h3.getResolution(s) == RES;
+    }
+
     /** The resolution-6 parent, the region key of contracts/topics.md. */
     public String region(String cell) {
         return h3.cellToParentAddress(cell, 6);
