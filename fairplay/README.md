@@ -1,16 +1,76 @@
-# fairplay-detector (W2), Week 1 spike
+# fairplay-detector (W2)
 
-Not a service yet. Week 1 tries Kafka Streams with `TopologyTestDriver` on one windowed feature. Week 2 turns it into the detector (30-minute windows, all features, rule hits, `SuspicionRaised` on `fairplay.signals.v1`).
+Kafka Streams over `presence.pings.v1`. Per player it keeps a 30-minute window and checks five rules. It raises `SuspicionRaised` on `fairplay.signals.v1` (design §3.6, H12).
 
-`SpeedFeature` reads `presence.pings.v1`. Event time is the gateway's `serverTs`. Per player and per tumbling window it keeps the highest speed implied by two consecutive positions (distance over time). A teleport shows as thousands of km/h.
+| | Where | What |
+|---|---|---|
+| in | `presence.pings.v1` | `PlayerPosition`, key playerId; event time = `serverTs` (§3.4) |
+| out | `fairplay.signals.v1` | `SuspicionRaised`, key playerId |
+| out | `presence.pings.v1.cc-fairplay.dlt` | records it cannot read, Spring Kafka DLT headers (arena-query's dead-letter view) |
+| store | `player-windows` (RocksDB + changelog) | one `PlayerWindow` per player |
+| HTTP 8084 | `GET /health` | UP while `RUNNING` or `REBALANCING` |
+| | `GET /v1/rules` | the thresholds and weights below |
+| | `GET /v1/players/{id}/features` | the player's window features and today's case, if this instance holds the player (421 with the instance that does) |
 
-What the spike showed:
+## Topology
 
-- `TopologyTestDriver` runs the windowed aggregate with no broker, in about a second for the whole suite.
-- Jackson 3 needs the `tools.jackson:jackson-bom` import: `kafka-streams` brings an older `jackson-annotations`.
-- With tumbling windows, a jump between the last position of one window and the first of the next is missed (`aJumpAcrossAWindowBorderIsMissed`). The design asks for per-player sliding windows (§1.1, 30 minutes, §3.6 H12), which Week 2 uses, or it keeps the last position per player in a store outside the window.
-- A late position (inside the grace period) counts but gives no speed.
+Processor API, one processor with a key-value store, not windowed DSL aggregates. A window per player is 30 one-minute buckets plus the last good fix. It slides with every position, so a jump across a window border is not missed (the Week 1 spike's tumbling window missed it). One player's positions are keyed to one task, so they arrive in order.
+
+- `application.id` `cc-fairplay`, 2 stream threads, **1 standby replica**: a second instance keeps a warm copy of every store and takes a player over with the window already there.
+- At least once, commit every 1 s. A replayed `SuspicionRaised` has the same `aggregateVersion`, so W4 keeps one.
+- A new deployment starts at the earliest offset (pings are kept 6 h).
+- Every 5 minutes of stream time: a player with no position for 30 minutes loses the window. Today's case is kept until the day ends, so its hits are not lost.
+
+## Rules
+
+A fix with accuracy above 40 m moves nothing. It only counts for ACCURACY.
+
+| Rule | Hits when | Weight |
+|---|---|---|
+| `TELEPORT` | one step of ≥ 1000 m within ≤ 30 s | 0.8 |
+| `MOCK_FLAG` | ≥ 3 positions with `mockFlag` in the window | 0.7 |
+| `SPEED` | consecutive steps above 20 km/h for ≥ 60 s (teleports excluded) | 0.6 |
+| `STEPS` | over the last 5 minutes, ≥ 300 m moved and steps × 0.75 m < 25 % of it | 0.4 |
+| `ACCURACY` | ≥ 3 positions above 40 m accuracy, each ≥ 100 m from the last good fix | 0.3 |
+
+- `modelScore` = 1 − Π(1 − weight), capped at 0.99. A reported speed ≥ 15 km/h below the measured one on fast steps counts as one more weight of 0.5. Examples: TELEPORT + MOCK_FLAG 0.94, speed spoof 0.88, tram rider 0.76.
+- Gaps: a step longer than 60 s gives no speed and no distance (the way between is unknown). A step above 250 km/h that is no teleport is a GPS glitch: the fix is skipped.
+- `steps` is read as the pedometer count **since the previous position**, as in the design's sample.
+
+## SuspicionRaised
+
+One case per player per UTC day: `caseId` = `case_<yyyymmdd>_<playerId>`. A record goes out only when a rule hits that the case did not have. Fields:
+
+| Field | Notes |
+|---|---|
+| `ruleHits` | every rule hit today |
+| `evidenceIds` | `pos_<playerId>_<deviceSeq>`, at most 200 |
+| `modelScore` | as above |
+| `occurredAt` | the position's `serverTs` |
+| `day` | the UTC day |
+| `featureSummary` | e.g. "jump 5.6 km, mock flag on 3 positions" |
+| `features` | `positions`, `distanceM`, `maxSpeedKmh`, `maxAccelMs2`, `maxJumpM`, `meanAccuracyM`, `lowAccuracy`, `mockPositions`, `steps`, `stepsPerMetre`, `speedGapKmh`, `teleports` |
+| `aggregateVersion` | rises with every record (≥ the position's epoch ms); W4 keeps the highest |
+| `zone` | optional, when the player is in a known false-positive zone |
+
+Zones (Timișoara):
+- `old_town` is a 1 km circle around 45.7540, 21.2265 (the bots' old-town box).
+- `tram_corridor` is 50 m either side of the OpenStreetMap tram lines in `src/main/resources/zones/tram.geojson` (© OpenStreetMap contributors, ODbL 1.0, copied from `bots/`).
+
+The zone is taken at the last good fix. For a case with SPEED or STEPS, the corridor is checked first. The detector only names the zone: dismissing a case is the agent's call.
+
+## Run
 
 ```sh
-cd fairplay && ./mvnw -B clean verify
+cd fairplay && ./mvnw -B clean verify   # 15 unit (DetectorTest, DetectorTopologyTest) + 2 IT (Redpanda, two instances)
+docker compose --profile w2 up -d       # fairplay-detector on 127.0.0.1:8084
 ```
+
+| Variable | Default |
+|---|---|
+| `KAFKA_BOOTSTRAP` | `127.0.0.1:19092` |
+| `FAIRPLAY_PORT` | 8084 |
+| `FAIRPLAY_STATE_DIR` | `$TMPDIR/cc-fairplay` (compose: volume `fairplay-state`) |
+| `FAIRPLAY_THREADS` | 2 |
+| `FAIRPLAY_STANDBYS` | 1 |
+| `FAIRPLAY_HOST` | `localhost` (compose: `fairplay-detector`), for `application.server` |

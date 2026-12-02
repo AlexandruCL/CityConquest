@@ -65,8 +65,26 @@ The real gateway (`gateway/`, port 8082) serves the frames above; the AsyncAPI d
 - A first frame other than `hello` closes the socket with 1008. After `welcome`, a frame that is not JSON, has no `type`, has an unexpected `type` or fails the `position` checks goes to `presence.pings.dlt` with the reason; the socket stays open.
 - A second socket that says `hello` for the same player replaces the first, which is closed with 4000.
 - Rate limit per socket: 5 frames at once, then 1 per second (`GATEWAY_RATE_*`); extra frames are dropped. Frames over 4 KB close the socket.
-- Week 1 stub: after each position the gateway answers a `hexProgress` for the player's cell with `owner` null, no progress, the player present and `"stub": true`. Week 2 replaces it with the fan-out from `hex.progress.v1` (`GATEWAY_STUB_ECHO=false` turns it off).
+- Week 1 stub: after each position the gateway answers a `hexProgress` for the player's cell with `owner` null, no progress, the player present and `"stub": true`. Off by default since Week 2 (`GATEWAY_STUB_ECHO=true` turns it on).
 
-## Open point
+## Week 2: fan-out and new frames (W2, DRAFT)
 
-The design puts the access token in the WebSocket handshake, while `hello` carries `playerId` under `AUTH=dev`. W2 decides how the two meet once Keycloak lands (Week 2): the plan is to read the token from the handshake and check that `hello.playerId` matches it.
+The gateway sends zone-engine's `hex.progress.v1` for the player's cell and the 6 around it, as `hexProgress` (`schemas/PlayHexProgress.schema.json`), with two optional extra fields: `ownerVersion` and `version` (the engine's). A client that keeps the highest `version` per hex can drop older frames. A slow socket gets the latest frame per hex, not every one.
+
+Two new server frames, from `game.events.v1`:
+
+```json
+{ "type": "hexCaptured", "h3": "891ec2a1d23ffff", "owner": "BLUE", "fromTeam": null, "ownerVersion": 1 }
+```
+
+```json
+{ "type": "alert", "kind": "SANCTIONED", "level": "SUSPEND_24H", "sanctionVersion": 2, "endsAt": "2026-12-11T09:00:00.000Z" }
+```
+
+- `hexCaptured` goes to the sockets around the hex; `owner` is the new owner (`toTeam` of `HexCaptured`).
+- `alert` goes to the sanctioned player's socket only; `endsAt` is null for `WARN`.
+- Clients ignore frame types they do not know.
+
+## Auth (Week 2)
+
+Under `AUTH=oidc` the WebSocket handshake carries the Keycloak access token: `Authorization: Bearer <token>`, or `?access_token=<token>` where the client cannot set headers (browsers). The socket closes with 1008 when the token is missing, invalid or expired, or when `hello.playerId` is not the token's `sub`. Frames sent before the token is checked (a few ms) are dropped, so a client sends `hello` after the socket is open, as now. Under `AUTH=dev` nothing changes.

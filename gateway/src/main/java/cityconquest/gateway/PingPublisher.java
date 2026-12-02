@@ -1,9 +1,11 @@
 package cityconquest.gateway;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -21,6 +23,8 @@ public final class PingPublisher implements AutoCloseable {
 
     // Spring Kafka's header names, which arena-query's dead-letter view reads
     static final String DLT_ORIGINAL_TOPIC = "kafka_dlt-original-topic";
+    static final String DLT_ORIGINAL_PARTITION = "kafka_dlt-original-partition";
+    static final String DLT_ORIGINAL_OFFSET = "kafka_dlt-original-offset";
     static final String DLT_EXCEPTION_MESSAGE = "kafka_dlt-exception-message";
 
     private static final Logger log = LoggerFactory.getLogger(PingPublisher.class);
@@ -74,6 +78,23 @@ public final class PingPublisher implements AutoCloseable {
             });
         } catch (RuntimeException e) {
             failed(DLT_TOPIC, e);
+        }
+    }
+
+    /** A consumed record the fan-out cannot read, to {@code <topic>.<group>.dlt} with its original position. */
+    public void deadLetter(ConsumerRecord<String, String> record, String dltTopic, String reason) {
+        var out = new ProducerRecord<>(dltTopic, record.key(), record.value());
+        out.headers().add(DLT_ORIGINAL_TOPIC, record.topic().getBytes(StandardCharsets.UTF_8));
+        out.headers().add(DLT_ORIGINAL_PARTITION, ByteBuffer.allocate(4).putInt(record.partition()).array());
+        out.headers().add(DLT_ORIGINAL_OFFSET, ByteBuffer.allocate(8).putLong(record.offset()).array());
+        out.headers().add(DLT_EXCEPTION_MESSAGE, reason.getBytes(StandardCharsets.UTF_8));
+        try {
+            producer.send(out, (md, e) -> {
+                if (e == null) metrics.deadLettered.incrementAndGet();
+                else failed(dltTopic, e);
+            });
+        } catch (RuntimeException e) {
+            failed(dltTopic, e);
         }
     }
 

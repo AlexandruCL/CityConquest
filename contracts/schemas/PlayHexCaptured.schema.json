@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayHexCaptured.schema.json",
+  "title": "PlayHexCaptured",
+  "description": "DRAFT by W2 (Week 2). Server frame on WS /play: a hex near the player changed owner. presence-gateway sends it from HexCaptured on game.events.v1 to the sockets that follow the hex (the player's cell and the ring around it). owner is HexCaptured's toTeam. Extra fields are allowed; clients ignore frame types they do not know.",
+  "type": "object",
+  "required": ["type", "h3", "owner", "ownerVersion"],
+  "properties": {
+    "type": { "const": "hexCaptured" },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "owner": { "enum": ["RED", "BLUE", "GREEN"] },
+    "fromTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "ownerVersion": { "type": "integer", "minimum": 0 }
+  },
+  "examples": [
+    { "type": "hexCaptured", "h3": "891ec2a1d23ffff", "owner": "BLUE", "fromTeam": null, "ownerVersion": 1 }
+  ]
+}

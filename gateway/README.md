@@ -5,12 +5,15 @@ Phones and bots connect on WS `/play` (port 8082). The gateway turns their posit
 | Direction | Where | What |
 |---|---|---|
 | in | WS `/play` | `hello`, then `position` frames (`contracts/play-draft.md`, `contracts/asyncapi/play.yaml`) |
-| out | WS `/play` | `welcome` with the resume point (`lastDeviceSeq`, `sessionId`); Week 1 stub `hexProgress` per position |
+| out | WS `/play` | `welcome` with the resume point (`lastDeviceSeq`, `sessionId`); `hexProgress`, `hexCaptured` for the player's cell and the ring around it; `alert` when the player is sanctioned |
+| in | `hex.progress.v1` (group `cc-gateway-fanout`) | zone-engine's `HexProgress`, fanned out to the sockets around each hex |
+| in | `game.events.v1` (group `cc-gateway-notify`) | `HexCaptured` (fanned out), `PlayerJoined` (team), `PlayerSanctioned` (sanction version, `alert` to the player) |
+| out | `<topic>.<group>.dlt` | fan-out records it cannot read, with partition and offset headers |
 | out | `presence.pings.v1`, key playerId | `PlayerPosition` (`contracts/schemas/PlayerPosition.schema.json`) with the cell after hysteresis, `rawH3`, `distanceM`, `serverTs`, `sessionId`, and the interim `team`/`sanctionVersion` from the ledger |
 | out | `presence.pings.dlt` | refused frames as received, reason in `kafka_dlt-exception-message` |
-| call | ledger `GET /v1/players/me` | the player's team, once per player, before `welcome` (`LEDGER_URL`; dev token `Bearer dev-<playerId>`) |
+| call | ledger `GET /v1/players/me` | the player's team, once per player, before `welcome`, unless `PlayerJoined` told it already (`LEDGER_URL`; the player's own token: `dev-<playerId>` or the Keycloak token) |
 
-HTTP on the same port: `GET /health`, `GET /v1/connections/stats` (design §3.8; counters: connections, published, dead-lettered, rate-limited, replayed, cell changes).
+HTTP on the same port: `GET /health` (503 `STARTING` until the fan-out follows the end of its topics), `GET /v1/connections/stats` (design §3.8; counters: connections, published, dead-lettered, rate-limited, replayed, cell changes, `fanoutIn`, `framesOut`, `conflated`, `slowWaits`, `maxPending`).
 
 ## Rules
 
@@ -19,6 +22,9 @@ HTTP on the same port: `GET /health`, `GET /v1/connections/stats` (design §3.8;
 3. Rate limit per socket: burst 5, then 1 frame per second. A phone sends every 2 s. Frames over 4 KB close the socket.
 4. Cell: resolution 9 of `lat`/`lon`. Hysteresis (design §3.4, H4): the player moves to a new cell after 2 positions in a row at least 15 m inside it (`Hysteresis`). The design's "15 m inside or 2 consecutive positions", read with "or", fails its own H4 test (55 changes in 10 minutes), so both must hold.
 5. A frame that fails the schema checks (not JSON, no `type`, wrong types, `lat` out of range, `deviceTs` not ending in `Z`, …) goes to `presence.pings.dlt`; the socket stays open.
+6. Fan-out (design §3.7, H8): a socket follows its cell after hysteresis and the ring of 6 around it (`GATEWAY_FANOUT_RING`). Each socket has a `WriteQueue` that keeps the **latest frame per hex** (`p:<h3>` for progress, `c:<h3>` for captures, one sanction alert). The event loop writes from it while Vert.x's write queue has room (`GATEWAY_WRITE_QUEUE_BYTES`, also the kernel send buffer) and waits for the drain handler when it has none. A stalled phone holds at most one frame per followed hex: memory stays flat, and when it reads again it gets the latest state, not a backlog.
+7. The fan-out consumers start at the end of their topics: hex state at connect comes from `GET /v1/hexes` (W4), live changes from the socket. Two gateways each get every record (their own consumer, no shared group offsets).
+8. `AUTH=oidc` (design §3.14): the handshake must carry the Keycloak access token (`Authorization: Bearer …` or `?access_token=…` for clients that cannot set headers). RS256, issuer `OIDC_ISSUER`, keys from `OIDC_JWK_SET_URI`, expiry checked. No or bad token closes the socket with 1008. `hello.playerId` must be the token's `sub` (1008 otherwise). Under `AUTH=dev` (default) the player is who `hello` says.
 
 | Variable | Default |
 |---|---|
@@ -27,7 +33,10 @@ HTTP on the same port: `GET /health`, `GET /v1/connections/stats` (design §3.8;
 | `LEDGER_URL` | none (no team in the pings) |
 | `GATEWAY_RATE_PER_S`, `GATEWAY_RATE_BURST` | 1, 5 |
 | `GATEWAY_HYSTERESIS_M`, `GATEWAY_HYSTERESIS_FIXES` | 15, 2 |
-| `GATEWAY_STUB_ECHO` | true (Week 1 stub; false once the Week 2 fan-out lands) |
+| `GATEWAY_STUB_ECHO` | false (the Week 1 stub `hexProgress` per position, through the same queue) |
+| `GATEWAY_FANOUT_RING` | 1 (cell + 6 neighbours) |
+| `GATEWAY_WRITE_QUEUE_BYTES` | 32768 |
+| `AUTH`, `OIDC_ISSUER`, `OIDC_JWK_SET_URI` | dev; compose passes the Keycloak values of `.env.example` |
 | `GATEWAY_INSTANCES` | number of cores |
 
 ## Run
@@ -49,7 +58,7 @@ The app (`mobile/.env`): `EXPO_PUBLIC_GATEWAY_WS_URL=ws://<host>:8082/play`.
 
 ## Verify
 
-Needs JDK 25 and Docker; `GatewayIT` starts Redpanda with Testcontainers.
+Needs JDK 25 and Docker; the ITs share one Redpanda in Testcontainers (`TestKafka`).
 
 ```sh
 cd gateway && ./mvnw -B clean verify
@@ -63,3 +72,5 @@ docker run --rm --network host -v "$PWD:/src" -v cc-m2:/root/.m2 -v /var/run/doc
 ```
 
 `HysteresisTest` is the Week 1 border-jitter test and H4 (§3.6: 10 m of noise on a border for 10 minutes, at most 2 changes). `GatewayIT.positionsFromAFakeClientAppearOnTheTopic` is the Week 1 done-when.
+
+Week 2: `FanOutIT.slowSocketsKeepTheHeapFlatAndGetTheLatestStateNotABacklog` is the done-when's slow-socket test (20 stalled sockets, 40 000 progress records of about 450 bytes: heap growth under 64 MB, at most 16 frames waiting per socket, a resumed socket gets the latest version of every hex). `AuthIT` covers `AUTH=oidc` with an in-test RSA key.

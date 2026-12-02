@@ -28,6 +28,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > H4 is in the Week 3 "done when" but no task names it. Checked in the design (§3.6): H4 is GPS jitter at hex borders, prevented by the gateway's hysteresis. Test: a bot standing on a border with 10 m of noise for 10 minutes changes hex at most twice. It is already in Week 1 (`HysteresisTest`). The rule "15 m inside the new cell or 2 consecutive positions" read with "or" fails that test (55 changes), so the gateway requires both: 2 consecutive positions at least 15 m inside the new cell.
 
+> Week 2 status (Abud, 2 December, branch `abud`): both done-when items pass. `FairplayIT` gives a teleport bot's `SuspicionRaised` within seconds, with two instances and standby tasks assigned. `FanOutIT`'s slow-socket test runs 20 stalled sockets through 40 000 records: heap growth under 64 MB, at most 16 frames waiting per socket. Three Week 3 items are done early: the sanction alert to the player (`alert` frame), `GET /v1/rules`, and the slow-client part of H8. The "accuracy gate for known noisy zones" stays with the agent: the detector names the zone (`old_town`, `tram_corridor`) on the case. The outdoor GPS test with W5 has not been done yet. Details: `abud/GLOSSARY.md`.
+
 ## Dependencies
 
 **You need:**

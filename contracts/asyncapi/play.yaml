@@ -1,11 +1,12 @@
 asyncapi: 3.0.0
 info:
   title: presence-gateway /play
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: >-
-    DRAFT by W2 (Week 1), finished in Week 3. The WebSocket phones and bots use to send positions and receive hex
+    DRAFT by W2 (Weeks 1-2), finished in Week 3. The WebSocket phones and bots use to send positions and receive hex
     updates (contracts/play-draft.md). Message schemas are the JSON Schemas in contracts/schemas. Under AUTH=dev the
-    player is named in hello; Keycloak moves it to the handshake token in Week 2.
+    player is named in hello. Under AUTH=oidc the handshake carries the Keycloak access token (Authorization: Bearer,
+    or ?access_token=), and hello.playerId must be its sub; otherwise the socket closes with 1008.
 servers:
   local:
     host: 127.0.0.1:8082
@@ -23,6 +24,10 @@ channels:
         $ref: '#/components/messages/welcome'
       hexProgress:
         $ref: '#/components/messages/hexProgress'
+      hexCaptured:
+        $ref: '#/components/messages/hexCaptured'
+      alert:
+        $ref: '#/components/messages/alert'
 operations:
   sendHello:
     action: receive
@@ -51,10 +56,25 @@ operations:
     channel:
       $ref: '#/channels/play'
     summary: >-
-      Week 1 stub: one per accepted position, for the player's cell, no progress, "stub": true. Week 2: the fan-out
-      of hex.progress.v1, latest per hex per connection.
+      The fan-out of hex.progress.v1 for the player's cell and the 6 around it, latest per hex per connection (a slow
+      socket gets the newest state, not a backlog); ownerVersion and version from the engine. Week 1 stub with
+      GATEWAY_STUB_ECHO=true: one per accepted position, no progress, "stub": true.
     messages:
       - $ref: '#/channels/play/messages/hexProgress'
+  receiveHexCaptured:
+    action: send
+    channel:
+      $ref: '#/channels/play'
+    summary: From HexCaptured on game.events.v1, to the sockets following the hex.
+    messages:
+      - $ref: '#/channels/play/messages/hexCaptured'
+  receiveAlert:
+    action: send
+    channel:
+      $ref: '#/channels/play'
+    summary: From PlayerSanctioned on game.events.v1, to the sanctioned player's socket only.
+    messages:
+      - $ref: '#/channels/play/messages/alert'
 components:
   messages:
     hello:
@@ -69,3 +89,9 @@ components:
     hexProgress:
       payload:
         $ref: '../schemas/PlayHexProgress.schema.json'
+    hexCaptured:
+      payload:
+        $ref: '../schemas/PlayHexCaptured.schema.json'
+    alert:
+      payload:
+        $ref: '../schemas/PlayAlert.schema.json'

@@ -16,9 +16,14 @@ public final class GatewayMain {
     private static final Logger log = LoggerFactory.getLogger(GatewayMain.class);
 
     /** A running gateway. */
-    public record Gateway(Vertx vertx, PingPublisher publisher, GatewayMetrics metrics) implements AutoCloseable {
+    public record Gateway(Vertx vertx, PingPublisher publisher, FanOut fanOut, GatewayMetrics metrics) implements AutoCloseable {
+        public boolean ready() {
+            return fanOut.ready();
+        }
+
         @Override
         public void close() {
+            fanOut.close();
             try {
                 vertx.close().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
             } catch (Exception e) {
@@ -42,28 +47,34 @@ public final class GatewayMain {
     }
 
     public static Gateway start(GatewaySettings settings) throws Exception {
+        TokenVerifier tokens = settings.auth().oidc()
+                ? TokenVerifier.oidc(settings.auth().issuer(), settings.auth().jwkSetUri())
+                : token -> { throw new IllegalStateException("AUTH=dev checks no token"); };
         return start(settings, settings.ledgerUrl().isBlank() ? Membership.Lookup.NONE
-                : Membership.ledger(URI.create(settings.ledgerUrl())));
+                : Membership.ledger(URI.create(settings.ledgerUrl())), tokens);
     }
 
-    public static Gateway start(GatewaySettings settings, Membership.Lookup lookup) throws Exception {
+    public static Gateway start(GatewaySettings settings, Membership.Lookup lookup, TokenVerifier tokens) throws Exception {
         Geo geo = new Geo(H3Core.newInstance());
         GatewayMetrics metrics = new GatewayMetrics();
         PingPublisher publisher = new PingPublisher(settings.kafkaBootstrap(), metrics);
-        var shared = new PlayConnection.Shared(settings, new PlayFrames(), new Players(settings.hysteresis(), geo),
-                publisher, lookup, metrics, Clock.systemUTC());
+        var shared = new PlayConnection.Shared(settings, new PlayFrames(), geo, new Players(settings.hysteresis(), geo),
+                new Subscriptions<>(geo, settings.fanoutRing()), publisher, lookup, tokens, metrics, Clock.systemUTC());
+        FanOut fanOut = new FanOut(settings.kafkaBootstrap(), shared);
+        fanOut.start();
         Vertx vertx = Vertx.vertx();
         try {
-            vertx.deployVerticle(() -> new PlayVerticle(shared), new DeploymentOptions().setInstances(settings.instances()))
+            vertx.deployVerticle(() -> new PlayVerticle(shared, fanOut::ready), new DeploymentOptions().setInstances(settings.instances()))
                     .toCompletionStage().toCompletableFuture().get(30, TimeUnit.SECONDS);
         } catch (Exception e) {
             vertx.close();
+            fanOut.close();
             publisher.close();
             throw e;
         }
-        log.info("presence-gateway on {} ({} event loops), Kafka {}, ledger {}, stub echo {}", settings.port(),
+        log.info("presence-gateway on {} ({} event loops), Kafka {}, ledger {}, AUTH={}, stub echo {}", settings.port(),
                 settings.instances(), settings.kafkaBootstrap(),
-                settings.ledgerUrl().isBlank() ? "none" : settings.ledgerUrl(), settings.stubEcho());
-        return new Gateway(vertx, publisher, metrics);
+                settings.ledgerUrl().isBlank() ? "none" : settings.ledgerUrl(), settings.auth().mode(), settings.stubEcho());
+        return new Gateway(vertx, publisher, fanOut, metrics);
     }
 }

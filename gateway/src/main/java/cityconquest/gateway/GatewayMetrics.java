@@ -15,12 +15,24 @@ public final class GatewayMetrics {
     public final AtomicLong replayed = new AtomicLong();
     public final AtomicLong beforeWelcome = new AtomicLong();
     public final AtomicLong cellChanges = new AtomicLong();
+    public final AtomicLong fanoutIn = new AtomicLong();
+    public final AtomicLong framesOut = new AtomicLong();
+    public final AtomicLong conflated = new AtomicLong();
+    public final AtomicLong slowWaits = new AtomicLong();
+    public final AtomicLong maxPending = new AtomicLong();
+
+    void pending(int size) {
+        maxPending.accumulateAndGet(size, Math::max);
+    }
 
     String json() {
         return "{\"connections\":" + connections.get() + ",\"hellos\":" + hellos.get() + ",\"replaced\":" + replaced.get()
                 + ",\"frames\":" + frames.get() + ",\"published\":" + published.get()
                 + ",\"publishFailures\":" + publishFailures.get() + ",\"deadLettered\":" + deadLettered.get()
                 + ",\"rateLimited\":" + rateLimited.get() + ",\"replayed\":" + replayed.get()
-                + ",\"beforeWelcome\":" + beforeWelcome.get() + ",\"cellChanges\":" + cellChanges.get() + "}";
+                + ",\"beforeWelcome\":" + beforeWelcome.get() + ",\"cellChanges\":" + cellChanges.get()
+                + ",\"fanoutIn\":" + fanoutIn.get() + ",\"framesOut\":" + framesOut.get()
+                + ",\"conflated\":" + conflated.get() + ",\"slowWaits\":" + slowWaits.get()
+                + ",\"maxPending\":" + maxPending.get() + "}";
     }
 }

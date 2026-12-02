@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayAlert.schema.json",
+  "title": "PlayAlert",
+  "description": "DRAFT by W2 (Week 2). Server frame on WS /play to one player. kind SANCTIONED: presence-gateway sends it from PlayerSanctioned on game.events.v1 to the sanctioned player's socket; level, sanctionVersion and endsAt (null for WARN) are the event's. Other kinds may follow. Extra fields are allowed.",
+  "type": "object",
+  "required": ["type", "kind"],
+  "properties": {
+    "type": { "const": "alert" },
+    "kind": { "enum": ["SANCTIONED"] },
+    "level": { "type": "string" },
+    "sanctionVersion": { "type": "integer", "minimum": 0 },
+    "endsAt": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "examples": [
+    { "type": "alert", "kind": "SANCTIONED", "level": "SUSPEND_24H", "sanctionVersion": 2, "endsAt": "2026-12-11T09:00:00.000Z" }
+  ]
+}
