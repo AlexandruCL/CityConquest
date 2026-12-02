@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 
 import cityconquest.ledger.capture.RevertSaga;
 import cityconquest.ledger.outbox.OutboxWriter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,6 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RestController
 @RequestMapping("/v1/proposals")
 class ProposalController {
+    private static final Logger log = LoggerFactory.getLogger(ProposalController.class);
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,200}");
     private static final List<String> LEVELS = List.of("WARN", "SHADOW_FLAG", "SUSPEND_24H", "SUSPEND_7D");
 
@@ -248,6 +251,7 @@ class ProposalController {
         ObjectNode done = event("ProposalApplied", id, row.type(), applied, "APPLIED", now);
         done.set("outcome", outcome);
         outbox.append("ProposalApplied", id, id, applied, done);
+        log.info("proposal {} ({}) approved, status APPLIED, by {}", id, row.type(), caller);
         return new Decision(id, "APPLIED", applied);
     }
 
@@ -260,6 +264,7 @@ class ProposalController {
                 Instant.now().truncatedTo(ChronoUnit.MILLIS));
         rejected.put("decidedBy", caller);
         outbox.append("ProposalRejected", id, id, row.version(), rejected);
+        log.info("proposal {} ({}) rejected, status REJECTED, by {}", id, row.type(), caller);
         return new Decision(id, "REJECTED", row.version());
     }
 
