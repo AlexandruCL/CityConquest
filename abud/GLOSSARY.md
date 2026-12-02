@@ -34,6 +34,21 @@ The design (`C-CityConquest-design.pdf`, gitignored) is not on this machine; Abu
 | WK2-e2e-walk | Walk scenario with cheaters: 60 bots `--scenario walk --cheaters-pct 20 --duration-s 180` through the gateway | bots: 60 connected, 5 374 positions, 3 947 `hexProgress` back, 0 failures. Detector vs labels: TELEPORT_MOCK 4/4 `[MOCK_FLAG, TELEPORT]` 0.94; MOCK_FLAG 4/4 `[MOCK_FLAG]` 0.7; SPEED_SPOOF 4/4 (2 `[SPEED, STEPS]` 0.88, 2 `[STEPS]` 0.7: no 60 s run above 20 km/h in 3 minutes); honest 0/48 cases. Recall 12/12, no false positive. The walk area is the old town, so these cases carry `zone` `old_town`, whose rules (`[ACCURACY]`) do not cover them |
 | WK2-done | Done-when: *teleport bot yields `SuspicionRaised` within seconds; slow-socket test keeps heap flat* | gateway `./mvnw -B clean verify`: 35 unit + 16 IT, `BUILD SUCCESS`; fairplay: 15 unit + 2 IT, `BUILD SUCCESS` |
 
+### Week 3 (Wednesday 2 December 2026, branch `abud`)
+| ID | What | Verify summary |
+|---|---|---|
+| WK3-admission | Admission control: one `TokenBucket.shared` for all event loops, 200 sockets/s (`GATEWAY_ADMISSION_PER_S`), burst 400; over it HTTP 503 at the handshake; `admissionRejected` in the stats | `ReconnectStormIT` (rejections > 0 on both storms) |
+| WK3-H7 | Reconnect storm: 2,000 bots with the client policy uniform(1, min(30, 2 + n/2)) s; gateway closed and a new one started on the same port | `ReconnectStormIT`: all 2,000 welcomed again in 12.4 / 12.6 s (< 15 s), about 2,800 handshakes refused by admission, worst event-loop lag 4–15 ms (no saturation). A simulation chose the policy: exponential 2^n backoff took 22–36 s |
+| WK3-H8 | Slow phone network as the design states it: 100 sockets read at 5 KB/s | `FanOutIT.slowSocketsKeepTheHeapFlatAndGetTheLatestStateNotABacklog`: 40,000 records of about 450 B, heap growth < 64 MB, `maxPending` ≤ 16, each socket ends on the latest version of every hex in < 2,000 frames. Test clients use a 16 KB receive buffer (`-Djdk.httpclient.receiveBufferSize`) |
+| WK3-H13 | Device clock skew: `deviceTs` never used, `serverTs` authoritative | `GatewayIT.aDeviceClockFiveMinutesOffChangesNothing` (±5 min: both pings published, `serverTs` now, same cell, the earlier `deviceTs` still counts); `DetectorTopologyTest.aDeviceClockFiveMinutesOffChangesNothing` (same walk ±5 min: identical features, no case) |
+| WK3-H14 | Poison messages: malformed → DLT at once; other failures → retries after 1, 2, 4 s (`Backoff`), then DLT, consumption goes on. In the fan-out followers and the detector processor | `GatewayIT.poisonPositionsGoToTheDltWithin10SecondsAndLaterOnesStillFlow` (3 on the DLT < 10 s, next position published); `BackoffTest` 2/2; `DetectorTopologyTest`: an always-failing record sleeps 1000, 2000, 4000 ms then lands on the DLT with "failed after retries … boom 4"; a record failing twice passes on the third try and counts once |
+| WK3-gate | Rule changes per zone (`RuleOverrides`): `FAIRPLAY_RULE_OVERRIDES` (`zone:RULE.parameter=value`) and applied `DETECTOR_RULE` proposals from `proposal.events.v1` (global store `rule-proposals`, rebuilt in `ledgerTs` order); `GET /v1/rules` shows `defaults`, `overrides`, `parameters` | `DetectorTopologyTest.anAppliedDetectorRuleProposalChangesTheRuleInItsZone` (TELEPORT gate 30 m in `old_town`: a 1.2 km jump at 35 m accuracy is no teleport there, still one outside; a `ProposalCreated` changes nothing); `FairplayIT` `/v1/rules` shows `{"old_town":{"accuracyGateM":30.0}}` |
+| WK3-trace | `traceparent`: the socket continues the handshake's or starts one; a header with a new span on each ping; the detector continues it on `SuspicionRaised`. JSON logs (logback `JsonEncoder`, `formattedMessage`, MDC `traceparent`, `playerId`) | `DetectorTopologyTest.suspicionRaisedCarriesTheTraceOfThePing`; on compose `rpk` shows `traceparent` on `presence.pings.v1` and `fairplay.signals.v1`; container logs are one JSON object a line |
+| WK3-slf4j | Gateway and detector had logged nothing since Week 1: `kafka-clients` brings `slf4j-api` 1.7.36, which logback 1.6 does not bind to (NOP logger). `slf4j-api` 2.0.17 pinned in both poms, as Fabi did in `bots/` | the jar prints JSON lines; before, "SLF4J: Defaulting to no-operation (NOP) logger" |
+| WK3-asyncapi | `/play` AsyncAPI 1.0.0: admission 503, close codes 1008/1009/4000, reconnect policy, handshake bindings (`Authorization`, `traceparent`, `access_token`), H13 note | parsed with `yq` 4.44.3: version 1.0.0, 5 operations |
+| WK3-e2e | Night scenario again on compose (100 bots, 180 s) after the Week 3 changes | same as Week 2: TELEPORT_MOCK 7/7 `[MOCK_FLAG, TELEPORT]`, TRANSIT 23/23 in `tram_corridor`, multipath 18/18 `[ACCURACY]` (16 in `old_town`), 0 cases for MIXED, DOMINANCE, NONE. A first 120 s run seemed to miss 4 teleporters: `rpk consume` with an 8 s timeout had stopped early; `GET :8084/v1/players/night_000{1..7}/features` showed all 7 cases |
+| WK3-done | Done-when: *H4, H7, H8, H13, H14 green* | gateway `./mvnw -B clean verify`: 37 unit + 19 IT, `BUILD SUCCESS`; fairplay: 19 unit + 2 IT, `BUILD SUCCESS` |
+
 ## Decisions
 From the design where it says; otherwise decided here.
 
@@ -67,6 +82,11 @@ From the design where it says; otherwise decided here.
 | 26 | Zones | `old_town` 1 km circle, `tram_corridor` 50 m around the OSM tram lines (copied from `bots/`); taken at the last good fix; corridor first for SPEED/STEPS cases | Alex's `zone` draft; the bots' areas |
 | 27 | Detector offsets | earliest on a new deployment (6 h of pings) | Catches the evening's cheaters after a redeploy |
 | 28 | `steps` | Per position (since the previous one) | The design's sample `steps: 6` |
+| 29 | Admission | 200/s per gateway, burst 400 (two seconds), shared by all event loops, 503 at the handshake | §3.6 H7; the burst gives the 15 s target about 2 s of margin |
+| 30 | Client reconnect policy | uniform(1, min(30, 2 + n/2)) s, n = failures in a row, reset by a welcome | §3.6 "backoff with jitter (1–30 s)"; plain 2^n backoff misses 15 s for 2,000 clients |
+| 31 | Poison | Malformed → DLT at once; other failures 1, 2, 4 s then DLT; the retry runs on the consuming thread | §3.5 "Backoff 1 s, 2 s, 4 s, then DLT; malformed positions go straight to presence.pings.dlt" |
+| 32 | Rule changes | Per zone or everywhere, on `Detector.Rules` parameters; env first, then applied `DETECTOR_RULE` proposals in `ledgerTs` order; fields from `outcome` | §3.10 sample run ("require accuracy < 30 m for the teleport rule in that zone"); W5's `propose_detector_rule` |
+| 33 | Tracing | W3C `traceparent` Kafka header on pings and signals; MDC in logs | §3.13 "structured JSON with traceparent from the WebSocket frame" |
 
 ## Changes outside `gateway/`, `fairplay/`, `abud/`
 | File | Change |
@@ -78,6 +98,9 @@ From the design where it says; otherwise decided here.
 | `infra/redpanda/init-topics.sh` (Week 2) | `presence.pings.v1.cc-fairplay.dlt`, `hex.progress.v1.cc-gateway-fanout.dlt`, `game.events.v1.cc-gateway-notify.dlt` |
 | `contracts/` (Week 2) | new `schemas/PlayHexCaptured.schema.json`, `schemas/PlayAlert.schema.json`; `asyncapi/play.yaml` 0.2.0-draft; Week 2 notes in `play-draft.md`, `topics.md`, `README.md` (open points) |
 | `plan/W2-edge-fairplay.md` (Week 2) | status note under the H4 note |
+| `docker-compose.yml` (Week 3) | `GATEWAY_ADMISSION_PER_S`, `FAIRPLAY_RULE_OVERRIDES` passed through |
+| `contracts/` (Week 3) | `asyncapi/play.yaml` 1.0.0; `topics.md` (proposal.events.v1 read by the detector, `traceparent` headers); `README.md` open points (`DETECTOR_RULE`, `traceparent`) |
+| `plan/W2-edge-fairplay.md` (Week 3) | Week 3 status note |
 
 ## Hand-offs
 | Name | Where | Used by |
@@ -102,11 +125,17 @@ From the design where it says; otherwise decided here.
 | Fabi (W3), Week 2 | 1. `steps` in your pings is the running total (`walkedM / 0.75`); the design's sample (`steps: 6`) and the detector read it as steps **since the previous position**. A total makes STEPS blind (honest and cheaters alike look like walkers); please send the difference. 2. The night run is clean: all 7 teleporters caught, no case for MIXED, DOMINANCE or honest walkers; tram riders and old-town walkers get the expected cases with `zone` |
 | Alex (W5), Week 2 | 1. Real `SuspicionRaised` on `fairplay.signals.v1` now (profile `w2`): teleporters are exactly `[MOCK_FLAG, TELEPORT]` at 0.94, so your sanction rule hits. 2. Tram riders are `[SPEED, STEPS]` in `tram_corridor`, old-town multipath `[ACCURACY]` in `old_town`: please treat `SPEED`+`STEPS` like `SPEED` (WARN outside a zone, dismissable inside one). 3. `/play` has two new frames, `hexCaptured` and `alert` (SANCTIONED), and `hexProgress` comes from the real engine (stub off); unknown types should be ignored. 4. `AUTH=oidc`: send the Keycloak token in the handshake (`Authorization` or `?access_token=`) |
 | Capa (W4), Week 2 | 1. `SuspicionRaised` fields: `fairplay/README.md`; `caseId` per player per UTC day, keep the highest `aggregateVersion`; `features` object for `get_player_features`. 2. Seed the known false-positive zones with the detector's names: `old_town` → `[ACCURACY]`, `tram_corridor` → `[SPEED, STEPS]`. 3. Two new DLTs for your view: `hex.progress.v1.cc-gateway-fanout.dlt`, `game.events.v1.cc-gateway-notify.dlt`, plus `presence.pings.v1.cc-fairplay.dlt` |
+| Alex (W5), Week 3 | 1. The gateway admits 200 sockets/s and answers 503 at the handshake above that; please reconnect with uniform(1, min(30, 2 + n/2)) s (n = failures in a row, 0 after a welcome), which brings 2,000 clients back in about 12 s. 2. Optional: send a `traceparent` header in the handshake to follow a phone's frames in the logs. 3. `propose_detector_rule` now has a consumer: the detector applies approved ones per zone (parameter names in `fairplay/README.md`), e.g. `TELEPORT`/`accuracyGateM`/30/`old_town` |
+| Fabi (W3), Week 3 | 1. For an H7 run with the bots: they should reconnect with the policy above. 2. Pings now carry a `traceparent` Kafka header; the engine can continue it in its logs. 3. Your `bots/pom.xml` slf4j pin was the fix for the gateway and detector too (they logged nothing until now) |
+| Ionut (W1), Week 3 | A `DETECTOR_RULE` proposal type for `propose_detector_rule`: please repeat `rule`, `parameter`, `newValue`, `zone` in the `ProposalApplied` `outcome`; the detector reads them from there |
+| Capa (W4), Week 3 | `get_known_false_positive_zones` can show the detector's current overrides from `GET :8084/v1/rules` (`overrides`); `traceparent` headers on pings and signals |
 | Ionut (W1), Week 2 | The gateway reads `PlayerJoined` and `PlayerSanctioned` (team and sanction version, `alert` to the player); under `AUTH=oidc` it calls `/v1/players/me` with the player's own token |
 
 ## Open
 - Hysteresis reading (decision 6): confirm with the team; tune on the outdoor test (risk 6).
 - Outdoor GPS test with W5 (Week 2 shared duty): not done yet, needs a phone outdoors.
+- `DETECTOR_RULE` proposals need the ledger type (W1); until then rule changes come from `FAIRPLAY_RULE_OVERRIDES`.
+- H7 with the real bots (kill the gateway container under 2,000 bots) needs the bots' reconnect policy (Fabi); the IT proves it with test clients.
 - `AUTH=oidc` against the compose Keycloak: tested with an in-test RSA key only.
 - Bots send cumulative `steps` (message to Fabi); STEPS only works for them on SPEED_SPOOF (0 steps).
 - Two old-town multipath bots were outside the 1 km `old_town` circle: W4's zone data may need a polygon.
@@ -118,4 +147,4 @@ From the design where it says; otherwise decided here.
 - CI needs no change: the build job runs `./mvnw -B verify` in every folder with a `pom.xml`.
 - Week 2 is done (above), except the outdoor GPS test with W5.
 - End-to-end check: `cp .env.example .env`, `up -d --build --wait` with `--profile w2 --profile w3`, then `--profile bots run --rm bot-swarm --bots 100 --sink ws --ws-url ws://presence-gateway:8082/play --scenario night --duration-s 180`, read `fairplay.signals.v1` with `rpk topic consume` and compare with `bots/labels/labels.csv`; `down -v` and `rm .env` after.
-- Week 3: admission control (200 connects/s), reconnect storm (H7), H8 done for slow clients (add the reconnect part), clock skew (H13), poison message backoff (H14), structured logs with `traceparent`, AsyncAPI finished.
+- Week 3 is done (above). Week 4: H12 (kill one Streams instance → detection resumes within 10 s), precision/recall on the bot labels for the report, the classifier cut-line decision on Day 3.

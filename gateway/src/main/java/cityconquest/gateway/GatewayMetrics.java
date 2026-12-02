@@ -15,6 +15,7 @@ public final class GatewayMetrics {
     public final AtomicLong replayed = new AtomicLong();
     public final AtomicLong beforeWelcome = new AtomicLong();
     public final AtomicLong cellChanges = new AtomicLong();
+    public final AtomicLong admissionRejected = new AtomicLong();
     public final AtomicLong fanoutIn = new AtomicLong();
     public final AtomicLong framesOut = new AtomicLong();
     public final AtomicLong conflated = new AtomicLong();
@@ -31,7 +32,7 @@ public final class GatewayMetrics {
                 + ",\"publishFailures\":" + publishFailures.get() + ",\"deadLettered\":" + deadLettered.get()
                 + ",\"rateLimited\":" + rateLimited.get() + ",\"replayed\":" + replayed.get()
                 + ",\"beforeWelcome\":" + beforeWelcome.get() + ",\"cellChanges\":" + cellChanges.get()
-                + ",\"fanoutIn\":" + fanoutIn.get() + ",\"framesOut\":" + framesOut.get()
+                + ",\"admissionRejected\":" + admissionRejected.get() + ",\"fanoutIn\":" + fanoutIn.get() + ",\"framesOut\":" + framesOut.get()
                 + ",\"conflated\":" + conflated.get() + ",\"slowWaits\":" + slowWaits.get()
                 + ",\"maxPending\":" + maxPending.get() + "}";
     }

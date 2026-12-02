@@ -59,6 +59,17 @@ public final class Zones {
         return corridor(lat, lon);
     }
 
+    /** Every zone the point is in. */
+    public List<String> all(double lat, double lon) {
+        List<String> out = new ArrayList<>();
+        for (Circle c : circles) {
+            if (Geo.metres(lat, lon, c.lat(), c.lon()) <= c.radiusM()) out.add(c.name());
+        }
+        String corridor = corridor(lat, lon);
+        if (corridor != null) out.add(corridor);
+        return out;
+    }
+
     private String corridor(double lat, double lon) {
         for (Corridor c : corridors) {
             for (double[][] line : c.lines()) {

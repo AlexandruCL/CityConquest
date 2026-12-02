@@ -13,6 +13,7 @@ import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -38,8 +39,8 @@ final class FanOut implements AutoCloseable {
 
     FanOut(String bootstrap, PlayConnection.Shared shared) {
         this.shared = shared;
-        this.progress = new Follower(bootstrap, PROGRESS_TOPIC, PROGRESS_GROUP, this::onProgress);
-        this.events = new Follower(bootstrap, EVENTS_TOPIC, EVENTS_GROUP, this::onEvent);
+        this.progress = new Follower(bootstrap, PROGRESS_TOPIC, PROGRESS_GROUP, this::onProgress, shared.publisher());
+        this.events = new Follower(bootstrap, EVENTS_TOPIC, EVENTS_GROUP, this::onEvent, shared.publisher());
     }
 
     void start() {
@@ -60,8 +61,8 @@ final class FanOut implements AutoCloseable {
             JsonNode n = shared.frames().read(r.value());
             frame = shared.frames().hexProgress(n, shared.geo());
             h3 = n.get("h3").stringValue();
-        } catch (RuntimeException e) { // Malformed, or a field of the wrong kind
-            shared.publisher().deadLetter(r, PROGRESS_TOPIC + "." + PROGRESS_GROUP + ".dlt", String.valueOf(e.getMessage()));
+        } catch (PlayFrames.Malformed | JacksonException e) {
+            shared.publisher().deadLetter(r, dlt(PROGRESS_TOPIC, PROGRESS_GROUP), String.valueOf(e.getMessage()));
             return;
         }
         for (PlayConnection c : shared.subscriptions().of(h3)) c.push("p:" + h3, frame);
@@ -71,8 +72,8 @@ final class FanOut implements AutoCloseable {
         JsonNode n;
         try {
             n = shared.frames().read(r.value());
-        } catch (RuntimeException e) { // Malformed, or a field of the wrong kind
-            shared.publisher().deadLetter(r, EVENTS_TOPIC + "." + EVENTS_GROUP + ".dlt", e.getMessage());
+        } catch (PlayFrames.Malformed | JacksonException e) {
+            shared.publisher().deadLetter(r, dlt(EVENTS_TOPIC, EVENTS_GROUP), String.valueOf(e.getMessage()));
             return;
         }
         String type = n.path("type").asString("");
@@ -92,9 +93,13 @@ final class FanOut implements AutoCloseable {
                 case "PlayerJoined" -> shared.players().of(player(n)).joined(n.path("teamId").asString(null));
                 default -> { } // the other game events are not for the phones yet
             }
-        } catch (RuntimeException e) { // Malformed, or a field of the wrong kind
-            shared.publisher().deadLetter(r, EVENTS_TOPIC + "." + EVENTS_GROUP + ".dlt", e.getMessage());
+        } catch (PlayFrames.Malformed | JacksonException e) {
+            shared.publisher().deadLetter(r, dlt(EVENTS_TOPIC, EVENTS_GROUP), String.valueOf(e.getMessage()));
         }
+    }
+
+    static String dlt(String topic, String group) {
+        return topic + "." + group + ".dlt";
     }
 
     private static String player(JsonNode n) {
@@ -114,11 +119,15 @@ final class FanOut implements AutoCloseable {
         private final KafkaConsumer<String, String> consumer;
         private final String topic;
         private final Consumer<ConsumerRecord<String, String>> handler;
+        private final PingPublisher publisher;
+        private final String dlt;
+        private final Backoff backoff = new Backoff(Thread::sleep);
         private final Thread thread;
         private volatile boolean running = true;
         volatile boolean ready;
 
-        Follower(String bootstrap, String topic, String group, Consumer<ConsumerRecord<String, String>> handler) {
+        Follower(String bootstrap, String topic, String group, Consumer<ConsumerRecord<String, String>> handler,
+                 PingPublisher publisher) {
             this.consumer = new KafkaConsumer<>(Map.<String, Object>of(
                     ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
                     ConsumerConfig.GROUP_ID_CONFIG, group,
@@ -128,6 +137,8 @@ final class FanOut implements AutoCloseable {
                     new StringDeserializer(), new StringDeserializer());
             this.topic = topic;
             this.handler = handler;
+            this.publisher = publisher;
+            this.dlt = dlt(topic, group);
             this.thread = Thread.ofPlatform().name("fanout-" + topic).daemon().unstarted(this::run);
         }
 
@@ -154,14 +165,15 @@ final class FanOut implements AutoCloseable {
                 log.info("following {} ({} partitions)", topic, parts.size());
                 while (running) {
                     for (ConsumerRecord<String, String> r : consumer.poll(Duration.ofMillis(200))) {
-                        try {
-                            handler.accept(r);
-                        } catch (RuntimeException e) {
-                            log.warn("{} record {}:{} failed: {}", topic, r.partition(), r.offset(), e.toString());
+                        // a failure the handler did not dead-letter itself: 1 s, 2 s, 4 s, then the DLT (H14)
+                        RuntimeException failed = backoff.run(() -> handler.accept(r));
+                        if (failed != null) {
+                            log.warn("{} record {}:{} failed 4 times, to {}: {}", topic, r.partition(), r.offset(), dlt, failed.toString());
+                            publisher.deadLetter(r, dlt, "failed after retries: " + failed);
                         }
                     }
                 }
-            } catch (WakeupException e) {
+            } catch (WakeupException | InterruptedException e) {
                 // closing
             } finally {
                 consumer.close(Duration.ofSeconds(2));

@@ -30,6 +30,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > Week 2 status (Abud, 2 December, branch `abud`): both done-when items pass. `FairplayIT` gives a teleport bot's `SuspicionRaised` within seconds, with two instances and standby tasks assigned. `FanOutIT`'s slow-socket test runs 20 stalled sockets through 40 000 records: heap growth under 64 MB, at most 16 frames waiting per socket. Three Week 3 items are done early: the sanction alert to the player (`alert` frame), `GET /v1/rules`, and the slow-client part of H8. The "accuracy gate for known noisy zones" stays with the agent: the detector names the zone (`old_town`, `tram_corridor`) on the case. The outdoor GPS test with W5 has not been done yet. Details: `abud/GLOSSARY.md`.
 
+> Week 3 status (Abud, 2 December, branch `abud`): H4, H7, H8, H13 and H14 are green (`gateway/README.md`, "Hazard tests"). Admission control (200 connects/s) is in. The AsyncAPI for `/play` is 1.0.0. The detector takes rule changes per zone (the accuracy gate for noisy zones) from `FAIRPLAY_RULE_OVERRIDES` and from applied `DETECTOR_RULE` proposals; the ledger side of those is W1's. Logs are JSON, and `traceparent` goes from the WebSocket to the ping and on to `SuspicionRaised`. Alerts on sanction and `GET /v1/rules` were already done in Week 2.
+
 ## Dependencies
 
 **You need:**

@@ -1,17 +1,43 @@
 asyncapi: 3.0.0
 info:
   title: presence-gateway /play
-  version: 0.2.0-draft
+  version: 1.0.0
   description: >-
-    DRAFT by W2 (Weeks 1-2), finished in Week 3. The WebSocket phones and bots use to send positions and receive hex
+    By W2 (Weeks 1-3); the team freezes it with the other contracts. The WebSocket phones and bots use to send positions and receive hex
     updates (contracts/play-draft.md). Message schemas are the JSON Schemas in contracts/schemas. Under AUTH=dev the
     player is named in hello. Under AUTH=oidc the handshake carries the Keycloak access token (Authorization: Bearer,
     or ?access_token=), and hello.playerId must be its sub; otherwise the socket closes with 1008.
+    Connecting (design §3.6 H7): the gateway admits 200 new sockets a second (burst 400) and refuses the rest with HTTP
+    503 at the handshake. A client that is refused, or loses its socket, tries again after a delay drawn uniformly from 1 s
+    to min(30, 2 + n/2) s, n being the failures in a row (0 after a welcome). With that, 2,000 clients are all back
+    within 15 s of a gateway restart (ReconnectStormIT: about 12.4 s). Close codes: 1008 policy (first frame not hello,
+    token missing or not the hello's player), 1009 frame over 4 KB, 4000 replaced by a newer socket of the same player.
+    Tracing (design §3.13): a client may send a W3C traceparent header in the handshake; the gateway continues that
+    trace (or starts one per socket) and puts a traceparent header on every presence.pings.v1 record.
+    Clock (H13): deviceTs is kept as sent and never trusted; the gateway stamps serverTs.
 servers:
   local:
     host: 127.0.0.1:8082
     protocol: ws
     description: docker compose profile w2
+    bindings:
+      ws:
+        method: GET
+        headers:
+          type: object
+          properties:
+            Authorization:
+              type: string
+              description: Bearer <Keycloak access token>, under AUTH=oidc
+            traceparent:
+              type: string
+              pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+        query:
+          type: object
+          properties:
+            access_token:
+              type: string
+              description: the token, for clients that cannot set headers (AUTH=oidc)
 channels:
   play:
     address: /play

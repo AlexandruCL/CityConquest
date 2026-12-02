@@ -51,10 +51,25 @@ public final class Detector {
 
     private final Rules rules;
     private final Zones zones;
+    private final RuleOverrides overrides;
 
     public Detector(Rules rules, Zones zones) {
+        this(rules, zones, new RuleOverrides());
+    }
+
+    public Detector(Rules rules, Zones zones, RuleOverrides overrides) {
         this.rules = rules;
         this.zones = zones;
+        this.overrides = overrides;
+    }
+
+    public RuleOverrides overrides() {
+        return overrides;
+    }
+
+    /** The rules for a position: the defaults, with the overrides of everywhere and of the zones it is in. */
+    Rules rulesAt(Position p) {
+        return overrides.isEmpty() ? rules : overrides.apply(rules, zones.all(p.lat(), p.lon()));
     }
 
     public Rules rules() {
@@ -74,18 +89,19 @@ public final class Detector {
         m.steps += p.steps();
         if (p.mockFlag()) m.mock++;
 
+        Rules r = rulesAt(p);
         Map<String, List<String>> hits = new LinkedHashMap<>();
-        if (p.accuracyM() > rules.accuracyGateM()) {
+        if (p.accuracyM() > r.accuracyGateM()) {
             m.lowAccuracy++;
-            if (w.last != null && Geo.metres(w.last.lat, w.last.lon, p.lat(), p.lon()) >= rules.accuracyJumpM()) {
+            if (w.last != null && Geo.metres(w.last.lat, w.last.lon, p.lat(), p.lon()) >= r.accuracyJumpM()) {
                 m.lowAccuracyJumps++;
-                if (sum(w, x -> x.lowAccuracyJumps) >= rules.accuracyJumps()) hits.put(ACCURACY, List.of(p.evidenceId()));
+                if (sum(w, x -> x.lowAccuracyJumps) >= r.accuracyJumps()) hits.put(ACCURACY, List.of(p.evidenceId()));
             }
-        } else if (step(w, m, p, hits)) {
+        } else if (step(r, w, m, p, hits)) {
             w.last = new PlayerWindow.Fix(p);
         }
-        if (p.mockFlag() && sum(w, x -> x.mock) >= rules.mockPositions()) hits.put(MOCK_FLAG, List.of(p.evidenceId()));
-        long since = p.atMs() - rules.stepsWindowMs();
+        if (p.mockFlag() && sum(w, x -> x.mock) >= r.mockPositions()) hits.put(MOCK_FLAG, List.of(p.evidenceId()));
+        long since = p.atMs() - r.stepsWindowMs();
         double recentM = 0;
         long recentSteps = 0;
         for (PlayerWindow.Minute x : w.minutes) {
@@ -94,20 +110,20 @@ public final class Detector {
                 recentSteps += x.steps;
             }
         }
-        if (recentM >= rules.stepsMinDistanceM() && recentSteps * rules.stepLengthM() < rules.stepsShare() * recentM) {
+        if (recentM >= r.stepsMinDistanceM() && recentSteps * r.stepLengthM() < r.stepsShare() * recentM) {
             hits.put(STEPS, List.of(p.evidenceId()));
         }
         return hits.isEmpty() ? null : record(w, p, hits);
     }
 
     /** A good fix after another: distance, speed, acceleration, jumps. False when the fix is a glitch to skip. */
-    private boolean step(PlayerWindow w, PlayerWindow.Minute m, Position p, Map<String, List<String>> hits) {
+    private boolean step(Rules r, PlayerWindow w, PlayerWindow.Minute m, Position p, Map<String, List<String>> hits) {
         PlayerWindow.Fix last = w.last;
         if (last == null || p.atMs() <= last.atMs) return true;
         double d = Geo.metres(last.lat, last.lon, p.lat(), p.lon());
         long dtMs = p.atMs() - last.atMs;
         m.maxJumpM = Math.max(m.maxJumpM, d);
-        if (d >= rules.teleportM() && dtMs <= rules.teleportWithinMs()) {
+        if (d >= r.teleportM() && dtMs <= r.teleportWithinMs()) {
             // a jump is not a fast run: it would add SPEED to every teleport case
             m.teleports++;
             hits.put(TELEPORT, List.of("pos_" + p.playerId() + "_" + last.seq, p.evidenceId()));
@@ -115,14 +131,14 @@ public final class Detector {
             w.lastStepKmh = -1;
             return true;
         }
-        if (dtMs > rules.speedForMs()) {
+        if (dtMs > r.speedForMs()) {
             // a gap (app in the background, no signal): the way between is unknown, so no speed and no distance
             w.fastSinceMs = -1;
             w.lastStepKmh = -1;
             return true;
         }
         double kmh = d / (dtMs / 1000.0) * 3.6;
-        if (kmh > rules.glitchKmh()) {
+        if (kmh > r.glitchKmh()) {
             // too short for a teleport, too fast for any vehicle: a GPS glitch; the fix stays where it was
             return false;
         }
@@ -130,11 +146,11 @@ public final class Detector {
         m.maxKmh = Math.max(m.maxKmh, kmh);
         if (w.lastStepKmh >= 0) m.maxAccelMs2 = Math.max(m.maxAccelMs2, Math.abs(kmh - w.lastStepKmh) / 3.6 / (dtMs / 1000.0));
         w.lastStepKmh = kmh;
-        if (kmh > rules.speedKmh()) {
+        if (kmh > r.speedKmh()) {
             m.fastSteps++;
             m.speedGapSum += Math.max(0, kmh - p.speedKmh());
             if (w.fastSinceMs < 0) w.fastSinceMs = last.atMs;
-            if (p.atMs() - w.fastSinceMs >= rules.speedForMs()) hits.put(SPEED, List.of(p.evidenceId()));
+            if (p.atMs() - w.fastSinceMs >= r.speedForMs()) hits.put(SPEED, List.of(p.evidenceId()));
         } else {
             w.fastSinceMs = -1;
         }

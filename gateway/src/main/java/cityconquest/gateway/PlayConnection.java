@@ -8,6 +8,7 @@ import io.vertx.core.Context;
 import io.vertx.core.http.ServerWebSocket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -47,12 +48,15 @@ final class PlayConnection {
     private PlayerState player;
     private String cell;
     private volatile boolean closed;
+    // the socket's trace (design §3.13): the handshake's traceparent if the client sent one, else a new one
+    private final String trace;
 
     PlayConnection(ServerWebSocket ws, Context context, Shared shared) {
         this.ws = ws;
         this.context = context;
         this.shared = shared;
         this.bucket = new TokenBucket(shared.settings().ratePerSecond(), shared.settings().rateBurst(), System::nanoTime);
+        this.trace = Trace.child(ws.headers().get(Trace.HEADER));
         shared.metrics().connections.incrementAndGet();
         ws.setWriteQueueMaxSize(shared.settings().writeQueueBytes());
         ws.textMessageHandler(this::onText);
@@ -73,7 +77,7 @@ final class PlayConnection {
         phase = Phase.AUTHENTICATING;
         context.owner().executeBlocking(() -> shared.tokens().subject(t)).onComplete(r -> {
             if (r.failed()) {
-                log.debug("token refused: {}", r.cause().toString());
+                withTrace(() -> log.debug("token refused: {}", r.cause().toString()));
                 if (!ws.isClosed()) ws.close(POLICY_VIOLATION, "invalid access token");
                 return;
             }
@@ -139,7 +143,7 @@ final class PlayConnection {
         }
         shared.lookup().find(playerId, token).whenComplete((m, e) -> context.runOnContext(v -> {
             player.membership(m);
-            if (m == null) log.debug("no team for {} in the ledger", playerId);
+            if (m == null) withTrace(() -> log.debug("no team for {} in the ledger", playerId));
             welcome();
         }));
     }
@@ -170,7 +174,7 @@ final class PlayConnection {
             cell = a.h3();
         }
         shared.publisher().ping(playerId, shared.frames().ping(new PlayFrames.Ping(playerId, sessionId, a.h3(),
-                a.rawH3(), a.distanceM(), a.team(), a.sanctionVersion(), shared.clock().instant(), p)));
+                a.rawH3(), a.distanceM(), a.team(), a.sanctionVersion(), shared.clock().instant(), p)), Trace.child(trace));
         if (shared.settings().stubEcho()) push("stub:" + a.h3(), shared.frames().stubHexProgress(a.h3(), a.team()));
     }
 
@@ -224,6 +228,18 @@ final class PlayConnection {
         shared.metrics().connections.decrementAndGet();
         shared.subscriptions().leave(this, cell);
         if (player != null) player.release(this);
+    }
+
+    /** Logs with the socket's traceparent and player in the MDC, so the JSON log lines carry them. */
+    private void withTrace(Runnable logging) {
+        MDC.put(Trace.HEADER, trace);
+        if (playerId != null) MDC.put("playerId", playerId);
+        try {
+            logging.run();
+        } finally {
+            MDC.remove(Trace.HEADER);
+            MDC.remove("playerId");
+        }
     }
 
     private static String queryParam(String query, String name) {

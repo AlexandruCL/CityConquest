@@ -47,7 +47,8 @@ class FairplayIT {
             admin.createTopics(List.of(
                     new NewTopic(DetectorTopology.PINGS_TOPIC, 24, (short) 1),
                     new NewTopic(DetectorTopology.SIGNALS_TOPIC, 6, (short) 1),
-                    new NewTopic(DetectorTopology.DLT_TOPIC, 3, (short) 1))).all().get();
+                    new NewTopic(DetectorTopology.DLT_TOPIC, 3, (short) 1),
+                    new NewTopic(DetectorTopology.PROPOSALS_TOPIC, 3, (short) 1))).all().get();
         }
         producer = new KafkaProducer<>(Map.<String, Object>of("bootstrap.servers", REDPANDA.getBootstrapServers()),
                 new StringSerializer(), new StringSerializer());
@@ -63,7 +64,7 @@ class FairplayIT {
 
     static FairplayMain.Fairplay instance(int port) throws Exception {
         var s = new FairplayMain.Settings(REDPANDA.getBootstrapServers(), port,
-                Files.createTempDirectory("cc-fairplay-it").toString(), 2, 1, "localhost");
+                Files.createTempDirectory("cc-fairplay-it").toString(), 2, 1, "localhost", "old_town:ACCURACY.accuracyGateM=30");
         return FairplayMain.start(s, new Detector(Detector.Rules.DEFAULT, Zones.timisoara()));
     }
 
@@ -131,7 +132,8 @@ class FairplayIT {
             assertThat(health.body()).contains("\"UP\"");
             var rules = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + portOne + "/v1/rules")).build(),
                     HttpResponse.BodyHandlers.ofString());
-            assertThat(rules.body()).contains("\"teleportM\":1000.0").contains("\"TELEPORT\":0.8");
+            assertThat(rules.body()).contains("\"teleportM\":1000.0").contains("\"TELEPORT\":0.8")
+                    .contains("\"overrides\":{\"old_town\":{\"accuracyGateM\":30.0}}");
         }
     }
 }

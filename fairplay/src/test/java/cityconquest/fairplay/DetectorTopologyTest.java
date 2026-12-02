@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -24,15 +28,28 @@ class DetectorTopologyTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     TopologyTestDriver driver;
-    TestInputTopic<String, String> pings;
+    TestInputTopic<String, String> pings, proposals;
     TestOutputTopic<String, String> signals, dlt;
+    final Detector detector = new Detector(Detector.Rules.DEFAULT, Zones.timisoara());
+    final List<Long> slept = new ArrayList<>();
+    final Map<String, Integer> failures = new HashMap<>();
 
     @BeforeEach
     void start() {
         Properties p = new Properties();
         p.put(StreamsConfig.APPLICATION_ID_CONFIG, DetectorTopology.APPLICATION_ID);
         p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "unused:9092");
-        driver = new TopologyTestDriver(DetectorTopology.build(new Detector(Detector.Rules.DEFAULT, Zones.timisoara())), p);
+        // pl_poison always fails, pl_flaky twice: a stand-in for a failure that is not the record's content (H14)
+        DetectorTopology.Step step = (w, pos) -> {
+            int n = failures.merge(pos.playerId(), 1, Integer::sum);
+            if (pos.playerId().equals("pl_poison") || pos.playerId().equals("pl_flaky") && n <= 2) {
+                throw new IllegalStateException("boom " + n);
+            }
+            return detector.accept(w, pos);
+        };
+        driver = new TopologyTestDriver(DetectorTopology.build(detector, step, new Backoff(slept::add),
+                RuleOverrides.parse("")), p);
+        proposals = driver.createInputTopic(DetectorTopology.PROPOSALS_TOPIC, new StringSerializer(), new StringSerializer());
         pings = driver.createInputTopic(DetectorTopology.PINGS_TOPIC, new StringSerializer(), new StringSerializer());
         signals = driver.createOutputTopic(DetectorTopology.SIGNALS_TOPIC, new StringDeserializer(), new StringDeserializer());
         dlt = driver.createOutputTopic(DetectorTopology.DLT_TOPIC, new StringDeserializer(), new StringDeserializer());
@@ -105,5 +122,70 @@ class DetectorTopologyTest {
         KeyValueStore<String, PlayerWindow> store = driver.getKeyValueStore(DetectorTopology.STORE);
         assertThat(store.get("pl_a")).isNull();
         assertThat(store.get("pl_b")).isNotNull();
+    }
+
+    @Test
+    void aRecordThatKeepsFailingIsRetriedAfter1And2And4SecondsThenDeadLetteredAndTheNextOneFlows() {
+        pings.pipeInput("pl_poison", ping("pl_poison", 1, 45.81, 21.30, true, "2026-12-09T03:00:00.000Z"));
+        assertThat(slept).containsExactly(1000L, 2000L, 4000L);
+        var dead = dlt.readRecordsToList();
+        assertThat(dead).hasSize(1);
+        assertThat(new String(dead.getFirst().headers().lastHeader("kafka_dlt-exception-message").value(), StandardCharsets.UTF_8))
+                .contains("failed after retries").contains("boom 4");
+        // the next records still go through, and a flaky one passes on its third try
+        pings.pipeInput("pl_flaky", ping("pl_flaky", 1, 45.81, 21.30, true, "2026-12-09T03:00:00.000Z"));
+        pings.pipeInput("pl_flaky", ping("pl_flaky", 2, 45.86, 21.30, true, "2026-12-09T03:00:02.000Z"));
+        assertThat(signals.readValuesToList()).hasSize(1);
+        assertThat(dlt.isEmpty()).isTrue();
+        // the failed tries left nothing in the window: the first position counted once
+        assertThat(driver.<String, PlayerWindow>getKeyValueStore(DetectorTopology.STORE).get("pl_flaky").minutes.getFirst().positions)
+                .isEqualTo(2);
+    }
+
+    @Test
+    void aDeviceClockFiveMinutesOffChangesNothing() {
+        // H13: two players walk the same way; one phone's clock is 5 minutes ahead, the other's 5 behind
+        for (int i = 0; i < 60; i++) {
+            String server = java.time.Instant.parse("2026-12-09T03:00:00Z").plusSeconds(2L * i).toString();
+            for (var who : List.of(Map.entry("pl_ahead", 300), Map.entry("pl_behind", -300))) {
+                String device = java.time.Instant.parse(server).plusSeconds(who.getValue()).toString();
+                pings.pipeInput(who.getKey(), ping(who.getKey(), i + 1, 45.81 + i * 0.00003, 21.30, false, server)
+                        .replace("\"deviceTs\":\"" + server + "\"", "\"deviceTs\":\"" + device + "\""));
+            }
+        }
+        var store = driver.<String, PlayerWindow>getKeyValueStore(DetectorTopology.STORE);
+        assertThat(detector.features(store.get("pl_ahead"))).isEqualTo(detector.features(store.get("pl_behind")));
+        assertThat(detector.features(store.get("pl_ahead")).maxSpeedKmh()).isBetween(5.0, 7.0);
+        assertThat(signals.isEmpty()).isTrue();
+    }
+
+    @Test
+    void anAppliedDetectorRuleProposalChangesTheRuleInItsZone() {
+        proposals.pipeInput("prop_1", "{\"type\":\"ProposalApplied\",\"proposalId\":\"prop_1\",\"proposalType\":\"DETECTOR_RULE\","
+                + "\"status\":\"APPLIED\",\"ledgerTs\":\"2026-12-10T08:00:00Z\",\"outcome\":{\"rule\":\"TELEPORT\","
+                + "\"parameter\":\"accuracyGateM\",\"newValue\":30,\"zone\":\"old_town\"}}");
+        proposals.pipeInput("prop_2", "{\"type\":\"ProposalCreated\",\"proposalId\":\"prop_2\",\"proposalType\":\"DETECTOR_RULE\","
+                + "\"rule\":\"SPEED\",\"parameter\":\"speedKmh\",\"newValue\":99}"); // not applied: no effect
+        assertThat(detector.overrides().snapshot()).isEqualTo(Map.of("old_town", Map.of("accuracyGateM", 30.0)));
+        // in the old town a 1.2 km jump between fixes of 35 m accuracy is GPS noise now (gate 30 m), not a teleport
+        pings.pipeInput("pl_ot", ping("pl_ot", 1, 45.7540, 21.2165, false, "2026-12-10T09:00:00.000Z").replace("\"accuracyM\":4", "\"accuracyM\":35"));
+        pings.pipeInput("pl_ot", ping("pl_ot", 2, 45.7540, 21.2315, false, "2026-12-10T09:00:02.000Z").replace("\"accuracyM\":4", "\"accuracyM\":35"));
+        assertThat(signals.isEmpty()).isTrue();
+        // outside the old town the gate stays 40 m and the same jump is a teleport
+        pings.pipeInput("pl_out", ping("pl_out", 1, 45.81, 21.30, false, "2026-12-10T09:00:00.000Z").replace("\"accuracyM\":4", "\"accuracyM\":35"));
+        pings.pipeInput("pl_out", ping("pl_out", 2, 45.8208, 21.30, false, "2026-12-10T09:00:02.000Z").replace("\"accuracyM\":4", "\"accuracyM\":35"));
+        assertThat(signals.readValuesToList()).hasSize(1);
+    }
+
+    @Test
+    void suspicionRaisedCarriesTheTraceOfThePing() {
+        var in = new org.apache.kafka.common.header.internals.RecordHeaders();
+        String parent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        in.add("traceparent", parent.getBytes(StandardCharsets.UTF_8));
+        pings.pipeInput(new org.apache.kafka.streams.test.TestRecord<>("pl_tr", ping("pl_tr", 1, 45.81, 21.30, false, "2026-12-09T03:00:00.000Z"), in));
+        pings.pipeInput(new org.apache.kafka.streams.test.TestRecord<>("pl_tr", ping("pl_tr", 2, 45.86, 21.30, false, "2026-12-09T03:00:02.000Z"), in));
+        var out = signals.readRecord();
+        String trace = new String(out.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8);
+        assertThat(trace).startsWith("00-4bf92f3577b34da6a3ce929d0e0e4736-").doesNotContain("00f067aa0ba902b7").hasSize(55);
     }
 }
