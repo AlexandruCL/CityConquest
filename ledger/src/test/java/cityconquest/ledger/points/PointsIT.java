@@ -153,7 +153,7 @@ class PointsIT extends LedgerIntegrationTest {
         try (Stream<Path> s = Files.list(COMMAND_FIXTURES)) {
             files = s.filter(f -> f.toString().endsWith(".json")).sorted().toList();
         }
-        assertThat(files).hasSize(3);
+        assertThat(files).hasSize(4);
         for (Path f : files) {
             // same as scripts/replay-fixtures.sh: key = the part of the file name before "__"
             String name = f.getFileName().toString();
