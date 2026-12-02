@@ -174,3 +174,21 @@ test('dominanceListsOwnedCells', async () => {
   assert.equal(row.timeShare.BLUE, 1);
   assert.equal(row.timeShare.RED, 0);
 });
+
+test('revertSendsCaptureReversedToFollowersOnly', async () => {
+  const near = await connect(true, 'prev1'), far = await connect(true, 'prev2');
+  near.ws.send(pos(21.24571));
+  far.ws.send(pos(21.26571));
+  const h3 = latLngToCell(45.75372, 21.24571, 9);
+  await near.next((f) => isHex(f) && f.h3 === h3);
+  const r = await fetch(`http://127.0.0.1:${queryPort}/dev/revert`, { method: 'POST', body: JSON.stringify({ h3 }) });
+  assert.equal(r.status, 204);
+  const a = await near.next((f) => f.type === 'alert');
+  assert.deepEqual(a, { type: 'alert', kind: 'CAPTURE_REVERTED', h3, owner: a.owner, ownerVersion: 1 });
+  let ticks = 0; // far keeps getting hexProgress, so a few ticks stand in for "never"
+  const f = await far.next((x) => x.type === 'alert' || (isHex(x) && ++ticks === 5));
+  assert.equal(f.type, 'hexProgress');
+  const bad = await fetch(`http://127.0.0.1:${queryPort}/dev/revert`, { method: 'POST', body: '{"h3":"x"}' });
+  assert.equal(bad.status, 400);
+  near.ws.close(); far.ws.close();
+});

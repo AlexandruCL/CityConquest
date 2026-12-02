@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { latLngToCell, polygonToCells } from 'h3-js';
+import { gridDisk, isValidCell, latLngToCell, polygonToCells } from 'h3-js';
 
 const TEAMS = ['RED', 'BLUE', 'GREEN'];
 const RES = 9;
@@ -11,8 +11,8 @@ const MAX_AREA_KM2 = 200; // cheap guard before polygonToCells; 400 cells are ab
 const baseOwner = (h3) => ['RED', 'BLUE', 'GREEN', null][parseInt(h3.slice(6, 10), 16) % 4];
 
 export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, tickMs = 1000, team = 'BLUE' } = {}) {
-  const captured = new Map(); // h3 -> { team, version }
-  const owner = (h3) => captured.get(h3)?.team ?? baseOwner(h3);
+  const captured = new Map(); // h3 -> { team, version, prev }: prev is the owner before the last capture
+  const owner = (h3) => (captured.has(h3) ? captured.get(h3).team : baseOwner(h3));
   const conns = new Set();
   const players = new Map(); // id -> Player
   const lastSeq = new Map(); // playerId -> resume point: last accepted deviceSeq
@@ -47,7 +47,7 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
       if (!c.cell || c.ws.readyState !== 1) continue;
       c.progress += 10;
       if (c.progress >= 100) {
-        captured.set(c.cell, { team, version: (captured.get(c.cell)?.version ?? 0) + 1 });
+        captured.set(c.cell, { team, version: (captured.get(c.cell)?.version ?? 0) + 1, prev: owner(c.cell) });
         c.progress = 0;
       }
       c.ws.send(JSON.stringify({
@@ -97,6 +97,23 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
   const api = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/health') return send(res, 200, { status: 'UP' });
+    if (u.pathname === '/dev/revert' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      req.on('end', () => {
+        let h3;
+        try { h3 = JSON.parse(body)?.h3; } catch { return problem(res, 400, 'Bad Request', 'malformed body'); }
+        if (typeof h3 !== 'string' || !isValidCell(h3)) return problem(res, 400, 'Bad Request', 'h3 must be a cell');
+        const restored = captured.has(h3) ? captured.get(h3).prev : baseOwner(h3);
+        const ownerVersion = (captured.get(h3)?.version ?? 0) + 1;
+        captured.set(h3, { team: restored, version: ownerVersion, prev: restored });
+        const near = new Set(gridDisk(h3, 1));
+        const frame = JSON.stringify({ type: 'alert', kind: 'CAPTURE_REVERTED', h3, owner: restored, ownerVersion });
+        for (const c of conns) if (c.cell && near.has(c.cell) && c.ws.readyState === 1) c.ws.send(frame);
+        res.writeHead(204).end();
+      });
+      return;
+    }
     if (u.pathname === '/v1/leaderboards/teams') {
       return send(res, 200, [['RED', 120], ['BLUE', 90], ['GREEN', 30]].map(([id, score], i) => ({ rank: i + 1, id, score })));
     }

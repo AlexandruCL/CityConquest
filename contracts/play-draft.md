@@ -6,6 +6,7 @@ The mock in `mobile/dev/` serves exactly this: `/play` on 8082 and `/v1/hexes` o
 
 - Ledger (8081), bearer `dev-<playerId>` required (401 without): `POST /v1/players` body `{handle, teamId}` gives 201 with the ledger `Player`, 409 for a taken handle (compared without case) or a caller who already joined, 400 for a handle outside 3 to 20 characters or an unknown team; `GET /v1/players/me` gives 200 or 404. Errors are `application/problem+json` with `status`, `title` and `detail`.
 - Query (8085): `GET /v1/leaderboards/teams` (RED 120, BLUE 90, GREEN 30), `GET /v1/leaderboards/players` (the joined players, score 0), `GET /v1/stats/dominance` (the cells the mock owns, `timeShare` 1 for the owner).
+- Dev (8085, no auth): `POST /dev/revert {"h3"}` sets the cell's owner back to the owner before its last mock capture (or the base owner), raises the version by 1, and sends `alert` `CAPTURE_REVERTED` to every socket in that hex or its 6 neighbours; 204, or 400 for a bad body.
 - Resume rule: `welcome` carries `lastDeviceSeq` = the later of the last `deviceSeq` the mock accepted for the player and `hello.lastDeviceSeq`, plus `sessionId` `mock-<n>`. A position at or below that point is dropped and logged.
 
 ## WS /play
@@ -83,6 +84,7 @@ Two new server frames, from `game.events.v1`:
 
 - `hexCaptured` goes to the sockets around the hex; `owner` is the new owner (`toTeam` of `HexCaptured`).
 - `alert` goes to the sanctioned player's socket only; `endsAt` is null for `WARN`.
+- `alert` kind `CAPTURE_REVERTED` (W5 draft for W2) goes to the sockets that follow the hex: `{ "type": "alert", "kind": "CAPTURE_REVERTED", "h3": "891ec2a1d23ffff", "owner": "RED", "ownerVersion": 3 }`; `owner` is the restored owner or null.
 - Clients ignore frame types they do not know.
 
 ## Auth (Week 2)

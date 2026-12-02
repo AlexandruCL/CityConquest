@@ -2,17 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/PlayAlert.schema.json",
   "title": "PlayAlert",
-  "description": "DRAFT by W2 (Week 2). Server frame on WS /play to one player. kind SANCTIONED: presence-gateway sends it from PlayerSanctioned on game.events.v1 to the sanctioned player's socket; level, sanctionVersion and endsAt (null for WARN) are the event's. Other kinds may follow. Extra fields are allowed.",
+  "description": "DRAFT by W2 (Week 2). Server frame on WS /play to one player. kind SANCTIONED: presence-gateway sends it from PlayerSanctioned on game.events.v1 to the sanctioned player's socket; level, sanctionVersion and endsAt (null for WARN) are the event's. kind CAPTURE_REVERTED (W5 draft for W2): sent from CaptureReverted on game.events.v1 to the sockets that follow the hex; h3, owner (the owner the ledger restored, null for none) and ownerVersion are the event's. Other kinds may follow. Extra fields are allowed.",
   "type": "object",
   "required": ["type", "kind"],
   "properties": {
     "type": { "const": "alert" },
-    "kind": { "enum": ["SANCTIONED"] },
+    "kind": { "enum": ["SANCTIONED", "CAPTURE_REVERTED"] },
     "level": { "type": "string" },
     "sanctionVersion": { "type": "integer", "minimum": 0 },
-    "endsAt": { "type": ["string", "null"], "format": "date-time" }
+    "endsAt": { "type": ["string", "null"], "format": "date-time" },
+    "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
+    "owner": { "enum": ["RED", "BLUE", "GREEN", null] },
+    "ownerVersion": { "type": "integer", "minimum": 0 }
   },
   "examples": [
-    { "type": "alert", "kind": "SANCTIONED", "level": "SUSPEND_24H", "sanctionVersion": 2, "endsAt": "2026-12-11T09:00:00.000Z" }
+    { "type": "alert", "kind": "SANCTIONED", "level": "SUSPEND_24H", "sanctionVersion": 2, "endsAt": "2026-12-11T09:00:00.000Z" },
+    { "type": "alert", "kind": "CAPTURE_REVERTED", "h3": "891ec2a1d23ffff", "owner": "RED", "ownerVersion": 3 }
   ]
 }
