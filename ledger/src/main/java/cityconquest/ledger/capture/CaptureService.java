@@ -1,6 +1,12 @@
 package cityconquest.ledger.capture;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import cityconquest.ledger.outbox.OutboxWriter;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,7 +38,33 @@ public class CaptureService {
         if (fresh == 0) {
             return; // duplicate
         }
+        OffsetDateTime engineTs = OffsetDateTime.parse(cmd.engineTs());
+
+        // Fencing: lock the contributors' player rows (FOR SHARE) before touching hex; sanction approve uses the same order.
+        String[] ids = cmd.contributors().stream().map(CaptureCommand.Contributor::playerId).toArray(String[]::new);
+        Map<String, Long> sanctionVersions = new HashMap<>();
+        jdbc.sql("SELECT id, sanction_version FROM player WHERE id = ANY(:ids) ORDER BY id FOR SHARE")
+                .param("ids", ids)
+                .query((rs, n) -> sanctionVersions.put(rs.getString(1), rs.getLong(2))).list();
+        Set<String> held = new HashSet<>(jdbc.sql("""
+                SELECT DISTINCT player_id FROM capture_hold
+                WHERE player_id = ANY(:ids) AND starts_at <= :ts AND until > :ts""")
+                .param("ids", ids).param("ts", engineTs).query(String.class).list());
+        var fenced = new TreeSet<String>();
+        List<CaptureCommand.Contributor> remaining = cmd.contributors().stream().filter(c -> {
+            boolean f = sanctionVersions.getOrDefault(c.playerId(), 0L) > c.sanctionVersion() || held.contains(c.playerId());
+            if (f) {
+                fenced.add(c.playerId());
+            }
+            return !f;
+        }).toList();
+
         jdbc.sql("INSERT INTO hex (h3) VALUES (:h3) ON CONFLICT DO NOTHING").param("h3", cmd.h3()).update();
+
+        if (!fenced.isEmpty() && remaining.isEmpty()) {
+            refuseSanctioned(cmd, fenced);
+            return;
+        }
 
         var updated = jdbc.sql("""
                 UPDATE hex SET owner_team = :team, owner_version = owner_version + 1, captured_at = now()
@@ -61,15 +93,15 @@ public class CaptureService {
         var hex = updated.get();
         long version = hex.ownerVersion();
         ArrayNode contributors = json.createArrayNode();
-        cmd.contributors().forEach(c -> contributors.add(c.playerId()));
+        remaining.forEach(c -> contributors.add(c.playerId()));
 
         jdbc.sql("""
                 INSERT INTO capture (id, h3, from_team, to_team, contributors, engine_ts, status, version)
                 VALUES (:id, :h3, :from, :to, CAST(:contributors AS jsonb), :engineTs, 'ACCEPTED', :version)""")
                 .param("id", cmd.commandId()).param("h3", cmd.h3())
                 .param("from", cmd.fromTeam()).param("to", cmd.toTeam())
-                .param("contributors", json.writeValueAsString(cmd.contributors()))
-                .param("engineTs", OffsetDateTime.parse(cmd.engineTs()))
+                .param("contributors", json.writeValueAsString(remaining))
+                .param("engineTs", engineTs)
                 .param("version", version)
                 .update();
 
@@ -93,6 +125,38 @@ public class CaptureService {
         owner.put("ownerVersion", version);
         owner.put("weight", hex.weight());
         owner.put("masked", hex.masked());
+        outbox.append("HexOwner", cmd.h3(), cmd.h3(), version, owner);
+    }
+
+    /** Every contributor fenced: owner unchanged, owner_version + 1, CaptureRejected SANCTIONED and a HexOwner. */
+    private void refuseSanctioned(CaptureCommand cmd, Set<String> fenced) {
+        Object[] h = jdbc.sql("""
+                UPDATE hex SET owner_version = owner_version + 1 WHERE h3 = :h3
+                RETURNING owner_team, owner_version, weight, masked""")
+                .param("h3", cmd.h3())
+                .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getBoolean(4)})
+                .single();
+        long version = (Long) h[1];
+
+        ObjectNode rejected = json.createObjectNode();
+        rejected.put("type", "CaptureRejected");
+        rejected.put("aggregateId", cmd.h3());
+        rejected.put("aggregateVersion", version);
+        rejected.put("captureId", cmd.commandId());
+        rejected.put("h3", cmd.h3());
+        rejected.put("region", cmd.region());
+        rejected.put("reason", "SANCTIONED");
+        rejected.put("currentOwnerVersion", version);
+        ArrayNode players = rejected.putArray("fencedPlayers");
+        fenced.forEach(players::add);
+        outbox.append("CaptureRejected", cmd.region(), cmd.h3(), version, rejected);
+
+        ObjectNode owner = json.createObjectNode();
+        owner.put("h3", cmd.h3());
+        owner.put("ownerTeam", (String) h[0]);
+        owner.put("ownerVersion", version);
+        owner.put("weight", (Integer) h[2]);
+        owner.put("masked", (Boolean) h[3]);
         outbox.append("HexOwner", cmd.h3(), cmd.h3(), version, owner);
     }
 }
