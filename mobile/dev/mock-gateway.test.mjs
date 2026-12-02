@@ -113,7 +113,7 @@ test('joinCreatesPlayerAndMeReturnsIt', async () => {
   const p = await r.json();
   assert.deepEqual({ ...p, joinedAt: null }, { id: 'pj1', handle: 'Runner', teamId: 'RED', status: 'ACTIVE', sanctionVersion: 0, joinedAt: null });
   assert.ok(p.joinedAt);
-  assert.deepEqual(await (await ledgerCall('/v1/players/me', 'dev-pj1')).json(), p);
+  assert.deepEqual(await (await ledgerCall('/v1/players/me', 'dev-pj1')).json(), { ...p, sanctions: [] });
   assert.equal((await ledgerCall('/v1/players/me', 'dev-nobody')).status, 404);
 });
 
@@ -173,4 +173,66 @@ test('dominanceListsOwnedCells', async () => {
   const row = (await (await fetch(`http://127.0.0.1:${queryPort}/v1/stats/dominance`)).json()).find((x) => x.h3 === f.h3);
   assert.equal(row.timeShare.BLUE, 1);
   assert.equal(row.timeShare.RED, 0);
+});
+
+test('revertSendsCaptureReversedToFollowersOnly', async () => {
+  const near = await connect(true, 'prev1'), far = await connect(true, 'prev2');
+  near.ws.send(pos(21.24571));
+  far.ws.send(pos(21.26571));
+  const h3 = latLngToCell(45.75372, 21.24571, 9);
+  await near.next((f) => isHex(f) && f.h3 === h3);
+  const r = await fetch(`http://127.0.0.1:${queryPort}/dev/revert`, { method: 'POST', body: JSON.stringify({ h3 }) });
+  assert.equal(r.status, 204);
+  const a = await near.next((f) => f.type === 'alert');
+  assert.deepEqual(a, { type: 'alert', kind: 'CAPTURE_REVERTED', h3, owner: a.owner, ownerVersion: 1 });
+  let ticks = 0; // far keeps getting hexProgress, so a few ticks stand in for "never"
+  const f = await far.next((x) => x.type === 'alert' || (isHex(x) && ++ticks === 5));
+  assert.equal(f.type, 'hexProgress');
+  const bad = await fetch(`http://127.0.0.1:${queryPort}/dev/revert`, { method: 'POST', body: '{"h3":"x"}' });
+  assert.equal(bad.status, 400);
+  near.ws.close(); far.ws.close();
+});
+
+test('sanctionShowsOnMeAndAlertsThePlayer', async () => {
+  await ledgerCall('/v1/players', 'dev-psn1', { handle: 'Sanctioned', teamId: 'RED' });
+  const c = await connect(true, 'psn1');
+  await c.next((f) => f.type === 'welcome');
+  const post = (b) => fetch(`http://127.0.0.1:${queryPort}/dev/sanction`, { method: 'POST', body: JSON.stringify(b) });
+  assert.equal((await post({ playerId: 'psn1', level: 'SUSPEND_24H' })).status, 204);
+  const a = await c.next((f) => f.type === 'alert');
+  assert.equal(a.kind, 'SANCTIONED');
+  assert.equal(a.level, 'SUSPEND_24H');
+  const me = await (await ledgerCall('/v1/players/me', 'dev-psn1')).json();
+  assert.equal(me.sanctions.length, 1);
+  assert.equal(me.sanctions[0].level, 'SUSPEND_24H');
+  assert.equal(me.sanctions[0].endsAt, a.endsAt);
+  assert.match(me.sanctions[0].proposalId, /^prop_mock_\d+$/);
+  assert.equal((await post({ playerId: 'psn1', level: 'NOPE' })).status, 400);
+  c.ws.close();
+});
+
+test('sanctionForUnknownPlayerGives404', async () => {
+  const r = await fetch(`http://127.0.0.1:${queryPort}/dev/sanction`, { method: 'POST', body: JSON.stringify({ playerId: 'ghost', level: 'WARN' }) });
+  assert.equal(r.status, 404);
+});
+
+test('twoTeamsInOneCellAreContested', async () => {
+  await ledgerCall('/v1/players', 'dev-ct1', { handle: 'ContestRed', teamId: 'RED' });
+  await ledgerCall('/v1/players', 'dev-ct2', { handle: 'ContestGreen', teamId: 'GREEN' });
+  const a = await connect(true, 'ct1'), b = await connect(true, 'ct2');
+  a.ws.send(pos(FAR)); b.ws.send(pos(FAR));
+  const f = await a.next((x) => isHex(x) && x.presence.RED === 1 && x.presence.GREEN === 1);
+  assert.equal(f.contested, true);
+  assert.equal(f.progress.RED, 0);
+  a.ws.close(); b.ws.close();
+});
+
+test('oneTeamIsNotContested', async () => {
+  await ledgerCall('/v1/players', 'dev-nc1', { handle: 'NoContest1', teamId: 'RED' });
+  await ledgerCall('/v1/players', 'dev-nc2', { handle: 'NoContest2', teamId: 'RED' });
+  const a = await connect(true, 'nc1'), b = await connect(true, 'nc2');
+  a.ws.send(pos(21.2457)); b.ws.send(pos(21.2457));
+  const f = await a.next((x) => isHex(x) && x.presence.RED === 2);
+  assert.equal(f.contested, false);
+  a.ws.close(); b.ws.close();
 });

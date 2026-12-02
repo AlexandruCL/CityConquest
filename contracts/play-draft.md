@@ -6,6 +6,9 @@ The mock in `mobile/dev/` serves exactly this: `/play` on 8082 and `/v1/hexes` o
 
 - Ledger (8081), bearer `dev-<playerId>` required (401 without): `POST /v1/players` body `{handle, teamId}` gives 201 with the ledger `Player`, 409 for a taken handle (compared without case) or a caller who already joined, 400 for a handle outside 3 to 20 characters or an unknown team; `GET /v1/players/me` gives 200 or 404. Errors are `application/problem+json` with `status`, `title` and `detail`.
 - Query (8085): `GET /v1/leaderboards/teams` (RED 120, BLUE 90, GREEN 30), `GET /v1/leaderboards/players` (the joined players, score 0), `GET /v1/stats/dominance` (the cells the mock owns, `timeShare` 1 for the owner).
+- Dev (8085, no auth): `POST /dev/revert {"h3"}` sets the cell's owner back to the owner before its last mock capture (or the base owner), raises the version by 1, and sends `alert` `CAPTURE_REVERTED` to every socket in that hex or its 6 neighbours; 204, or 400 for a bad body.
+- Dev (8085, no auth): `POST /dev/sanction {"playerId", "level"}` adds a sanction to a joined player (`startsAt` now, `endsAt` now + 24 h for `SUSPEND_24H`, + 7 d for `SUSPEND_7D`, null for `WARN`, `proposalId` `prop_mock_<n>`) and sends `alert` `SANCTIONED` (`level`, `endsAt`) to that player's sockets; 204, 400 for a bad body or level, 404 for an unknown player.
+- `GET /v1/players/me` also returns `sanctions` (newest first, `[]` by default), the W5 draft in `ledger.yaml` until W1 implements it.
 - Resume rule: `welcome` carries `lastDeviceSeq` = the later of the last `deviceSeq` the mock accepted for the player and `hello.lastDeviceSeq`, plus `sessionId` `mock-<n>`. A position at or below that point is dropped and logged.
 
 ## WS /play
@@ -42,6 +45,7 @@ Rules:
 - `owner` is `RED`, `BLUE`, `GREEN` or `null`.
 - `progress` values are integers from 0 to 100. `presence` values are integers of at least 0.
 - `contested` is true when a team other than the owner has progress above 0.
+- The mock (`mobile/dev/mock-gateway.mjs`) sets `contested` true while players of two or more teams stand in the cell, takes each socket's team from its joined player (else `MOCK_TEAM`), and sends progress only while the cell is not contested.
 - `deviceTs` is a `date-time` string ending in `Z`.
 - The client sends no cell: the server computes it (design section 3.12).
 - Extra fields are allowed.
@@ -83,6 +87,7 @@ Two new server frames, from `game.events.v1`:
 
 - `hexCaptured` goes to the sockets around the hex; `owner` is the new owner (`toTeam` of `HexCaptured`).
 - `alert` goes to the sanctioned player's socket only; `endsAt` is null for `WARN`.
+- `alert` kind `CAPTURE_REVERTED` (W5 draft for W2) goes to the sockets that follow the hex: `{ "type": "alert", "kind": "CAPTURE_REVERTED", "h3": "891ec2a1d23ffff", "owner": "RED", "ownerVersion": 3 }`; `owner` is the restored owner or null.
 - Clients ignore frame types they do not know.
 
 ## Auth (Week 2)

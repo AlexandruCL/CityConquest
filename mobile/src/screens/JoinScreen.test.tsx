@@ -63,7 +63,7 @@ test('takenHandleShowsTryAnother', async () => {
 test('alreadyJoinedContinuesWithMe', async () => {
   const me = { playerId: 'pl_server', handle: 'alex1', teamId: 'GREEN' };
   joinMock.mockRejectedValue(new ApiError(409, 'exists'));
-  meMock.mockResolvedValue(me);
+  meMock.mockResolvedValue({ player: me, sanctions: [] });
   await submit();
   expect(meMock).toHaveBeenCalledWith(joinMock.mock.calls[0][0].playerId);
   expect(await loadPlayer()).toEqual(me);

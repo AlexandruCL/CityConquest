@@ -56,3 +56,9 @@ test('dominanceErrorShowsRetryAndPointsStillShow', async () => {
   expect(dominance).toHaveBeenCalledTimes(2);
   expect(screen.getByText(/^…abcd\s+57%$/)).toBeTruthy();
 });
+
+test('retryIsAButtonWithBorder', async () => {
+  dominance.mockRejectedValueOnce(new Error('HTTP 500'));
+  await show();
+  expect(screen.getByRole('button', { name: 'Retry' })).toHaveStyle({ borderWidth: 1, borderColor: '#1F2937' });
+});
