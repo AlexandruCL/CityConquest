@@ -126,6 +126,11 @@ Anything that differs from the plan, the design or the contract, and any file ou
 | W2 D1 | AVD | Emulator notes: the emulator repeats the last `geo fix`, which counts as a 0 km/h fix, so the overlay check needs fixes about 1 s apart (2 s apart alternates fast and slow and never shows it); the mock always sends `contested: false`, so the prompt's second `MOCK_TEAM=RED` client cannot raise an alert, the session injected one contested frame from its scratch proxy instead; the restarted mock forgets joined players, so Profile "You" errors until a new join; Retry on Team and Profile is plain text (no button look, unlike the map's Retry); the Re-centre / "Could not load hexes" overlap was not seen (the error box sat higher than the button) | none | Found in the emulator session |
 | W2 D1 | WK2-last | `make down` stops only the default profile: `arena-mcp` (`w4`) kept 127.0.0.1:8090 and `--profile w5` failed ("Bind for 127.0.0.1:8090 failed"); the session stopped the `w2`/`w4` services first. Both MCP servers publish 8090 (W4 Hand-off: `ARENA_MCP_PORT`) | none | Found in WK2-last |
 
+| W3 D1 | - | Week 3 prompt written | `alex/week_3/week_3_prompt.md` | Template step 5 |
+| W3 D1 | - | Week 3 row of the W5 plan gains the reconnect policy W2's H7 needs, the Retry look and mock `contested`, and the two phone checks carried from Week 2; section 2's dependency map gains the case `hexes` (W2, W4) and the known zones (W4, `make load-zones`) | `IMPLEMENTATION_PLAN.md`, `plan/W5-mobile-agent.md` | Alex's Week 3 decisions; the team needs to see them |
+| W3 D1 | - | "From W5 (Week 3)" note in W2's lane file: case `hexes`, `alert` `CAPTURE_REVERTED`, the app follows W2's reconnect policy | `plan/W2-edge-fairplay.md` | Alex: "ask w2 to add it in the implementation plan" |
+| W3 D1 | - | Alex's own explainer notes committed with the prompt | `alex/docs/` | Alex asked to commit them |
+
 ## Decisions
 The owner's answers only.
 | Day | Decision | Reason |
@@ -179,6 +184,31 @@ The owner's answers only.
 | W2 D1 | Safety overlay speed: the phone's reported speed (`coords.speed` × 3.6) when it is finite and above 0; otherwise the speed computed from the distance and time since the previous fix. Only the overlay uses the computed value; the `speedKmh` sent to the gateway is unchanged | Alex picked the recommendation: the emulator's `geo fix` and iOS (-1) often report no speed |
 | W2 D1 | Glitch fix: render the cells sorted by cell id so a kept polygon is never moved; proved or disproved by the 5 glitch runs in the emulator session, remount by key as the fallback | Cause from code reading only (about 40% sure): `react-native-maps` 1.29.11 Android `MapPolygon.getPolygonOptions()` caches the first-mount options and a moved polygon is re-added from them; our list follows `gridDisk` order, which changes on a cell change. Alex picked the recommendation |
 
+| W3 D1 | Block dates: Day 1 Wednesday 2 December to Day 3 Friday 4 December 2026 | Alex picked the recommendation |
+| W3 D1 | Carry-over: WK2-11.a and WK2-11.b become WK3-11.a and WK3-11.b; the Retry look and mock `contested` follow-ups are done this block | Alex: "All four this week" |
+| W3 D1 | Provider chain: all four links built, a provider without key or base URL skipped; tests on recorded replies and stub servers; one live run on the seeded night when Alex says go | Alex picked the recommendation |
+| W3 D1 | Diagnose: no LLM tool calling; the model may ask for movement of up to 6 players per run, Java calls and asks once more; fixed Java pattern names build the `dedupe_key`; `SPEED`+`STEPS` grouped like `SPEED` | Alex picked the recommendation |
+| W3 D1 | Fallback on 429, 5xx, 30 s timeout, connection error or schema failure after one retry; a 429 provider skipped for the rest of the run; all failed: rule-only verdicts | Alex picked the recommendation |
+| W3 D1 | All five actions (sanction, dismissal, rule, mask, weight); `tools/list` first; a missing tool goes to `skipped` "tool not offered" | Alex picked the recommendation |
+| W3 D1 | Hex mask input: W5 drafts optional `hexes` on a case and asks W2 through the plan; no hexes: `skipped` "no hexes" | Alex: "ask w2 to add it in the implementation plan" |
+| W3 D1 | Known zones: Alex asks Capa and Ionut; with their agreement W5 adds `make load-zones` (`old_town` `[ACCURACY]`, `tram_corridor` `[SPEED, STEPS]`) | Alex picked the recommendation |
+| W3 D1 | Duplicate = open proposal with the same `dedupeKey` or a shared case; repeat = rejected within 14 days, same type and pattern (or a shared player for sanctions) | Alex picked the recommendation |
+| W3 D1 | Sanction level by pattern (`TELEPORT_MOCK` `SUSPEND_24H`, `SPEED_CAPTURE` `WARN`); the model may only lower to `WARN`; no escalation; 10 players per call, 8 proposals per run | Alex picked the recommendation |
+| W3 D1 | Trace: every step and model call in `agent_step`, `GET /v1/runs/{id}/trace`, `agent.yaml` 0.3.0-draft, JSON logs through logback `JsonEncoder` with `runId` | Alex picked the recommendation |
+| W3 D1 | `LLM_MODE` `recorded` (default, replaces `canned`), `live`, `rule-only` | Alex picked the recommendation |
+| W3 D1 | Capture reversed: ask Abud for `alert` kind `CAPTURE_REVERTED` to the hex's followers; W5 drafts it; 4 s notice | Alex picked the recommendation |
+| W3 D1 | Profile sanctions: ask Ionut for `sanctions` on `/v1/players/me` (active + 30 days); W5 drafts it; `alert` SANCTIONED shows a notice and reloads the Profile; `SHADOW_FLAG` never shown to the player | Alex picked the recommendations |
+| W3 D1 | Reconnect: Abud's uniform(1, min(30, 2 + n/2)) s policy replaces full jitter | Alex picked the recommendation |
+| W3 D1 | No Keycloak work this block: app and agent on `AUTH=dev`; PKCE in Week 4 planning | Alex picked the recommendation |
+| W3 D1 | Two branches from `origin/main`: `w5/week-3-agent` (with `alex/`, plan, README lines; PR first) and `w5/week-3-mobile` (PR second, rebased); subagents reused with Week 2 models; tracks in parallel | Alex: "Two branches", then the recommendation |
+| W3 D1 | Seeded-night pass = the detector's actual clusters (one `SUSPEND_24H` sanction, the zone dismissals, out-of-zone multipath unclear, mask/rule/weight skipped on `arena-mcp`); all five actions on the mock; one recorded and one live run | Alex picked the recommendation |
+| W3 D1 | Retry: bordered `Pressable` (`#1F2937`, radius 6, padding 8 by 16); mock `contested` while two or more teams stand in the cell | Alex picked the recommendation |
+| W3 D1 | Budgets as the prompt's "Plan coverage" (5.50 agent-days, agent track 0.5 d over), cut order when late | Alex picked the recommendation |
+| W3 D1 | Cut order: mask/rule/weight actions, then GitHub Models and Ollama links, then the capture-reversed notice | Alex picked the recommendation |
+| W3 D1 | The Week 3 additions go into `IMPLEMENTATION_PLAN.md` and `plan/W5-mobile-agent.md` | Alex picked the recommendation |
+| W3 D1 | Team agreement: Capa and Ionut agree to `make load-zones` (W4's `arena_read.false_positive_zone`, Ionut's `Makefile`); Abud agrees to emit `alert` `CAPTURE_REVERTED` and case `hexes`; Ionut agrees to implement `sanctions` on `GET /v1/players/me` without `SHADOW_FLAG`. Until each lands, the mock and the W5 drafts stand in | Alex: "everyone agrees with the changes" |
+| W3 D1 | The Week 3 prompt is approved; it goes to `main` with the glossary, plan updates and `alex/docs/` on its own branch `w5/week-3-prompt` (one PR), and `w5/week-3-agent` and `w5/week-3-mobile` start from `main` after that PR is merged | Alex: "pr it" |
+
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
 |---|---|---|---|---|
@@ -186,8 +216,12 @@ The owner's answers only.
 | 1 | - | The design says the WebSocket handshake carries the access token. The draft `hello` frame carries `playerId` instead | Keep `playerId` in `hello` while `AUTH=dev`; move to the token in the handshake with Keycloak in Week 2 | Workshop, with W2 |
 | 1 | WK1-7 | The design targets the 2026-07-28 MCP spec; Spring AI 2.0.2 (MCP Java SDK 2.1.0) negotiates `2025-11-25` at most. Week 1 works with it (mock and agent are both on the same SDK) | Run Week 1 on 2025-11-25; tell W4 at the workshop, since `arena-mcp` will meet the same limit if it uses Spring AI; check again when Spring AI 2.1 is released (2.1.0-RC2 is out) | Alex, workshop with W4 |
 | W2 D1 | WK2-8 | `zone` on a suspicion case: W2 emits it, W4 projects and serves it | Add it as an optional field at the workshop | Alex, with W2 and W4 |
-| W2 D1 | WK2-8 | Real proposals need W1's `POST /v1/proposals` (and `LEDGER_PROPOSALS_ENABLED=true` on `arena-mcp`) | Run against the mock MCP until it lands | W1 |
 | W2 D1 | WK2-last | `arena-mcp` returns no known false-positive zones, so a case in `old_town` cannot be dismissed on the real server | W4 seeds the zones (or `get_known_false_positive_zones` reads them from config) before the Week 3 agent run | W4 |
+
+| W3 D1 | WK3-1 | Gemini Flash model ID for `GEMINI_MODEL` | Read it from the live Gemini model list once Alex has a key | Alex |
+| W3 D1 | WK3-1 | Ollama model tag for `OLLAMA_MODEL` | Only if Alex installs Ollama | Alex |
+| W3 D1 | WK3-3 | Case `hexes` for the hex mask; `alert` `CAPTURE_REVERTED` | W2 emits both (W5 drafts in `tools.json`, `PlayAlert.schema.json`) | Alex, with Abud |
+| W3 D1 | WK3-9 | `sanctions` on `GET /v1/players/me` | W1 implements the W5 draft in `ledger.yaml` | Alex, with Ionut |
 
 ## Hand-offs
 What other lanes can use now: endpoints, topics, schemas, fixtures, scripts, env vars, builds.
@@ -217,6 +251,12 @@ What other lanes built that W5 uses or must match. W4 (Capa) pushed branch `w4` 
 | 4 | W4 | No seeded `suspicion_case` rows (plan section 2 says W4 seeds them): cases come only from `fairplay.signals.v1` | `query/src/main/java/cityconquest/query/ArenaEvent.java` | Until W2 lands, publish `SuspicionRaised` records yourself to test the agent on `arena-mcp`; the fields are in `IMPLEMENTATION_PLAN.md` section 8 |
 | 4 | W4 | Edits to W5 files: `AgentApplication.java` gains a `McpSyncHttpClientRequestCustomizer` bean that sends `Authorization: Bearer $MCP_AUTH_TOKEN` when it is set; the compose `agent` service reads `MCP_URL` from `STEWARD_MCP_URL` (default `http://agent-mock-mcp:8090`) and passes `MCP_AUTH_TOKEN`. `agent` `./mvnw -B verify` still passes on `w4` (1 + 7) | `agent/src/main/java/cityconquest/agent/AgentApplication.java`, `docker-compose.yml` | Agent on the real server: `ARENA_MCP_PORT=8092`, `STEWARD_MCP_URL=http://arena-mcp:8090`, `MCP_AUTH_TOKEN=dev-mcp`, then `docker compose --profile w4 --profile w5 up -d --build --wait`. Both MCP servers publish 8090, hence `ARENA_MCP_PORT` |
 | 4 | W4 | Shared files: the CI Maven step is now `sh ./mvnw -B verify` and a `console` job builds and tests `web/`; the new root `README.md` describes W4 only | `.github/workflows/build.yml`, `README.md` | None for W5 |
+
+| W3 D1 | W1 | `POST /v1/proposals`, approve, reject, sanctions with `PlayerSanctioned`, Keycloak realm (opt-in, profile `auth`), team points; on `main` (#21, #22) | `ionut/GLOSSARY.md` Hand-offs | The agent's proposals reach the ledger once `LEDGER_PROPOSALS_ENABLED=true` on `arena-mcp`; the app and agent stay on `AUTH=dev` |
+| W3 D1 | W2 | Real `SuspicionRaised` with `zone` (`old_town`, `tram_corridor`) and `features`, no hexes; `/play` `hexCaptured` and `alert` SANCTIONED; `AUTH=oidc`; on `main` (#26) | `abud/GLOSSARY.md` Hand-offs, `fairplay/README.md` | Teleporters `[MOCK_FLAG, TELEPORT]` 0.94 (the sanction rides on 2 hits); `SPEED`+`STEPS` like `SPEED`; the app shows `alert` from WK3-8 |
+| W3 D1 | W2 | Week 3 on branch `abud` (not merged): admission 200/s with 503 at the handshake, reconnect policy uniform(1, min(30, 2 + n/2)) s, `/play` AsyncAPI 1.0.0, `DETECTOR_RULE` proposals applied per zone, `traceparent` on pings and signals | `origin/abud` | WK3-7 follows the policy; `propose_detector_rule` (`TELEPORT`/`accuracyGateM`/30/`old_town`) has a consumer |
+| W3 D1 | W3 | Seeded night: `make up-bots N=<n> BOTS_SCENARIO=night` (at least 85), `make down-bots`, `make load-labels`; on `main` (#25) | `fabi/GLOSSARY.md` Hand-offs, `bots/README.md` | WK3-6 runs the agent on it; a run covers only its own length |
+| W3 D1 | W4 | No change since Week 1: `get_known_false_positive_zones` returns `[]`; only `propose_sanction` and `propose_case_dismissal` are registered | `mcp/`, `query/` | WK3-5 (zones), WK3-3 (`tool not offered`) |
 
 ## Resume here (end of the Week 1 block, Day 1, second machine)
 - PRs #9 to #12 merged on Day 1, but only #9 reached `main` (see Changes, WK1-last); the PR from `w5/agent` to `main` carries the rest. For future stacks: delete each base branch after its merge, or point every PR at `main` and merge in order.
