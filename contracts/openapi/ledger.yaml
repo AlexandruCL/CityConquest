@@ -1,4 +1,4 @@
-# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1) and the three proposal endpoints (Week 2); the rest is planned.
+# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1), the three proposal endpoints (Week 2) and GET /internal/hexes/{h3} (Week 3); matches start and stop are planned.
 openapi: 3.1.0
 info:
   title: game-ledger API
@@ -9,6 +9,8 @@ servers:
 tags:
   - name: players
   - name: proposals
+  - name: internal
+    description: Calls between services; not for players.
   - name: planned
     description: Listed from design section 3.8, not built yet, no schemas.
 security:
@@ -24,6 +26,8 @@ paths:
       security:
         - devBearer: []
         - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
       requestBody:
         required: true
         content:
@@ -55,17 +59,22 @@ paths:
       tags: [players]
       operationId: getMyPlayer
       summary: The caller's profile.
-      description: Needs ROLE_PLAYER (403 otherwise).
+      description: >-
+        Needs ROLE_PLAYER (403 otherwise). The Player fields plus sanctions, which is always present: the caller's
+        active sanctions and those that ended in the last 30 days (a WARN has no endsAt and is listed for 30 days
+        after startsAt), newest startsAt first, never SHADOW_FLAG; [] when there are none.
       security:
         - devBearer: []
         - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
       responses:
         '200':
-          description: The caller's player.
+          description: The caller's player with its sanctions.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Player'
+                $ref: '#/components/schemas/PlayerMe'
         '401':
           $ref: '#/components/responses/Problem401'
         '403':
@@ -80,10 +89,14 @@ paths:
     post:
       tags: [planned]
       summary: Start a match.
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
   /v1/matches/{id}/stop:
     post:
       tags: [planned]
       summary: Stop a match.
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
   /v1/proposals:
     post:
       tags: [proposals]
@@ -101,6 +114,7 @@ paths:
         - devBearer: []
         - oidc: ['mcp:propose']
       parameters:
+        - $ref: '#/components/parameters/Traceparent'
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/AgentRunId'
       requestBody:
@@ -150,6 +164,7 @@ paths:
         - devBearer: []
         - oidc: []
       parameters:
+        - $ref: '#/components/parameters/Traceparent'
         - $ref: '#/components/parameters/ProposalId'
       responses:
         '200':
@@ -176,6 +191,7 @@ paths:
         - devBearer: []
         - oidc: []
       parameters:
+        - $ref: '#/components/parameters/Traceparent'
         - $ref: '#/components/parameters/ProposalId'
       responses:
         '200':
@@ -194,8 +210,36 @@ paths:
           $ref: '#/components/responses/Problem409Decided'
   /internal/hexes/{h3}:
     get:
-      tags: [planned]
+      tags: [internal]
+      operationId: getHex
       summary: Internal hex lookup by H3 index.
+      description: >-
+        Any authenticated caller, in both auth modes; no role or scope is needed. A hex the ledger has never stored
+        is not an error: 200 with ownerTeam null, ownerVersion 0, weight 1, masked false. A read creates no row.
+      security:
+        - devBearer: []
+        - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+        - name: h3
+          in: path
+          required: true
+          description: A resolution-9 H3 index, 15 lower-case hex digits.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{15}$'
+      responses:
+        '200':
+          description: The hex's current state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hex'
+        '400':
+          description: h3 does not match ^[0-9a-f]{15}$ (wrong length, upper case or a non-hex letter).
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
 components:
   securitySchemes:
     devBearer:
@@ -217,6 +261,16 @@ components:
         ROLE_<role>; scopes come from the scope claim as SCOPE_<scope>. A dev-<id> token is 401 in this mode.
         An operation that needs a scope lists it in its security entry; roles are named in the operation description.
   parameters:
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: >-
+        W3C trace context. A missing or malformed value is never rejected: the ledger generates one. The value in
+        use is written to the log lines of the request and carried into the outbox row and the Kafka headers.
+      schema:
+        type: string
+        pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -311,6 +365,60 @@ components:
         joinedAt:
           type: string
           format: date-time
+    PlayerMe:
+      description: >-
+        The GET /v1/players/me answer: Player plus sanctions. A separate schema because POST /v1/players still
+        answers with Player alone.
+      allOf:
+        - $ref: '#/components/schemas/Player'
+        - type: object
+          required: [sanctions]
+          properties:
+            sanctions:
+              type: array
+              description: >-
+                Active sanctions and those that ended in the last 30 days, newest startsAt first; [] when none.
+                A WARN has endsAt null and is listed for 30 days after startsAt. SHADOW_FLAG is never listed.
+              items:
+                $ref: '#/components/schemas/Sanction'
+    Sanction:
+      type: object
+      required: [level, startsAt, endsAt, proposalId]
+      properties:
+        level:
+          type: string
+          enum: [WARN, SUSPEND_24H, SUSPEND_7D]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: [string, 'null']
+          format: date-time
+          description: null for a WARN.
+        proposalId:
+          type: string
+          description: prop_<uuid>, the proposal that created the sanction.
+    Hex:
+      type: object
+      required: [h3, ownerTeam, ownerVersion, weight, masked]
+      properties:
+        h3:
+          type: string
+          pattern: '^[0-9a-f]{15}$'
+        ownerTeam:
+          type: [string, 'null']
+          enum: [RED, BLUE, GREEN, null]
+          description: null for a hex nobody owns.
+        ownerVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        weight:
+          type: integer
+          minimum: 0
+          maximum: 10
+        masked:
+          type: boolean
     DedupeKey:
       type: string
       description: Client-chosen key; a repeat returns the existing proposal (200).
