@@ -318,3 +318,16 @@ What other lanes built that W5 uses or must match. W4 (Capa) pushed branch `w4` 
 - Phone tests (WK2-11.a and WK2-11.b), step by step: `alex/week_2/phone-tests.md`.
 - For the phone walk: `make up`, then `docker compose -f docker-compose.yml -f docker-compose.lan.yml --profile w2 --profile w3 --profile w4 up -d --wait`, `mobile/.env` with the laptop's LAN address, `npx expo start --port 8086` (Hand-offs). `arena-mcp` and `agent-mock-mcp` both publish 8090: stop one before starting the other.
 - Small follow-ups not done: Retry on Team and Profile has no button look; the alert check on the mock needs a contested frame (the mock never sends `contested: true`).
+
+## W4 takeover
+Alex's takeover of Capa's W4 lane (`alex/week_3/w4_takeover_prompt.md`, branch `w4/week-3-takeover`).
+
+| ID | What | Verify summary | Commit | Day |
+|---|---|---|---|---|
+| W4T-0 | Branch from `w5/week-3-agent` (Alex: do not wait for #28); owner lines in `IMPLEMENTATION_PLAN.md` and `plan/W4-readside-console.md`; asks to W1 (ledger types, `dedupeKey` pattern, `planned` operations) and W2 (`fairplay.yaml`, gateway REST) in `contracts/README.md` | Baseline: `query` Surefire 2 + Failsafe 3 `BUILD SUCCESS`; `mcp` 2 + 3 `BUILD SUCCESS`; `web` `npm ci`, `Tests 8 passed (8)`, `npm run build` built | `81738bc`, `f04a4fc` | W3 D1 |
+| W4T-1 | `arena_read.proposal_view` (overlay of `ProposalCreated` and the latest state) and `GET /v1/proposals` served from it; moderation queue column "Detector quality" with the precision and recall of each proposal's UTC day (one request per distinct day). The end-to-end checkpoint is Alex's WK3-11.c | `query` `./mvnw -B verify` → 2 + 3 `BUILD SUCCESS` (`ProjectionIT` reads proposals through the view); `web` `npx vitest run` → `Tests 9 passed (9)`, `npm run build` built; with the cell rendering nothing the new test fails (`1 failed | 8 passed`), restored | `111a69b`, `87f12b1` | W3 D1 |
+
+| Day | ID | Changed against the prompt | Files | Why |
+|---|---|---|---|---|
+| W3 D1 | W4T-1 | `proposal_view` added to `V1__arena_read.sql`, not a Flyway migration | `query/src/main/resources/db/V1__arena_read.sql` | `arena-query` creates its schema with `spring.sql.init` (`mode: always`, idempotent script), not Flyway |
+| W3 D1 | W4T-1 | "Detector quality next to each proposal" read as the quality of the proposal's UTC day; "No labels for this day" when none are loaded | `web/src/Panels.tsx` | The plan names the column, not its period |
