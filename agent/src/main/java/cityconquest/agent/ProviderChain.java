@@ -43,7 +43,10 @@ public class ProviderChain {
     private static final Logger log = LoggerFactory.getLogger(ProviderChain.class);
 
     static final String RULE_ONLY = "rule-only";
-    static final int MAX_OUTPUT_TOKENS = 1024;
+    // Reasoning models count their hidden reasoning against this cap; 1024 cut gpt-oss-120b off mid-JSON (Alex, W3 D1).
+    static final int MAX_OUTPUT_TOKENS = 2048;
+    /** Evidence IDs per case sent to the model; the validator still accepts any evidence ID of the cluster (Alex, W3 D1). */
+    static final int MODEL_EVIDENCE_PER_CASE = 3;
 
     /** One OpenAI-compatible provider; prefix is its completions path without "/chat/completions", which the OpenAI client appends. */
     private record Provider(String name, String baseVar, String keyVar, String modelVar, String prefix) {}
@@ -118,7 +121,7 @@ public class ProviderChain {
                     log.warn("LLM provider {} skipped: {} is empty", p.name(), empty);
                     continue;
                 }
-                OpenAiChatOptions options = OpenAiChatOptions.builder()
+                var builder = OpenAiChatOptions.builder()
                         .baseUrl(base.replaceAll("/+$", "") + p.prefix())
                         // Ollama takes no key; an empty key keeps the client off OPENAI_API_KEY.
                         .apiKey(key)
@@ -128,8 +131,10 @@ public class ProviderChain {
                         .timeout(timeout)
                         // A 429 or 5xx goes to the next provider, not to a retry on the same one.
                         .maxRetries(0)
-                        .responseFormat(format)
-                        .build();
+                        .responseFormat(format);
+                // Groq's default model is a reasoning model; low effort leaves room for the JSON (Alex, W3 D1).
+                if (p.name().equals("groq")) builder.reasoningEffort("low");
+                OpenAiChatOptions options = builder.build();
                 links.add(new Link(p.name(), model, OpenAiChatModel.builder().options(options).build()));
             }
         }
@@ -233,7 +238,7 @@ public class ProviderChain {
             m.put("ruleHits", k.ruleHits());
             m.put("modelScore", k.modelScore());
             m.put("featureSummary", k.featureSummary());
-            m.put("evidenceIds", k.evidenceIds());
+            m.put("evidenceIds", k.evidenceIds() == null ? null : k.evidenceIds().stream().limit(MODEL_EVIDENCE_PER_CASE).toList());
             return m;
         }).toList());
         if (c.hexes() != null) in.put("hexes", c.hexes());

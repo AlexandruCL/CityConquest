@@ -152,4 +152,21 @@ class ProviderChainTest {
         assertThat(body.get("temperature").asDouble()).isEqualTo(0.1);
         assertThat(body.get("model").asString()).isEqualTo("gem-model");
     }
+
+    @Test
+    void requestCarriesTheOutputCapLowReasoningForGroqAndThreeEvidenceIdsPerCase() {
+        gemini.status = 429;
+        Case c = new Case("case_1", "pl_1", List.of("TELEPORT", "MOCK_FLAG"), 0.97, null, "jump 5 km",
+                List.of("pos_1", "pos_2", "pos_3", "pos_4", "pos_5"), null);
+
+        chain().start().diagnose(new Cluster("TELEPORT_MOCK", null, null, List.of(c), null, 0, null));
+
+        JsonNode geminiBody = json.readTree(gemini.bodies.getFirst());
+        JsonNode groqBody = json.readTree(groq.bodies.getFirst());
+        assertThat(groqBody.path("max_tokens").asInt(groqBody.path("max_completion_tokens").asInt())).isEqualTo(2048);
+        assertThat(groqBody.path("reasoning_effort").asString()).isEqualTo("low");
+        assertThat(geminiBody.has("reasoning_effort")).isFalse();
+        JsonNode input = json.readTree(groqBody.path("messages").get(1).path("content").asString());
+        assertThat(input.path("cases").get(0).path("evidenceIds").valueStream().map(JsonNode::asString)).containsExactly("pos_1", "pos_2", "pos_3");
+    }
 }
