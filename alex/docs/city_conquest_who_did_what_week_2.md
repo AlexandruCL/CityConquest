@@ -10,4 +10,4 @@
 
 **Still open after Week 2:** a test on a real phone, and the outdoor GPS test.
 
-> The plan's owner table leaves W4 blank; I took "Capa" from the notes in section 8 of `IMPLEMENTATION_PLAN.md`. Check that before you present.
+> W4 was Capa's lane in Weeks 1 and 2. From Week 3, Alex owns its open work (see `city_conquest_who_did_what_week_3.md`).

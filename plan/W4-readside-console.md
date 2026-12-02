@@ -54,7 +54,7 @@ H10 (Week 3).
 - **Write the final report / compliance slide** (all review): Week 4.
 - Daily standup, Friday integration demo.
 
-> From W5/W4 takeover (Week 3): W1 is asked for ledger proposal types `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` and a `dedupeKey` pattern with `@` and `#`; W2 for `fairplay.yaml`, the gateway's REST OpenAPI and case `hexes`. Until each lands, `arena-mcp` hides the tool (`LEDGER_PROPOSAL_TYPES`) or rewrites the key.
+> From W5/W4 takeover (Week 3): W1 is asked for ledger proposal types `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` and a `dedupeKey` pattern with `@` and `#`; W2 for `fairplay.yaml`, the gateway's REST OpenAPI and case `hexes`. Until each lands, `arena-mcp` hides the tool (`LEDGER_PROPOSAL_TYPES`) or rewrites the key. W1's PR #31 (Week 3) stores the hex weight as an integer 0 to 10; the design and `propose_hex_weight` need a decimal 0.25 to 3 with `until`, asked of W1 for Week 4.
 
 ## Cut line items that touch you
 
