@@ -45,6 +45,16 @@ H2, H3, H9, H11 (Week 3).
 
 > From W3 (Week 2), for the Week 3 revert saga: zone-engine already reads `CaptureRejected` (`h3`, `captureId`, `currentOwnerVersion`) and a draft `CaptureReverted` (only `h3`, else `aggregateId`; it clears that hex's progress), as `contracts/topics.md` describes. Publish the owner the saga restores on `hex.owners.v1` with a new `owner_version`: the engine follows that record. The engine's `commandId` is `cap-<h3>-<seenOwnerVersion>-<team>`, so if unmasking a hex keeps its `owner_version`, a team's next capture of it repeats a `commandId` that `processed_command` already holds and is ignored. Bump the version on unmask, or tell W3 to add something to the id.
 
+> From W4 and W5 (Alex, review of PR #31, Week 3), for Week 4. Already done in PR #33: `hex.weight` is a decimal from 0.25 to 3 with `until` (`HexService.setWeight(h3s, BigDecimal, Instant, proposalId)`; points count the hex as 1 after `until`; `TeamPointsAwarded.points` is a decimal), and `dedupeKey` accepts `@` and `#` (`[A-Za-z0-9._:@#-]{1,200}`), so arena-mcp's rewrite of `@` to `.` and `#` to `-` can go.
+>
+> Still to do in Week 4: add the proposal types under exactly these names, because the agent and arena-mcp (`mcp/.../ProposalService.java`) already send them:
+>
+> - `DETECTOR_RULE`: `rule`, `parameter`, `newValue` (a number), `zone` (null for every zone), `rationale`, `caseIds`. Once approved, put `rule`, `parameter`, `newValue` and `zone` in the applied proposal's outcome: W2's detector reads them from there.
+> - `HEX_MASK`: `hexes` (at most 30), `reason` (`TRANSIT`, `UNSAFE` or `PRIVATE`), `caseIds`. Applying it calls `HexService.setMasked`.
+> - `HEX_WEIGHT`: `hexes` (at most 30), `weight` (0.25 to 3), `until`, `evidence` (case IDs or the hexes themselves). Applying it calls `HexService.setWeight`.
+>
+> arena-mcp offers each tool only once its type is in `LEDGER_PROPOSAL_TYPES` (default `SANCTION,CASE_DISMISSAL,CAPTURE_HOLD`, set in `docker-compose.yml`): add the three types there when the ledger accepts them, and to `ProposalEvent.schema.json`'s type list. Open points stay in `contracts/README.md` under "Open for the workshop". Also open: after `until` only points go back to 1; `hex.weight` and `HexOwner.weight` keep the stored value until something resets them.
+
 ## Shared duties
 
 - `make up`, compose, CI: Day 2, then maintenance.
