@@ -2,6 +2,7 @@ package cityconquest.ledger.points;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -63,6 +64,16 @@ class PointsIT extends LedgerIntegrationTest {
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
+    private BigDecimal teamPoints(String team, String minute) {
+        return jdbc.sql("SELECT points FROM team_points WHERE team_id = :t AND minute = :m").param("t", team)
+                .param("m", Timestamp.from(Instant.parse(minute))).query(BigDecimal.class).single();
+    }
+
+    private void bonusHex(String h3, String owner, String weight, String until) {
+        jdbc.sql("INSERT INTO hex (h3, owner_team, weight, bonus_until) VALUES (:h, :o, :w, :u)").param("h", h3).param("o", owner)
+                .param("w", new BigDecimal(weight)).param("u", Timestamp.from(Instant.parse(until))).update();
+    }
+
     private long pointsRows(String minute) {
         return jdbc.sql("SELECT count(*) FROM team_points WHERE minute = :m")
                 .param("m", Timestamp.from(Instant.parse(minute))).query(Long.class).single();
@@ -109,7 +120,7 @@ class PointsIT extends LedgerIntegrationTest {
     void awardSumsWeightsOfOwnedUnmaskedHexes() {
         hex("hex-blue-1", "BLUE", 1, false);
         hex("hex-blue-2", "BLUE", 1, false);
-        hex("hex-blue-masked", "BLUE", 5, true); // would make BLUE 7 if masked hexes were counted
+        hex("hex-blue-masked", "BLUE", 3, true); // would make BLUE 5 if masked hexes were counted
         hex("hex-red", "RED", 2, false);
 
         service.award(award(awardId(MINUTE), MINUTE));
@@ -134,6 +145,33 @@ class PointsIT extends LedgerIntegrationTest {
         // the outbox columns the relay uses: key = aggregate_id = team, version = epoch minute
         assertThat(jdbc.sql("SELECT count(*) FROM domain_event WHERE type = 'TeamPointsAwarded' AND key = aggregate_id AND aggregate_version = :v")
                 .param("v", MINUTE_EPOCH).query(Long.class).single()).isEqualTo(3);
+    }
+
+    @Test
+    void bonusHexCountsItsWeightUntilItExpires() {
+        bonusHex("hex-bonus-live", "BLUE", "0.5", "2026-12-09T18:05:00Z"); // bonus_until after the minute: still 0.5
+
+        service.award(award(awardId(MINUTE), MINUTE));
+
+        assertThat(teamPoints("BLUE", MINUTE)).isEqualByComparingTo("0.5");
+        JsonNode blue = outbox("TeamPointsAwarded").stream().filter(e -> e.path("teamId").asString().equals("BLUE")).findFirst().orElseThrow();
+        assertThat(blue.path("points").asDouble()).isEqualTo(0.5);
+        assertThat(jdbc.sql("SELECT payload::text FROM domain_event WHERE type = 'TeamPointsAwarded' AND key = 'BLUE'")
+                .query(String.class).single()).containsPattern("\"points\":\\s*0\\.5\\s*[,}]");
+    }
+
+    @Test
+    void expiredBonusHexCountsAsOne() {
+        bonusHex("hex-bonus-edge", "BLUE", "0.5", MINUTE); // bonus_until == minute: expired
+        bonusHex("hex-bonus-old", "RED", "2.5", "2026-12-09T18:03:00Z"); // before the minute: expired, 2.5 would show if it counted
+
+        service.award(award(awardId(MINUTE), MINUTE));
+
+        assertThat(teamPoints("BLUE", MINUTE)).isEqualByComparingTo("1");
+        assertThat(teamPoints("RED", MINUTE)).isEqualByComparingTo("1");
+        for (JsonNode e : outbox("TeamPointsAwarded")) {
+            assertThat(e.path("points").asDouble()).isEqualTo(e.path("teamId").asString().equals("GREEN") ? 0 : 1);
+        }
     }
 
     @Test

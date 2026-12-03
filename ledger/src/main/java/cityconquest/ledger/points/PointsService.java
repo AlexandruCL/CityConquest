@@ -1,8 +1,10 @@
 package cityconquest.ledger.points;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import cityconquest.ledger.hex.HexService;
 import cityconquest.ledger.outbox.OutboxWriter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -12,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class PointsService {
-    private record TeamScore(String team, long points) {}
+    private record TeamScore(String team, BigDecimal points) {}
 
     private final JdbcClient jdbc;
     private final OutboxWriter outbox;
@@ -36,10 +38,11 @@ public class PointsService {
         long version = minute.getEpochSecond() / 60; // whole minutes since the Unix epoch
 
         List<TeamScore> scores = jdbc.sql("""
-                SELECT t.id, coalesce(sum(h.weight), 0)
+                SELECT t.id, coalesce(sum(CASE WHEN h.bonus_until IS NOT NULL AND h.bonus_until <= :minute THEN 1 ELSE h.weight END), 0)
                 FROM team t LEFT JOIN hex h ON h.owner_team = t.id AND h.masked = false
                 GROUP BY t.id ORDER BY t.id""")
-                .query((rs, n) -> new TeamScore(rs.getString(1), rs.getLong(2)))
+                .param("minute", java.sql.Timestamp.from(minute))
+                .query((rs, n) -> new TeamScore(rs.getString(1), HexService.plain(rs.getBigDecimal(2))))
                 .list();
 
         for (TeamScore s : scores) {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/TeamPointsAwarded.schema.json",
   "title": "TeamPointsAwarded",
-  "description": "DRAFT. Event on game.events.v1, key = team. One per team per minute, including 0 points. aggregateId = team, aggregateVersion = whole minutes since the Unix epoch.",
+  "description": "DRAFT. Event on game.events.v1, key = team. One per team per minute, including 0 points. points is a decimal (a hex weight below or above 1 makes it fractional). aggregateId = team, aggregateVersion = whole minutes since the Unix epoch.",
   "type": "object",
   "required": ["type", "eventId", "aggregateId", "aggregateVersion", "teamId", "seasonId", "minute", "points", "ledgerTs"],
   "properties": {
@@ -13,7 +13,7 @@
     "teamId": { "enum": ["RED", "BLUE", "GREEN"] },
     "seasonId": { "type": "string", "minLength": 1 },
     "minute": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "points": { "type": "integer", "minimum": 0 },
+    "points": { "type": "number", "minimum": 0 },
     "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
   }
 }

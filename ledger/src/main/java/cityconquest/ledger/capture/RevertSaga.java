@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import cityconquest.ledger.hex.HexService;
 import cityconquest.ledger.hex.Region;
 import cityconquest.ledger.outbox.OutboxWriter;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -100,11 +101,11 @@ public class RevertSaga {
                 WHERE h3 = :h3 AND owner_version = :version
                 RETURNING owner_team, owner_version, weight, masked""")
                 .param("from", c.fromTeam()).param("h3", c.h3()).param("version", c.version())
-                .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getBoolean(4)}).list();
+                .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), HexService.plain(rs.getBigDecimal(3)), rs.getBoolean(4)}).list();
         boolean didRestore = !restored.isEmpty();
         Object[] hex = didRestore ? restored.getFirst()
                 : jdbc.sql("SELECT owner_team, owner_version, weight, masked FROM hex WHERE h3 = :h3").param("h3", c.h3())
-                        .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getBoolean(4)})
+                        .query((rs, n) -> new Object[] {rs.getString(1), rs.getLong(2), HexService.plain(rs.getBigDecimal(3)), rs.getBoolean(4)})
                         .single();
 
         ObjectNode reverted = json.createObjectNode();
@@ -128,7 +129,7 @@ public class RevertSaga {
             owner.put("h3", c.h3());
             putTeam(owner, (String) hex[0]);
             owner.put("ownerVersion", (Long) hex[1]);
-            owner.put("weight", (Integer) hex[2]);
+            owner.put("weight", (java.math.BigDecimal) hex[2]);
             owner.put("masked", (Boolean) hex[3]);
             outbox.append("HexOwner", c.h3(), c.h3(), (Long) hex[1], owner);
         }

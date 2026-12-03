@@ -37,7 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequestMapping("/v1/proposals")
 class ProposalController {
     private static final Logger log = LoggerFactory.getLogger(ProposalController.class);
-    private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,200}");
+    private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:@#-]{1,200}");
     private static final List<String> LEVELS = List.of("WARN", "SHADOW_FLAG", "SUSPEND_24H", "SUSPEND_7D");
 
     record Request(String type, String dedupeKey, List<String> playerIds, String level, List<String> caseIds,
@@ -308,7 +308,7 @@ class ProposalController {
             throw bad("type must be SANCTION, CASE_DISMISSAL or CAPTURE_HOLD");
         }
         if (b.dedupeKey() == null || !KEY.matcher(b.dedupeKey()).matches()) {
-            throw bad("dedupeKey must match [A-Za-z0-9._:-]{1,200}");
+            throw bad("dedupeKey must match [A-Za-z0-9._:@#-]{1,200}");
         }
         if (idempotencyKey != null && !idempotencyKey.equals(b.dedupeKey())) {
             throw bad("Idempotency-Key must equal dedupeKey");

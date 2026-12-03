@@ -9,7 +9,7 @@
     "h3": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
     "ownerTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
     "ownerVersion": { "type": "integer", "minimum": 0 },
-    "weight": { "type": "integer", "minimum": 0 },
+    "weight": { "type": "number", "minimum": 0.25, "maximum": 3, "description": "The stored weight, at most 2 decimal places; once the hex's until has passed, points count it as 1." },
     "masked": { "type": "boolean" }
   }
 }

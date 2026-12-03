@@ -152,7 +152,7 @@ class RevertSagaIT extends LedgerIntegrationTest {
         JsonNode owner = owners.getLast();
         assertThat(owners).hasSize(3); // two captures and the restore
         assertThat(owner).isEqualTo(json.readTree("{\"h3\":\"" + h3 + "\",\"ownerTeam\":\"RED\",\"ownerVersion\":3,"
-                + "\"weight\":" + hex(h3).get("weight") + ",\"masked\":false}"));
+                + "\"weight\":" + ((java.math.BigDecimal) hex(h3).get("weight")).stripTrailingZeros().toPlainString() + ",\"masked\":false}"));
         var ownerRow = jdbc.sql("SELECT key, aggregate_id, aggregate_version FROM domain_event WHERE type = 'HexOwner' ORDER BY seq DESC LIMIT 1")
                 .query().singleRow();
         assertThat(ownerRow).containsEntry("key", h3).containsEntry("aggregate_id", h3).containsEntry("aggregate_version", 3L);

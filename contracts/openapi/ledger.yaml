@@ -107,7 +107,7 @@ paths:
         moderator. CAPTURE_HOLD is applied at once (201, status APPLIED, decided by ledger:auto). A dedupeKey that
         exists already gives 200 with the stored proposal's current status and duplicateOf = its proposalId; nothing
         is stored or emitted, and the one-hold-per-hour check is skipped. A body that fails validation is 400 even
-        if its dedupeKey exists. Validation: type is one of the three; dedupeKey matches [A-Za-z0-9._:-]{1,200};
+        if its dedupeKey exists. Validation: type is one of the three; dedupeKey matches [A-Za-z0-9._:@#-]{1,200};
         Idempotency-Key, when sent, equals dedupeKey; rationale is at most 2000 characters (required and not blank
         for SANCTION and CASE_DISMISSAL); every playerIds entry and the CAPTURE_HOLD playerId is an existing player.
       security:
@@ -278,7 +278,7 @@ components:
       description: When present it must equal the body's dedupeKey, otherwise 400.
       schema:
         type: string
-        pattern: '^[A-Za-z0-9._:-]{1,200}$'
+        pattern: '^[A-Za-z0-9._:@#-]{1,200}$'
     AgentRunId:
       name: X-Agent-Run-Id
       in: header
@@ -414,15 +414,16 @@ components:
           format: int64
           minimum: 0
         weight:
-          type: integer
-          minimum: 0
-          maximum: 10
+          type: number
+          minimum: 0.25
+          maximum: 3
+          description: The stored weight, at most 2 decimal places; once the hex's until has passed, points count it as 1.
         masked:
           type: boolean
     DedupeKey:
       type: string
       description: Client-chosen key; a repeat returns the existing proposal (200).
-      pattern: '^[A-Za-z0-9._:-]{1,200}$'
+      pattern: '^[A-Za-z0-9._:@#-]{1,200}$'
     CreateProposalRequest:
       oneOf:
         - $ref: '#/components/schemas/SanctionProposalRequest'

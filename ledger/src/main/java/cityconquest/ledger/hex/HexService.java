@@ -1,5 +1,7 @@
 package cityconquest.ledger.hex;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,12 +23,21 @@ public class HexService {
     private static final Logger log = LoggerFactory.getLogger(HexService.class);
 
     /** ownerTeam is null for a hex nobody owns; it is serialized as JSON null, key present. */
-    public record HexView(String h3, String ownerTeam, long ownerVersion, int weight, boolean masked) {}
+    public record HexView(String h3, String ownerTeam, long ownerVersion, BigDecimal weight, boolean masked) {
+        public HexView {
+            weight = plain(weight); // JSON writes 1, 0.5, 2.75, 10: never 1.00 or 1E+1
+        }
+    }
+
+    /** Trailing zeros stripped and a non-negative scale, so a JSON number is a plain decimal. */
+    public static BigDecimal plain(BigDecimal x) {
+        return new BigDecimal(x.stripTrailingZeros().toPlainString());
+    }
 
     private static final Pattern H3 = Pattern.compile("^[0-9a-f]{15}$");
     private static final Pattern PROPOSAL_ID = Pattern.compile("^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
     private static final RowMapper<HexView> HEX_VIEW = (rs, n) -> new HexView(rs.getString("h3"), rs.getString("owner_team"),
-            rs.getLong("owner_version"), rs.getInt("weight"), rs.getBoolean("masked"));
+            rs.getLong("owner_version"), rs.getBigDecimal("weight"), rs.getBoolean("masked"));
 
     private final JdbcClient jdbc;
     private final OutboxWriter outbox;
@@ -40,7 +51,7 @@ public class HexService {
 
     /** Read only: an unknown hex answers with the defaults and no row is created. */
     public HexView find(String h3) {
-        return read(h3).orElse(new HexView(h3, null, 0, 1, false));
+        return read(h3).orElse(new HexView(h3, null, 0, BigDecimal.ONE, false));
     }
 
     /** One transaction: dedupe, then the current HexOwner again, owner_version unchanged. No hex row, nothing written. */
@@ -89,22 +100,35 @@ public class HexService {
         }
     }
 
-    /** Set the weight (0 to 10) of 1 to 30 hexes; same rules as setMasked, event HexWeightChanged. */
+    /**
+     * Set the weight (0.25 to 3, at most 2 decimals) of 1 to 30 hexes until a future instant, after which points count it as 1;
+     * same rules as setMasked, event HexWeightChanged.
+     */
     @Transactional
-    public void setWeight(List<String> h3s, int weight, String proposalId) {
-        if (weight < 0 || weight > 10) {
-            throw new IllegalArgumentException("weight must be 0 to 10: " + weight);
+    public void setWeight(List<String> h3s, BigDecimal weight, Instant until, String proposalId) {
+        if (weight == null || weight.compareTo(new BigDecimal("0.25")) < 0 || weight.compareTo(new BigDecimal(3)) > 0
+                || weight.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("weight must be 0.25 to 3 with at most 2 decimals: " + weight);
+        }
+        if (until == null || !until.isAfter(Instant.now())) {
+            throw new IllegalArgumentException("until must be a future instant: " + until);
         }
         for (String h3 : validate(h3s, proposalId)) {
             HexView before = lock(h3);
-            if (before.weight() == weight) {
+            Instant oldUntil = jdbc.sql("SELECT bonus_until FROM hex WHERE h3 = :h3").param("h3", h3)
+                    .query((rs, n) -> Optional.ofNullable(rs.getTimestamp(1)).map(java.sql.Timestamp::toInstant)).single().orElse(null);
+            if (before.weight().compareTo(weight) == 0 && until.equals(oldUntil)) {
                 continue;
             }
-            long version = jdbc.sql("UPDATE hex SET weight = :weight, owner_version = owner_version + 1 WHERE h3 = :h3 RETURNING owner_version")
-                    .param("weight", weight).param("h3", h3).query(Long.class).single();
+            long version = jdbc.sql("""
+                    UPDATE hex SET weight = :weight, bonus_until = :until, owner_version = owner_version + 1
+                    WHERE h3 = :h3 RETURNING owner_version""")
+                    .param("weight", weight).param("until", java.sql.Timestamp.from(until)).param("h3", h3)
+                    .query(Long.class).single();
             ObjectNode event = event("HexWeightChanged", h3, version, before, proposalId);
-            event.put("weight", weight);
+            event.put("weight", plain(weight));
             event.put("previousWeight", before.weight());
+            event.put("until", until.toString());
             publish(event, new HexView(h3, before.ownerTeam(), version, weight, before.masked()));
         }
     }
