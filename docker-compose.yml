@@ -181,6 +181,7 @@ services:
     environment:
       QUERY_URL: http://arena-query:8085
       LEDGER_URL: http://game-ledger:8081
+      FAIRPLAY_URL: http://fairplay-detector:8084
       REDIS_URL: redis://redis:6379
       AUTH: ${AUTH:-dev}
       OIDC_ISSUER: ${OIDC_ISSUER:-}

@@ -187,4 +187,25 @@ class RuleLoopTest {
         assertThat(run.proposals().getFirst().proposalId()).isNull();
         assertThat(run.proposals().getFirst().error()).isEqualTo("Ledger proposal API is disabled");
     }
+
+    private static RuleLoop.Plan rulePlan(String zone, double newValue) {
+        java.util.Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("rule", "TELEPORT");
+        args.put("parameter", "accuracyGateM");
+        args.put("newValue", newValue);
+        args.put("zone", zone);
+        return new RuleLoop.Plan("rule", "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09", List.of(), null, "OLD_TOWN_MULTIPATH", args, "r", "recorded");
+    }
+
+    @Test
+    void ruleAlreadyInForceIsSkippedAsAlreadyApplied() {
+        java.util.Map<String, java.util.Map<String, Double>> overrides = java.util.Map.of("old_town", java.util.Map.of("accuracyGateM", 30.0));
+
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 30), overrides)).isTrue();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 35), overrides)).as("another value").isFalse();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("tram_corridor", 30), overrides)).as("another zone").isFalse();
+        assertThat(RuleLoop.alreadyApplied(rulePlan(null, 30), java.util.Map.of("*", java.util.Map.of("accuracyGateM", 30.0))))
+                .as("every zone is *").isTrue();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 30), java.util.Map.of())).as("no overrides").isFalse();
+    }
 }

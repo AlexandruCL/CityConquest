@@ -131,7 +131,7 @@ class ProposalService {
 
         // The digest of the arguments holds the run budget; the caller's own key, when given, is the ledger's key.
         String digest = digest(json.writeValueAsString(List.of(tool, cases, players, decision)));
-        String key = args.hasNonNull("dedupeKey") ? ledgerKey(args.path("dedupeKey").asText()) : digest;
+        String key = args.hasNonNull("dedupeKey") ? dedupeKey(args.path("dedupeKey").asText()) : digest;
         String budget = "cc:mcp:run:" + digest(caller.principal().getName() + ":" + run);
         // A retry reserves the same slot. The ledger must enforce Idempotency-Key durably.
         if (!Long.valueOf(1).equals(redis.execute(RESERVE, List.of(budget), digest))) {
@@ -141,13 +141,10 @@ class ProposalService {
         return client.propose(caller, key, proposal);
     }
 
-    /**
-     * The caller's dedupe_key in a form the ledger accepts today.
-     * shortcut: @ is sent as . and # as -, until W1 widens the ledger's dedupeKey pattern to take them.
-     */
-    static String ledgerKey(String key) {
+    /** The caller's dedupe_key, sent to the ledger unchanged (its pattern takes @ and # since W1's PR #33). */
+    static String dedupeKey(String key) {
         if (key == null || !key.matches("[A-Za-z0-9._:@#-]{1,200}")) throw new IllegalArgumentException("Invalid dedupeKey");
-        return key.replace('@', '.').replace('#', '-');
+        return key;
     }
 
     private static Set<String> hexes(JsonNode node) {

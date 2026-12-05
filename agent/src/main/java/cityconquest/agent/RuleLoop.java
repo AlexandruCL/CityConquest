@@ -106,7 +106,8 @@ public class RuleLoop {
 
     record Zone(String zone, List<String> rules) {}
 
-    record Zones(List<Zone> zones) {}
+    /** detectorOverrides: fairplay-detector's rule values in force, zone (or *) to parameter to value; null when arena-mcp has none. */
+    record Zones(List<Zone> zones, Map<String, Map<String, Double>> detectorOverrides) {}
 
     /** One list_proposals entry: its ProposalCreated fields merged with its latest state. */
     record Listed(String proposalType, String status, String dedupeKey, List<String> caseIds, List<String> playerIds,
@@ -114,7 +115,8 @@ public class RuleLoop {
 
     record ListedProposals(List<Listed> proposals) {}
 
-    record Gathered(List<Case> cases, List<Zone> zones, JsonNode dominance, List<Listed> proposals) {}
+    record Gathered(List<Case> cases, List<Zone> zones, JsonNode dominance, List<Listed> proposals,
+                    Map<String, Map<String, Double>> overrides) {}
 
     /** A cluster as it was last asked, its diagnosis and the provider that gave it. */
     record Diagnosed(ProviderChain.Cluster cluster, Diagnosis diagnosis, String provider) {}
@@ -182,7 +184,7 @@ public class RuleLoop {
             // Read once before the first propose call; a dry run reads it too, so it reports the same skips.
             Set<String> offered = plans.isEmpty() ? Set.of() : offeredTools(runId);
             for (Plan p : plans) {
-                String reason = skipReason(p, offered, gathered.proposals(), day);
+                String reason = skipReason(p, offered, gathered.proposals(), day, gathered.overrides());
                 if (reason != null) {
                     skipped.add(new Skipped(p.key(), reason));
                 } else if (proposals.size() == MAX_PROPOSALS) {
@@ -239,7 +241,8 @@ public class RuleLoop {
             if (cases.cases() == null || zones.zones() == null || listed.proposals() == null) {
                 throw new IllegalStateException("list_suspicion_cases, get_known_false_positive_zones or list_proposals answered without its array");
             }
-            return new Gathered(cases.cases(), zones.zones(), json.readTree(out.get(2)), listed.proposals());
+            return new Gathered(cases.cases(), zones.zones(), json.readTree(out.get(2)), listed.proposals(),
+                    zones.detectorOverrides() == null ? Map.of() : zones.detectorOverrides());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new GatherFailed(e);
@@ -515,14 +518,24 @@ public class RuleLoop {
         return names;
     }
 
-    /** The first skip reason that applies, or null: linked, duplicate, repeat, tool not offered, no hexes. */
-    private String skipReason(Plan p, Set<String> offered, List<Listed> listed, LocalDate day) {
+    /** The first skip reason that applies, or null: linked, duplicate, repeat, already applied, tool not offered, no hexes. */
+    private String skipReason(Plan p, Set<String> offered, List<Listed> listed, LocalDate day,
+                              Map<String, Map<String, Double>> overrides) {
         if (store != null && store.isLinked(p.key())) return "linked";
         if (duplicate(p, listed)) return "duplicate";
         if (repeat(p, listed, day)) return "repeat";
+        if (alreadyApplied(p, overrides)) return "already applied";
         if (!offered.contains(TOOLS.get(p.kind()))) return "tool not offered";
         if (p.kind().equals("mask") && ((List<?>) p.args().get("hexes")).isEmpty()) return "no hexes";
         return null;
+    }
+
+    /** A rule proposal whose parameter already has its newValue in its zone (null zone: *) in the detector. */
+    static boolean alreadyApplied(Plan p, Map<String, Map<String, Double>> overrides) {
+        if (!p.kind().equals("rule")) return false;
+        Object zone = p.args().get("zone");
+        Double inForce = overrides.getOrDefault(zone == null ? "*" : zone.toString(), Map.of()).get(String.valueOf(p.args().get("parameter")));
+        return inForce != null && inForce == ((Number) p.args().get("newValue")).doubleValue();
     }
 
     /** A PENDING, APPROVED or APPLIED proposal with the same dedupe_key or any of the same case IDs. */
