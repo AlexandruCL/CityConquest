@@ -384,3 +384,24 @@ Alex's takeover of Capa's W4 lane (`alex/week_3/w4_takeover_prompt.md`, branch `
 | Day | Decision | Reason |
 |---|---|---|
 | W3 D1 | `propose_detector_rule` bounds: `newValue` from half to double the README default (`teleportM` 1000, `teleportWithinMs` 30000, `accuracyGateM` 40, `speedKmh` 20, `speedForMs` 60000, `mockPositions` 3, `accuracyJumps` 3, `accuracyJumpM` 100, `stepsMinDistanceM` 300, `stepLengthM` 0.75, `stepsShare` 0.25) | W2's README lists the parameters but no limits; Alex chose the recommendation |
+
+## Week 4: W1 and W2 items
+Alex builds W1's and W2's missing items this block (Q12), branch `w5/week-4-w1-w2`. Built by the session itself: the Agent tool loaded the Week 3 subagent files at session start, and Alex asked to finish without a restart.
+
+| ID | What | Verify summary | Commit | Day |
+|---|---|---|---|---|
+| WK4-14.a | Proposal types `DETECTOR_RULE` (`rule`, `parameter`, `newValue`, `zone`, `caseIds`; outcome repeats the four fields), `HEX_MASK` (`hexes` 1 to 30, `reason`, `caseIds`; apply `HexService.setMasked`), `HEX_WEIGHT` (`hexes`, `weight` 0.25 to 3, `until`, `evidence`; apply `HexService.setWeight`); moderator approval; `V7__week4.sql`; `ledger.yaml` 0.2.0-draft, `ProposalEvent.schema.json`, 4 fixtures | `cd ledger && ./mvnw -B verify` → Failsafe `Tests run: 117, Failures: 0, Errors: 0` (`Week4ProposalsIT` 6 new), `BUILD SUCCESS`; `make replay-fixtures TOPIC=proposal.events.v1` → 7 records, `proposal.events.v1.cc-query.dlt` empty, `GET :8084/v1/rules` `overrides` `{"old_town":{"accuracyGateM":40.0}}` from the fixture | this commit | W4 (6 Dec) |
+| WK4-14.b | `POST /v1/matches/{id}/start` and `/stop`, ADMIN only, record only (Alex), `match` table, one running match, an id used once, `MatchStarted`/`MatchStopped` on `game.events.v1`; `planned` gone from `ledger.yaml` | `MatchesIT` 4 tests in the run above; on the stack `start` → `{"status":"RUNNING",…}`, `stop` → `{"status":"STOPPED",…}`, `dev-moderator` → 403 | this commit | W4 (6 Dec) |
+
+| Day | ID | Changed against the prompt | Files | Why |
+|---|---|---|---|---|
+| W4 (6 Dec) | WK4-14.a | `rationale` optional for the three new types; an approval of a `HEX_WEIGHT` whose `until` has passed is 409 and leaves it `PENDING` | `ledger/src/main/java/cityconquest/ledger/proposal/ProposalController.java` | `arena-mcp` sends `rationale` only when given (W4T-3/4); `HexService.setWeight` refuses a past `until` |
+| W4 (6 Dec) | WK4-14.a | Outcome of a mask `maskedHexes`, `reason`; of a weight `weightedHexes`, `weight`, `until` | `ProposalController.java`, `contracts/schemas/ProposalEvent.schema.json` | Not given by the prompt; named like `sanctionedPlayers` and `dismissedCases` |
+| W4 (6 Dec) | WK4-14.b | Match response `{matchId, status, startedAt, stoppedAt}`; 409 for a second running match, a reused id or stopping one not running; events carry `matchId`, `occurredAt`, `by` (stop also `startedAt`) | `ledger/src/main/java/cityconquest/ledger/match/MatchController.java`, `ledger/src/main/java/cityconquest/ledger/auth/SecurityConfig.java`, `ledger/src/main/resources/db/migration/V7__week4.sql`, `contracts/openapi/ledger.yaml`, `contracts/topics.md` | Alex chose the record-only draft; ADMIN as section 3 (the design says moderator) |
+| W4 (6 Dec) | WK4-14 | Tests | `ledger/src/test/java/cityconquest/ledger/proposal/Week4ProposalsIT.java`, `ledger/src/test/java/cityconquest/ledger/match/MatchesIT.java` | WK4-14.a.2, WK4-14.b.2 |
+
+| Day | Decision | Reason |
+|---|---|---|
+| W4 (6 Dec) | WK4-14.b: match start and stop record the match and publish events only; points and captures do not depend on a match | Alex chose "Record only" |
+| W4 (6 Dec) | WK4-5: the recap shape of section 3 is confirmed as proposed | Alex chose "Confirm as proposed" |
+
