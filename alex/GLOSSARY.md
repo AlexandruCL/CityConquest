@@ -269,6 +269,17 @@ The owner's answers only.
 | W3 D1 | The W4 takeover prompt (`alex/week_3/w4_takeover_prompt.md`) is approved with every section 2 recommendation (Q1 ask W1, tools hidden behind `LEDGER_PROPOSAL_TYPES`; Q2 optional `dedupeKey` input, `@`/`#` rewritten until W1 widens the pattern; Q3 polish = demo moments only; Q4 `npx @redocly/cli lint`; Q5 W4 validates, owners fix their files; Q6 `alex/w4/`; Q7 SQL view `arena_read.proposal_view`; Q8 W4T-0 to W4T-4 in this block, the rest in Week 4); branch `w4-takeover` from `w5/week-3-agent` | Alex: "start working on the leftoff from capa" |
 | W3 D1 | WK3-6.b: model calls send at most 3 evidence IDs per case, max output tokens 2048, Groq `reasoning_effort` low | 1024 tokens cut gpt-oss-120b off mid-JSON; the tram prompt hit Groq's free 8k tokens per minute; Alex chose the recommendation |
 | W3 D1 | `GEMINI_MODEL` `gemini-3.5-flash-lite` (Alex chose `gemini-3.8-flash-lite`, which Google lists but answers 404; then the recommended working lite model); Gemini first in the chain, Groq the fallback | Gemini's free limits are higher than Groq's 8k tokens per minute |
+| W4 (5 Dec) | Week 4 prompt (`alex/week_4/week_4_prompt.md`) answered in the session that wrote it; implementation starts in a new session | The subagent files change in WK4-0 and load only at session start |
+| W4 (5 Dec) | Q1: no block dates. Build everything, freeze when Alex calls it, then two rehearsals. Q16: no cut order | Alex: "we are finishing before time so we all finalize and then fully test" |
+| W4 (5 Dec) | Q2: reuse the subagents. `alex-agent` takes the Java work in `agent/`, `agent-mock-mcp/`, `query/`, `mcp/` and the Q12 items; `alex-tests` their tests; `alex-mobile` the app; the session does `web/`, scripts, docs | Alex: "reuse" |
+| W4 (5 Dec) | Q3: live capture-hold trigger on `spring-kafka`, group `cc-agent-trigger` on `fairplay.signals.v1`, off unless `AGENT_TRIGGER_ENABLED=true` | Recommendation chosen |
+| W4 (5 Dec) | Q4: console "Agent" panel behind nginx `/agent/` for dry runs. Q5: `make demo-agent` with recorded replies plus one saved live run in `alex/demo/agent-run/` | Recommendations chosen |
+| W4 (5 Dec) | Q6: the match recap goes in the web console, not the app | Alex chose "Console recap" |
+| W4 (5 Dec) | Q7: Cloudflare quick tunnel for mobile data; the session installs `cloudflared`. Q8: local release APK from `mobile/android` plus Expo Go for the iPhone | Alex: "1 but you install cloudflared"; recommendation chosen |
+| W4 (5 Dec) | Q9: mobile polish covers the demo moments, then Alex reviews the app and lists the redesign adjustments they want | Alex: "both, I will look at the app when it s done and list what redesign adjustments I want" |
+| W4 (5 Dec) | Q10: the app sends `traceparent` on the `/play` handshake. Q11: `detectorOverrides` on `get_known_false_positive_zones`, agent skips a rule already in force; `arena-query` does not continue `traceparent`; old-town circle stays W2's | Recommendations chosen |
+| W4 (5 Dec) | Q12: Alex builds W2's case `hexes` and `alert` `CAPTURE_REVERTED`, and W1's proposal types `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` and match start and stop, this week; Ionut and Abud are told before the first commit in their folders | Alex: "we are doing them in this week 4, mark them for my work" |
+| W4 (5 Dec) | Q13: no takeover of Fabi's W3 items. Q14: no Keycloak in the app or agent. Q15: demo script in Markdown plus a Google Slides deck | Recommendations chosen |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
