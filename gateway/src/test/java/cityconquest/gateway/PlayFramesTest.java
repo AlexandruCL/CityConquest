@@ -174,4 +174,13 @@ class PlayFramesTest {
         assertThat(alert.get("level").stringValue()).isEqualTo("SUSPEND_24H");
         assertThat(alert.get("endsAt").stringValue()).isEqualTo("2026-12-11T09:00:00.000Z");
     }
+
+    @Test
+    void theCaptureRevertedAlertComesFromTheLedgerEvent() throws Exception {
+        Geo geo = new Geo(com.uber.h3core.H3Core.newInstance());
+        JsonNode alert = JSON.readTree(frames.captureRevertedAlert(frames.read(Files.readString(Path.of("..", "contracts",
+                "fixtures", "game.events.v1", "861ec2a1fffffff__capture-reverted.json"))), geo));
+        assertThat(alert.toString()).isEqualTo(
+                "{\"type\":\"alert\",\"kind\":\"CAPTURE_REVERTED\",\"h3\":\"891ec2a1d23ffff\",\"owner\":null,\"ownerVersion\":2}");
+    }
 }
