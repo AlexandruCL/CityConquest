@@ -34,7 +34,7 @@ Processor API, one processor with a key-value store, not windowed DSL aggregates
 The design's sample run (§3.10) ends with the agent proposing "require accuracy < 30 m for the teleport rule in that zone". A rule parameter can be changed everywhere (`*`) or for one zone:
 
 - `FAIRPLAY_RULE_OVERRIDES`, e.g. `old_town:TELEPORT.accuracyGateM=30;*:SPEED.speedForMs=90000`.
-- An applied `propose_detector_rule` proposal on `proposal.events.v1`. The detector reads `type` `ProposalApplied`, `proposalType` `DETECTOR_RULE`, and `rule`, `parameter`, `newValue`, `zone` from `outcome` (else from the event itself). Proposals apply in `ledgerTs` order, on top of the variable. This is a draft: the ledger has no `DETECTOR_RULE` type yet (W1).
+- An applied `propose_detector_rule` proposal on `proposal.events.v1`. The detector reads `type` `ProposalApplied`, `proposalType` `DETECTOR_RULE`, and `rule`, `parameter`, `newValue`, `zone` from `outcome` (else from the event itself). Proposals apply in `ledgerTs` order, on top of the variable. The ledger applies `DETECTOR_RULE` since Week 4 and repeats the four fields in `outcome`.
 
 | Rule | Parameters it may change |
 |---|---|
@@ -77,6 +77,7 @@ One case per player per UTC day: `caseId` = `case_<yyyymmdd>_<playerId>`. A reco
 | `features` | `positions`, `distanceM`, `maxSpeedKmh`, `maxAccelMs2`, `maxJumpM`, `meanAccuracyM`, `lowAccuracy`, `mockPositions`, `steps`, `stepsPerMetre`, `speedGapKmh`, `teleports` |
 | `aggregateVersion` | rises with every record (≥ the position's epoch ms); W4 keeps the highest |
 | `zone` | optional, when the player is in a known false-positive zone |
+| `hexes` | optional: the distinct `h3` cells (res 9) of the case's evidence positions, most recent first, at most 30; absent while no evidence position had an `h3` (added by Alex for W5, Week 4) |
 
 Zones (Timișoara):
 - `old_town` is a 1 km circle around 45.7540, 21.2265 (the bots' old-town box).
