@@ -125,6 +125,25 @@ class ProviderChainTest {
     }
 
     @Test
+    void levelStringNullIsReadAsNull() {
+        gemini.content = LlmStub.DIAGNOSIS.replace("\"level\":null", "\"level\":\"null\"");
+
+        Result r = chain().start().diagnose(cluster());
+
+        assertThat(r.provider()).isEqualTo("gemini");
+        assertThat(r.diagnosis().level()).isNull();
+    }
+
+    @Test
+    void requestSchemaAllowsANullLevel() {
+        chain().start().diagnose(cluster());
+
+        JsonNode level = json.readTree(gemini.bodies.getFirst()).at("/response_format/json_schema/schema/properties/level");
+        assertThat(level.get("type").toString()).isEqualTo("[\"string\",\"null\"]");
+        assertThat(level.get("enum").toString()).isEqualTo("[\"WARN\",null]");
+    }
+
+    @Test
     void badJsonIsRetriedOnceThenFallsBack() {
         gemini.content = "this is not json";
 

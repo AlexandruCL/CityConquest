@@ -106,7 +106,7 @@ public class ProviderChain {
         if (mode.equals("recorded")) {
             links.add(new Link("recorded", "recorded", new RecordedChatModel(json)));
         } else if (mode.equals("live")) {
-            ResponseFormat format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA).jsonSchema(converter.getJsonSchema()).build();
+            ResponseFormat format = ResponseFormat.builder().type(ResponseFormat.Type.JSON_SCHEMA).jsonSchema(replySchema(converter.getJsonSchema(), json)).build();
             for (Provider p : PROVIDERS) {
                 String prefix = "agent.llm." + p.name() + ".";
                 String base = env.getProperty(prefix + "base-url", "").strip();
@@ -209,9 +209,22 @@ public class ProviderChain {
                 : new Outcome(new Attempt(link.name(), link.model(), messages, ms, reply, null, in, out, error), Failure.SCHEMA);
     }
 
-    /** Gemini answers a missing level as "" instead of null; read it as null so the reply is not refused for it. */
+    /**
+     * The schema generated from Diagnosis types level as a string, so Groq refuses a null level and Gemini writes one as
+     * "" or "null". The model reply schema allows WARN or null.
+     */
+    static String replySchema(String generated, JsonMapper json) {
+        tools.jackson.databind.node.ObjectNode schema = (tools.jackson.databind.node.ObjectNode) json.readTree(generated);
+        tools.jackson.databind.node.ObjectNode level = json.createObjectNode();
+        level.putArray("type").add("string").add("null");
+        level.putArray("enum").add("WARN").addNull();
+        ((tools.jackson.databind.node.ObjectNode) schema.get("properties")).set("level", level);
+        return json.writeValueAsString(schema);
+    }
+
+    /** Gemini may still answer a missing level as "" or "null"; read both as null so the reply is not refused for it. */
     static Diagnosis emptyLevelAsNull(Diagnosis d) {
-        if (d == null || d.level() == null || !d.level().isEmpty()) return d;
+        if (d == null || d.level() == null || !(d.level().isEmpty() || d.level().equals("null"))) return d;
         return new Diagnosis(d.pattern(), d.verdict(), d.action(), null, d.evidenceIds(), d.needMovementFor(), d.rationale());
     }
 
