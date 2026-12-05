@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# the demo's service addresses (LAN IP or quick tunnels), rewritten for every session
+.env.demo

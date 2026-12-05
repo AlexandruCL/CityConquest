@@ -290,6 +290,7 @@ The owner's answers only.
 | 1 | WK1-7 | The design targets the 2026-07-28 MCP spec; Spring AI 2.0.2 (MCP Java SDK 2.1.0) negotiates `2025-11-25` at most. Week 1 works with it (mock and agent are both on the same SDK) | Run Week 1 on 2025-11-25; tell W4 at the workshop, since `arena-mcp` will meet the same limit if it uses Spring AI; check again when Spring AI 2.1 is released (2.1.0-RC2 is out) | Alex, workshop with W4 |
 | W2 D1 | WK2-8 | `zone` on a suspicion case: W2 emits it, W4 projects and serves it | Add it as an optional field at the workshop | Alex, with W2 and W4 |
 | W2 D1 | WK2-last | `arena-mcp` returns no known false-positive zones, so a case in `old_town` cannot be dismissed on the real server | W4 seeds the zones (or `get_known_false_positive_zones` reads them from config) before the Week 3 agent run | W4 |
+| W4 (6 Dec) | WK4-7 | The iPhone on mobile data: Expo Go loads the app from the laptop's Metro server, which mobile data cannot reach without a fourth tunnel (Metro's port) or Expo's `--tunnel` (`@expo/ngrok`, not approved) | A fourth `cloudflared` quick tunnel to Metro (`npx expo start --port 8088`), tried at the first rehearsal; until then the iPhone joins on Wi-Fi | Alex |
 
 | W3 D1 | WK3-1 | Gemini Flash model ID for `GEMINI_MODEL` | Read it from the live Gemini model list once Alex has a key | Alex |
 | W3 D1 | WK3-1 | Ollama model tag for `OLLAMA_MODEL` | Only if Alex installs Ollama | Alex |
