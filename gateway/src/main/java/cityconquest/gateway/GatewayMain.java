@@ -64,7 +64,10 @@ public final class GatewayMain {
         fanOut.start();
         Vertx vertx = Vertx.vertx();
         try {
-            vertx.deployVerticle(() -> new PlayVerticle(shared, fanOut::ready), new DeploymentOptions().setInstances(settings.instances()))
+            // one bucket for all event loops: 200 connects a second for the whole gateway, two seconds' worth at once
+            TokenBucket admission = TokenBucket.shared(settings.admissionPerSecond(), Math.max(1, 2 * settings.admissionPerSecond()));
+            vertx.deployVerticle(() -> new PlayVerticle(shared, fanOut::ready, admission),
+                            new DeploymentOptions().setInstances(settings.instances()))
                     .toCompletionStage().toCompletableFuture().get(30, TimeUnit.SECONDS);
         } catch (Exception e) {
             vertx.close();

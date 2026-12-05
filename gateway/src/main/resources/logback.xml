@@ -1,6 +1,14 @@
 <configuration>
+  <!-- structured JSON, one object a line, MDC included (traceparent, playerId): design §3.13 -->
   <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder><pattern>%d{HH:mm:ss.SSS} %-5level %logger{24} - %msg%n</pattern></encoder>
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+      <withSequenceNumber>false</withSequenceNumber>
+      <withNanoseconds>false</withNanoseconds>
+      <withContext>false</withContext>
+      <withArguments>false</withArguments>
+      <withMessage>false</withMessage>
+      <withFormattedMessage>true</withFormattedMessage>
+    </encoder>
   </appender>
   <logger name="org.apache.kafka" level="WARN"/>
   <root level="INFO"><appender-ref ref="OUT"/></root>

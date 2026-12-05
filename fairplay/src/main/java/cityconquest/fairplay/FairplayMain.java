@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * fairplay-detector (design §3.6): Kafka Streams over presence.pings.v1, SuspicionRaised on fairplay.signals.v1. Two
  * stream threads and one standby replica of the store per task, so another instance takes a player over with the
- * window already there. HTTP on 8084: {@code /health}, {@code /v1/rules}, and {@code /v1/players/{id}/features} for
+ * window already there. HTTP on 8084: {@code /health}, {@code /v1/rules} (defaults, overrides per zone, the parameters each rule may change), and {@code /v1/players/{id}/features} for
  * a player whose window this instance holds.
  */
 public final class FairplayMain {
@@ -38,7 +38,8 @@ public final class FairplayMain {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** Settings from the environment; every value has a default for local runs. */
-    public record Settings(String kafkaBootstrap, int port, String stateDir, int threads, int standbys, String host) {
+    public record Settings(String kafkaBootstrap, int port, String stateDir, int threads, int standbys, String host,
+                           String ruleOverrides) {
         public static Settings fromEnv(Map<String, String> env) {
             return new Settings(
                     env.getOrDefault("KAFKA_BOOTSTRAP", "127.0.0.1:19092"),
@@ -46,7 +47,8 @@ public final class FairplayMain {
                     env.getOrDefault("FAIRPLAY_STATE_DIR", Path.of(System.getProperty("java.io.tmpdir"), "cc-fairplay").toString()),
                     Integer.parseInt(env.getOrDefault("FAIRPLAY_THREADS", "2")),
                     Integer.parseInt(env.getOrDefault("FAIRPLAY_STANDBYS", "1")),
-                    env.getOrDefault("FAIRPLAY_HOST", "localhost"));
+                    env.getOrDefault("FAIRPLAY_HOST", "localhost"),
+                    env.getOrDefault("FAIRPLAY_RULE_OVERRIDES", ""));
         }
     }
 
@@ -93,7 +95,10 @@ public final class FairplayMain {
     }
 
     public static Fairplay start(Settings s, Detector detector) throws IOException {
-        KafkaStreams streams = new KafkaStreams(DetectorTopology.build(detector), config(s));
+        RuleOverrides fromEnv = RuleOverrides.parse(s.ruleOverrides());
+        detector.overrides().replaceWith(fromEnv);
+        KafkaStreams streams = new KafkaStreams(DetectorTopology.build(detector, detector::accept,
+                new Backoff(Thread::sleep), fromEnv), config(s));
         streams.setUncaughtExceptionHandler(e -> {
             log.error("stream thread failed, replacing it", e);
             return org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler.StreamThreadExceptionResponse.REPLACE_THREAD;
@@ -107,7 +112,13 @@ public final class FairplayMain {
             boolean up = state == KafkaStreams.State.RUNNING || state == KafkaStreams.State.REBALANCING;
             send(ex, up ? 200 : 503, "{\"status\":\"" + (up ? "UP" : "DOWN") + "\",\"streams\":\"" + state + "\"}");
         });
-        http.createContext("/v1/rules", ex -> send(ex, 200, JSON.writeValueAsString(detector.rules())));
+        http.createContext("/v1/rules", ex -> {
+            var n = JSON.createObjectNode();
+            n.set("defaults", JSON.valueToTree(detector.rules()));
+            n.set("overrides", JSON.valueToTree(detector.overrides().snapshot()));
+            n.set("parameters", JSON.valueToTree(RuleOverrides.PARAMETERS));
+            send(ex, 200, JSON.writeValueAsString(n));
+        });
         http.createContext("/v1/players/", ex -> features(ex, streams, detector, s));
         streams.start();
         http.start();

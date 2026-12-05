@@ -26,7 +26,7 @@ class AuthIT {
         TokenVerifierTest.keys();
         int port = TestKafka.freePort();
         var settings = new GatewaySettings(port, TestKafka.bootstrap(), "", 1, 5, new Hysteresis.Settings(15, 2), false,
-                1, 1, 32768, new GatewaySettings.Auth("oidc", TokenVerifierTest.ISSUER, "unused"));
+                1, 1, 32768, new GatewaySettings.Auth("oidc", TokenVerifierTest.ISSUER, "unused"), 200);
         gateway = GatewayMain.start(settings, (id, bearer) -> {
             bearers.add(bearer);
             return CompletableFuture.completedFuture(new Membership("RED", 0));

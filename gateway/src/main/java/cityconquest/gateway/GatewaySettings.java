@@ -5,7 +5,7 @@ import java.util.Map;
 /** Settings from the environment; every value has a default for local runs. */
 public record GatewaySettings(int port, String kafkaBootstrap, String ledgerUrl, double ratePerSecond, double rateBurst,
                               Hysteresis.Settings hysteresis, boolean stubEcho, int instances, int fanoutRing,
-                              int writeQueueBytes, Auth auth) {
+                              int writeQueueBytes, Auth auth, double admissionPerSecond) {
 
     /** {@code AUTH=dev}: the player is who {@code hello} says. {@code AUTH=oidc}: the handshake's Keycloak token. */
     public record Auth(String mode, String issuer, String jwkSetUri) {
@@ -31,7 +31,8 @@ public record GatewaySettings(int port, String kafkaBootstrap, String ledgerUrl,
                         String.valueOf(Math.max(1, Runtime.getRuntime().availableProcessors())))),
                 Integer.parseInt(env.getOrDefault("GATEWAY_FANOUT_RING", "1")),
                 Integer.parseInt(env.getOrDefault("GATEWAY_WRITE_QUEUE_BYTES", "32768")),
-                auth(env));
+                auth(env),
+                Double.parseDouble(env.getOrDefault("GATEWAY_ADMISSION_PER_S", "200")));
     }
 
     static Auth auth(Map<String, String> env) {

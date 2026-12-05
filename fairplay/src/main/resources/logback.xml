@@ -1,11 +1,15 @@
 <configuration>
-  <appender name="ERR" class="ch.qos.logback.core.ConsoleAppender">
-    <target>System.err</target>
-    <encoder><pattern>%d{HH:mm:ss.SSS} %-5level %logger{24} - %msg%n</pattern></encoder>
+  <!-- structured JSON, one object a line, MDC included (traceparent, playerId): design §3.13 -->
+  <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+      <withSequenceNumber>false</withSequenceNumber>
+      <withNanoseconds>false</withNanoseconds>
+      <withContext>false</withContext>
+      <withArguments>false</withArguments>
+      <withMessage>false</withMessage>
+      <withFormattedMessage>true</withFormattedMessage>
+    </encoder>
   </appender>
   <logger name="org.apache.kafka" level="WARN"/>
-  <logger name="org.testcontainers" level="WARN"/>
-  <logger name="tc" level="WARN"/>
-  <logger name="com.github.dockerjava" level="WARN"/>
-  <root level="INFO"><appender-ref ref="ERR"/></root>
+  <root level="INFO"><appender-ref ref="OUT"/></root>
 </configuration>

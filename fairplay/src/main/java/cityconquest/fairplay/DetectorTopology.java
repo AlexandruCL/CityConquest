@@ -33,6 +33,8 @@ public final class DetectorTopology {
     public static final String APPLICATION_ID = "cc-fairplay";
     public static final String DLT_TOPIC = PINGS_TOPIC + "." + APPLICATION_ID + ".dlt";
     public static final String STORE = "player-windows";
+    public static final String PROPOSALS_TOPIC = "proposal.events.v1";
+    public static final String RULES_STORE = "rule-proposals";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -45,11 +47,28 @@ public final class DetectorTopology {
     };
 
     public static Topology build(Detector detector) {
+        return build(detector, detector::accept, new Backoff(Thread::sleep), new RuleOverrides());
+    }
+
+    /** One position through the detector; tests put a failing one in to check H14. */
+    interface Step {
+        Detector.Suspicion accept(PlayerWindow w, Position p);
+    }
+
+    /**
+     * @param fromEnv the {@code FAIRPLAY_RULE_OVERRIDES}; approved proposals on proposal.events.v1 come on top
+     */
+    public static Topology build(Detector detector, Step step, Backoff backoff, RuleOverrides fromEnv) {
         Topology t = new Topology();
+        // approved rule changes, on every instance: a global store, read again from the topic at every start
+        t.addGlobalStore(Stores.keyValueStoreBuilder(Stores.inMemoryKeyValueStore(RULES_STORE), Serdes.String(),
+                        Serdes.String()).withLoggingDisabled(), "proposals", Serdes.String().deserializer(),
+                Serdes.String().deserializer(), PROPOSALS_TOPIC, "rule-proposals",
+                () -> new RuleProposals(detector.overrides(), fromEnv));
         // a new deployment starts at the oldest position kept (6 h), so it catches up on the cheaters of the evening
         t.addSource(AutoOffsetReset.earliest(), "pings", SERVER_TS, Serdes.String().deserializer(),
                 Serdes.String().deserializer(), PINGS_TOPIC);
-        t.addProcessor("detector", () -> new DetectorProcessor(detector), "pings");
+        t.addProcessor("detector", () -> new DetectorProcessor(detector, step, backoff), "pings");
         t.addStateStore(Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(STORE), Serdes.String(),
                 new JsonSerde<>(PlayerWindow.class)), "detector");
         t.addSink("signals", SIGNALS_TOPIC, Serdes.String().serializer(), Serdes.String().serializer(), "detector");
@@ -77,11 +96,15 @@ public final class DetectorTopology {
 
     static final class DetectorProcessor implements Processor<String, String, String, String> {
         private final Detector detector;
+        private final Step step;
+        private final Backoff backoff;
         private ProcessorContext<String, String> context;
         private KeyValueStore<String, PlayerWindow> store;
 
-        DetectorProcessor(Detector detector) {
+        DetectorProcessor(Detector detector, Step step, Backoff backoff) {
             this.detector = detector;
+            this.step = step;
+            this.backoff = backoff;
         }
 
         @Override
@@ -101,11 +124,31 @@ public final class DetectorTopology {
                 deadLetter(record, e.getMessage());
                 return;
             }
-            PlayerWindow w = store.get(p.playerId());
-            if (w == null) w = new PlayerWindow();
-            Detector.Suspicion s = detector.accept(w, p);
-            store.put(p.playerId(), w);
-            if (s != null) context.forward(new Record<>(p.playerId(), json(s), p.atMs()), "signals");
+            String trace = Trace.child(header(record, Trace.HEADER));
+            RuntimeException failed;
+            try {
+                // H14: a failure that is not the record's content: 1 s, 2 s, 4 s, then the DLT; the next record goes on
+                failed = backoff.run(() -> {
+                    PlayerWindow w = store.get(p.playerId()); // a fresh copy: a failed try leaves nothing behind
+                    if (w == null) w = new PlayerWindow();
+                    Detector.Suspicion s = step.accept(w, p);
+                    store.put(p.playerId(), w);
+                    if (s != null) {
+                        var headers = new RecordHeaders();
+                        headers.add(Trace.HEADER, trace.getBytes(StandardCharsets.UTF_8));
+                        context.forward(new Record<>(p.playerId(), json(s), p.atMs(), headers), "signals");
+                    }
+                });
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new org.apache.kafka.streams.errors.StreamsException("interrupted while backing off", e);
+            }
+            if (failed != null) deadLetter(record, "failed after retries: " + failed);
+        }
+
+        private static String header(Record<String, String> record, String name) {
+            var h = record.headers().lastHeader(name);
+            return h == null ? null : new String(h.value(), StandardCharsets.UTF_8);
         }
 
         private void deadLetter(Record<String, String> record, String reason) {

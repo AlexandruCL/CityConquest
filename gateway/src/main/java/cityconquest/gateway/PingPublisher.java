@@ -55,9 +55,12 @@ public final class PingPublisher implements AutoCloseable {
         });
     }
 
-    public void ping(String playerId, String value) {
+    /** One position; {@code traceparent} is the socket's trace with a span for this ping (null: none). */
+    public void ping(String playerId, String value, String traceparent) {
+        var record = new ProducerRecord<>(PINGS_TOPIC, playerId, value);
+        if (traceparent != null) record.headers().add(Trace.HEADER, traceparent.getBytes(StandardCharsets.UTF_8));
         try {
-            producer.send(new ProducerRecord<>(PINGS_TOPIC, playerId, value), (md, e) -> {
+            producer.send(record, (md, e) -> {
                 if (e == null) metrics.published.incrementAndGet();
                 else failed(PINGS_TOPIC, e);
             });

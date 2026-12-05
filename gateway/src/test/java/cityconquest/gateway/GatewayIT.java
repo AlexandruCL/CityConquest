@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ class GatewayIT {
         cell = H3Core.newInstance().latLngToCellAddress(LAT, LON, 9);
         port = TestKafka.freePort();
         var settings = new GatewaySettings(port, TestKafka.bootstrap(), "", 1, 5,
-                new Hysteresis.Settings(15, 2), true, 2, 1, 32768, GatewaySettings.Auth.DEV);
+                new Hysteresis.Settings(15, 2), true, 2, 1, 32768, GatewaySettings.Auth.DEV, 200);
         gateway = GatewayMain.start(settings, (id, bearer) -> CompletableFuture.completedFuture(
                 id.startsWith("blue_") && bearer.equals("dev-" + id) ? new Membership("BLUE", 0) : null),
                 token -> { throw new IllegalStateException(); });
@@ -189,6 +190,48 @@ class GatewayIT {
         }
     }
 
+    /** H14: malformed positions reach the DLT within 10 s, and the positions after them are still published. */
+    @Test
+    void poisonPositionsGoToTheDltWithin10SecondsAndLaterOnesStillFlow() throws Exception {
+        String player = "blue_" + UUID.randomUUID().toString().substring(0, 6);
+        try (Client c = Client.open(play)) {
+            c.send("{\"type\":\"hello\",\"playerId\":\"" + player + "\",\"lastDeviceSeq\":0}");
+            c.next();
+            long sent = System.nanoTime();
+            c.send(position(1, LAT, LON).replace("\"lat\":" + LAT, "\"lat\":\"north\""));
+            c.send(position(2, 91, LON));
+            c.send("{\"type\":\"position\"");
+            c.send(position(4, LAT, LON));
+            assertThat(records(PingPublisher.DLT_TOPIC, player, 3)).hasSize(3);
+            assertThat(Duration.ofNanos(System.nanoTime() - sent)).isLessThan(Duration.ofSeconds(10));
+            var pings = records(PingPublisher.PINGS_TOPIC, player, 1);
+            assertThat(pings).extracting(r -> JSON.readTree(r.value()).get("deviceSeq").longValue()).containsExactly(4L);
+        }
+    }
+
+    /** H13: a device clock 5 minutes off changes nothing; the gateway stamps serverTs and keeps deviceTs as sent. */
+    @Test
+    void aDeviceClockFiveMinutesOffChangesNothing() throws Exception {
+        String player = "blue_" + UUID.randomUUID().toString().substring(0, 6);
+        try (Client c = Client.open(play)) {
+            c.send("{\"type\":\"hello\",\"playerId\":\"" + player + "\",\"lastDeviceSeq\":0}");
+            c.next();
+            Instant before = Instant.now();
+            c.send(position(1, LAT, LON).replaceAll("\"deviceTs\":\"[^\"]+\"", "\"deviceTs\":\"" + before.plusSeconds(300) + "\""));
+            c.send(position(2, LAT, LON).replaceAll("\"deviceTs\":\"[^\"]+\"", "\"deviceTs\":\"" + before.minusSeconds(300) + "\""));
+            var pings = records(PingPublisher.PINGS_TOPIC, player, 2);
+            assertThat(pings).hasSize(2);
+            for (var r : pings) {
+                JsonNode n = JSON.readTree(r.value());
+                Instant server = Instant.parse(n.get("serverTs").stringValue());
+                assertThat(server).isBetween(before.minusSeconds(1), Instant.now());
+                assertThat(n.get("h3").stringValue()).isEqualTo(cell);
+            }
+            // the device's own order does not matter either: deviceSeq 2 has the earlier deviceTs and still counts
+            assertThat(pings).extracting(r -> JSON.readTree(r.value()).get("deviceSeq").longValue()).containsExactly(1L, 2L);
+        }
+    }
+
     static String position(long seq, double lat, double lon) {
         return "{\"type\":\"position\",\"deviceSeq\":" + seq + ",\"lat\":" + lat + ",\"lon\":" + lon
                 + ",\"accuracyM\":8.5,\"speedKmh\":4.2,\"steps\":0,\"mockFlag\":false,\"deviceTs\":\"" + Instant.now() + "\"}";
@@ -212,7 +255,14 @@ class GatewayIT {
         final CompletableFuture<Integer> closed = new CompletableFuture<>();
         final HttpClient http = HttpClient.newHttpClient();
         volatile boolean stalled;
+        volatile int bytesPerSecond; // 0: read as fast as frames come
         WebSocket ws;
+        static final java.util.concurrent.ScheduledExecutorService PACER =
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread t = new Thread(r, "client-pacer");
+                    t.setDaemon(true);
+                    return t;
+                });
 
         static Client open(URI uri) throws Exception {
             return open(uri, Map.of());
@@ -232,7 +282,15 @@ class GatewayIT {
                         c.frames.add(partial.toString());
                         partial.setLength(0);
                     }
-                    if (!c.stalled) ws.request(1);
+                    if (c.stalled) return null;
+                    int rate = c.bytesPerSecond;
+                    if (rate > 0) {
+                        // a slow phone network: the next frame after this one's bytes at the rate
+                        long micros = data.length() * 1_000_000L / rate;
+                        PACER.schedule(() -> ws.request(1), micros, TimeUnit.MICROSECONDS);
+                    } else {
+                        ws.request(1);
+                    }
                     return null;
                 }
 
@@ -247,6 +305,10 @@ class GatewayIT {
 
         void stall() {
             stalled = true;
+        }
+
+        void throttle(int bytesPerSecond) {
+            this.bytesPerSecond = bytesPerSecond;
         }
 
         void resume() {

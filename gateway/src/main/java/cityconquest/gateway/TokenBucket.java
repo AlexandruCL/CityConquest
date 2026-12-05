@@ -5,9 +5,9 @@ import java.util.function.LongSupplier;
 /**
  * Frames per connection: {@code burst} at once, refilled at {@code perSecond}. A phone sends a position every 2 s
  * (design §3.12), so the default (1 per second, burst 5) only stops a client that floods. Not thread-safe: one per
- * connection, used on its event loop.
+ * connection, used on its event loop; {@link #shared} for one bucket that every event loop takes from.
  */
-public final class TokenBucket {
+public class TokenBucket {
     private final double burst;
     private final double perNano;
     private final LongSupplier nanos;
@@ -21,6 +21,16 @@ public final class TokenBucket {
         this.nanos = nanos;
         this.tokens = burst;
         this.last = nanos.getAsLong();
+    }
+
+    /** A bucket for many threads: admission control, one per gateway (design H7). */
+    public static TokenBucket shared(double perSecond, double burst) {
+        return new TokenBucket(perSecond, burst, System::nanoTime) {
+            @Override
+            public synchronized boolean tryTake() {
+                return super.tryTake();
+            }
+        };
     }
 
     public boolean tryTake() {

@@ -39,6 +39,8 @@
     <dependency><groupId>com.uber</groupId><artifactId>h3</artifactId><version>${h3.version}</version></dependency>
     <dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
     <dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>${logback.version}</version></dependency>
+    <!-- kafka-clients brings slf4j-api 1.7, which logback 1.5+ does not bind to: logs went nowhere -->
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0.17</version></dependency>
     <!-- AUTH=oidc: the Keycloak token in the /play handshake -->
     <dependency><groupId>com.nimbusds</groupId><artifactId>nimbus-jose-jwt</artifactId><version>${nimbus.version}</version></dependency>
 
@@ -103,7 +105,8 @@
         <version>3.5.6</version>
         <configuration>
           <includes><include>**/*IT.java</include></includes>
-          <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+          <!-- a phone-sized receive buffer for the test clients, so a 5 KB/s client is not fed from a big local buffer (H8) -->
+          <argLine>--enable-native-access=ALL-UNNAMED -Djdk.httpclient.receiveBufferSize=16384</argLine>
         </configuration>
         <executions>
           <execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution>

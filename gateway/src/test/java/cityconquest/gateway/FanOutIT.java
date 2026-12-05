@@ -51,7 +51,7 @@ class FanOutIT {
         port = TestKafka.freePort();
         // a small Vert.x write queue, so a stalled socket is full after a few frames
         var settings = new GatewaySettings(port, TestKafka.bootstrap(), "", 1000, 1000,
-                new Hysteresis.Settings(15, 2), false, 2, 1, 4096, GatewaySettings.Auth.DEV);
+                new Hysteresis.Settings(15, 2), false, 2, 1, 4096, GatewaySettings.Auth.DEV, 200);
         gateway = GatewayMain.start(settings, (id, bearer) -> CompletableFuture.completedFuture(new Membership("BLUE", 0)),
                 token -> { throw new IllegalStateException(); });
         TestKafka.await("the fan-out at the end of its topics", gateway::ready);
@@ -122,20 +122,22 @@ class FanOutIT {
         }
     }
 
+    /** H8 (design §3.6): throttle 100 sockets to 5 KB/s → server heap flat; they get the latest state, not a backlog. */
     @Test
     void slowSocketsKeepTheHeapFlatAndGetTheLatestStateNotABacklog() throws Exception {
         List<String> ring = geo.disk(cell, 1).stream().filter(h -> geo.region(h).equals(region)).toList();
         List<GatewayIT.Client> slow = new ArrayList<>();
         try {
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < 100; i++) {
                 GatewayIT.Client c = player("slow_" + i + "_" + UUID.randomUUID().toString().substring(0, 4));
-                c.stall();
+                c.frames.clear();
+                c.throttle(5 * 1024);
                 slow.add(c);
             }
             long heapBefore = usedHeapAfterGc();
             long in = gateway.metrics().fanoutIn.get();
             int records = 40_000;
-            String padding = "x".repeat(200); // about 450 bytes a record: 18 MB in all, 360 MB for 20 backlogs
+            String padding = "x".repeat(200); // about 450 bytes a record: 18 MB in all, 1.8 GB as 100 backlogs
             Map<String, Long> latest = new HashMap<>();
             for (int i = 1; i <= records; i++) {
                 String h = ring.get(i % ring.size());
@@ -145,7 +147,6 @@ class FanOutIT {
             }
             TestKafka.producer().flush();
             TestKafka.await("the fan-out read every record", () -> gateway.metrics().fanoutIn.get() >= in + records);
-            Thread.sleep(500);
             long heapAfter = usedHeapAfterGc();
 
             assertThat(heapAfter - heapBefore).as("heap growth in bytes").isLessThan(64L << 20);
@@ -153,21 +154,22 @@ class FanOutIT {
             assertThat(gateway.metrics().conflated.get()).isGreaterThan(records);
             assertThat(gateway.metrics().slowWaits.get()).isPositive();
 
-            // the slow phone reads again: what was in the socket, then the latest state of each hex
-            GatewayIT.Client c = slow.getFirst();
-            c.resume();
-            Map<String, Long> seen = new HashMap<>();
-            int frames = 0;
-            String f;
-            while ((f = c.frames.poll(2, TimeUnit.SECONDS)) != null) {
-                JsonNode n = JSON.readTree(f);
-                if (!"hexProgress".equals(n.path("type").asString())) continue;
-                frames++;
-                seen.put(n.get("h3").stringValue(), n.get("version").longValue());
+            // every slow phone ends with the latest version of every hex, after a few hundred frames, not 40 000
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            for (GatewayIT.Client c : slow) {
+                Map<String, Long> seen = new HashMap<>();
+                int frames = 0;
+                while (!seen.equals(latest)) {
+                    long left = end - System.nanoTime();
+                    String f = left > 0 ? c.frames.poll(left, TimeUnit.NANOSECONDS) : null;
+                    assertThat(f).as("the latest state on a 5 KB/s socket within 60 s, got " + seen).isNotNull();
+                    JsonNode n = JSON.readTree(f);
+                    if (!"hexProgress".equals(n.path("type").asString())) continue;
+                    frames++;
+                    seen.put(n.get("h3").stringValue(), n.get("version").longValue());
+                }
+                assertThat(frames).as("hexProgress frames on one slow socket").isLessThan(records / 20);
             }
-            // what sat in the socket buffers, then one frame per hex: never the whole backlog
-            assertThat(frames).as("hexProgress frames after resuming").isLessThan(records / 2);
-            assertThat(seen).containsAllEntriesOf(latest);
         } finally {
             slow.forEach(GatewayIT.Client::close);
         }

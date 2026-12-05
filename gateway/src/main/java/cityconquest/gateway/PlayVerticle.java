@@ -17,11 +17,13 @@ final class PlayVerticle extends VerticleBase {
 
     private final PlayConnection.Shared shared;
     private final BooleanSupplier ready;
+    private final TokenBucket admission;
     private HttpServer server;
 
-    PlayVerticle(PlayConnection.Shared shared, BooleanSupplier ready) {
+    PlayVerticle(PlayConnection.Shared shared, BooleanSupplier ready, TokenBucket admission) {
         this.shared = shared;
         this.ready = ready;
+        this.admission = admission;
     }
 
     @Override
@@ -32,8 +34,15 @@ final class PlayVerticle extends VerticleBase {
                         .setMaxWebSocketFrameSize(MAX_FRAME_BYTES)
                         .setMaxWebSocketMessageSize(MAX_FRAME_BYTES))
                 .webSocketHandshakeHandler(h -> {
-                    if ("/play".equals(h.path())) h.accept();
-                    else h.reject(404);
+                    if (!"/play".equals(h.path())) {
+                        h.reject(404);
+                    } else if (!admission.tryTake()) {
+                        // admission control (H7): over 200 new sockets a second, the client backs off and retries
+                        shared.metrics().admissionRejected.incrementAndGet();
+                        h.reject(503);
+                    } else {
+                        h.accept();
+                    }
                 })
                 .webSocketHandler(ws -> new PlayConnection(ws, vertx.getOrCreateContext(), shared))
                 .requestHandler(this::http);
