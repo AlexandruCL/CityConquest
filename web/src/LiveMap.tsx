@@ -126,9 +126,9 @@ export default function LiveMap({ token, revision }: { token: string; revision: 
         <Feedback {...history} empty={!history.data?.length}>
           <table><thead><tr><th>Time</th><th>Event</th><th>Team</th></tr></thead><tbody>
             {history.data?.map(event => <tr key={event.eventId}>
-              <td>{event.ledgerTs ? new Date(event.ledgerTs).toLocaleString() : '—'}</td>
+              <td>{event.ledgerTs ? new Date(event.ledgerTs).toLocaleString() : 'None'}</td>
               <td>{event.type.replace(/([a-z])([A-Z])/g, '$1 $2')}{event.reason ? ' (' + event.reason + ')' : ''}</td>
-              <td>{event.toTeam ?? '—'}</td>
+              <td>{event.toTeam ?? 'None'}</td>
             </tr>)}
           </tbody></table>
         </Feedback>

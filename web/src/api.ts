@@ -5,10 +5,12 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, token: string, signal?: AbortSignal,
-    method = 'GET'): Promise<T> {
+    method = 'GET', body?: unknown): Promise<T> {
+  const headers: Record<string, string> = token ? { Authorization: 'Bearer ' + token } : {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, {
-    method, signal, redirect: 'error',
-    headers: token ? { Authorization: 'Bearer ' + token } : {},
+    method, signal, redirect: 'error', headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
@@ -16,7 +18,8 @@ export async function request<T>(path: string, token: string, signal?: AbortSign
       ? 'A moderator or administrator access token is required.' : 'Request failed (' + response.status + ').'));
   }
   if (method === 'GET') return response.json();
-  return undefined as T;
+  // POST answers (match, run) carry JSON; a decision without a body reads as undefined
+  return response.headers.get('Content-Type')?.includes('json') ? response.json() : undefined as T;
 }
 
 type Remote<T> = { data?: T; loading: boolean; error?: string };

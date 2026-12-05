@@ -35,7 +35,8 @@ class McpProtocolIT {
         var result = result("dev-mcp", "tools/list", Map.of());
         assertThat(result.path("tools").findValuesAsString("name")).containsExactlyInAnyOrder(
                 "list_suspicion_cases", "get_player_movement_summary", "get_hex_dominance", "get_known_false_positive_zones",
-                "list_proposals", "propose_sanction", "propose_case_dismissal", "propose_capture_hold");
+                "list_proposals", "propose_sanction", "propose_case_dismissal", "propose_capture_hold",
+                "propose_detector_rule", "propose_hex_mask", "propose_hex_weight");
     }
 
     @Test

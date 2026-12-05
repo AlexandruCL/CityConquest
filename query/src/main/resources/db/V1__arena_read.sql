@@ -48,7 +48,9 @@ CREATE TABLE IF NOT EXISTS arena_read.false_positive_zone (
 
 -- proposal_view (design 3.9): each proposal's ProposalCreated body overlaid with its latest state.
 CREATE OR REPLACE VIEW arena_read.proposal_view AS
-SELECT state.aggregate_id AS proposal_id, state.occurred_at, COALESCE(created.body, '{}'::jsonb) || state.body AS body
+SELECT state.aggregate_id AS proposal_id, state.occurred_at,
+  COALESCE(created.body, '{}'::jsonb) || state.body
+    || COALESCE(jsonb_build_object('createdAt', created.body->'occurredAt'), '{}'::jsonb) AS body
 FROM arena_read.latest state
 LEFT JOIN LATERAL (
   SELECT body FROM arena_read.fact creation

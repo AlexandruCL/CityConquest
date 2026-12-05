@@ -18,7 +18,25 @@ export type Case = {
 };
 export type Proposal = {
   proposalId: string; status: string; rationale?: string; outcome: unknown;
-  caseIds?: string[]; playerIds?: string[]; level?: string; occurredAt?: string;
+  caseIds?: string[]; playerIds?: string[]; level?: string; occurredAt?: string; createdAt?: string | null;
+  proposalType?: string; pattern?: string; playerId?: string; minutes?: number;
+  rule?: string; parameter?: string; newValue?: number; zone?: string | null;
+  hexes?: string[]; reason?: string; weight?: number; until?: string; evidence?: string[];
+};
+export type Run = {
+  runId: string; status: string; dryRun: boolean; day: string; caseCount: number; summary: string; trigger?: string;
+  clusters: { pattern: string; zone: string | null; caseIds: string[]; verdict: string; action: string; provider: string }[];
+  proposals: { tool: string; dedupeKey: string; caseIds: string[]; rationale?: string | null }[];
+  unclear: string[]; skipped: { dedupeKey: string; reason: string }[];
+};
+export type RunTrace = {
+  runId: string;
+  steps: { seq: number; kind: string; provider?: string; model?: string; latencyMs?: number | null; output?: unknown; error?: string | null }[];
+};
+export type Recap = {
+  day: string; teams: { team: Team; points: number; hexesHeld: number }[];
+  topPlayers: { playerId: string; captures: number }[];
+  mostChangedHex: { h3: string; ownershipChanges: number } | null; approvedProposals: Record<string, number>;
 };
 export type DeadLetter = { id: string; topic: string; key?: string; receivedAt: string; payload?: string; error?: string };
 export type Dominance = { h3: string; timeShare: Partial<Record<Team, number>>; visits: number; captures: number };
