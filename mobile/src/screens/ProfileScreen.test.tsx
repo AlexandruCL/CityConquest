@@ -50,7 +50,7 @@ test('meErrorShowsRetry', async () => {
   ranks.mockResolvedValue([{ rank: 7, id: 'pl_0417', score: 320 }]);
   await show();
   // "You" and "Sanctions and warnings" share one fetchMe call, so both show the error.
-  expect(screen.getAllByText('Could not load.')).toHaveLength(2);
+  expect(screen.getAllByText(/^Could not reach the server/)).toHaveLength(2);
   expect(screen.getByText(/^Rank 7\s+Score 320$/)).toBeTruthy();
   await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Retry' })[0]); });
   expect(me).toHaveBeenCalledTimes(2);
@@ -114,4 +114,10 @@ test('retryIsAButtonWithBorder', async () => {
   const buttons = screen.getAllByRole('button', { name: 'Retry' });
   expect(buttons).toHaveLength(2);
   for (const b of buttons) expect(b).toHaveStyle({ borderWidth: 1, borderColor: '#1F2937' });
+});
+
+test('decimalScoreShowsAtMostTwoDecimals', async () => {
+  ranks.mockResolvedValue([{ rank: 7, id: 'pl_0417', score: 32.10000000004 }]);
+  await show();
+  expect(screen.getByText('Rank 7  Score 32.1')).toBeTruthy();
 });

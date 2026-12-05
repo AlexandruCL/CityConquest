@@ -30,7 +30,7 @@ test('showsPointsInRankOrder', async () => {
 
 test('emptyPointsShowsNoPointsYet', async () => {
   await show();
-  expect(screen.getByText('No points yet')).toBeTruthy();
+  expect(screen.getByText(/^No points yet/)).toBeTruthy();
 });
 
 test('topHexesAreMyTeamsTopFive', async () => {
@@ -50,7 +50,7 @@ test('dominanceErrorShowsRetryAndPointsStillShow', async () => {
   dominance.mockRejectedValueOnce(new Error('HTTP 500'));
   await show();
   expect(screen.getByText('BLUE 90')).toBeTruthy();
-  expect(screen.getByText('Could not load.')).toBeTruthy();
+  expect(screen.getByText(/^Could not reach the server/)).toBeTruthy();
   dominance.mockResolvedValue([{ h3: '89000000abcdf', timeShare: { BLUE: 0.57 }, captures: 0, visits: 0 }]);
   await act(async () => { fireEvent.press(screen.getByText('Retry')); });
   expect(dominance).toHaveBeenCalledTimes(2);
@@ -61,4 +61,19 @@ test('retryIsAButtonWithBorder', async () => {
   dominance.mockRejectedValueOnce(new Error('HTTP 500'));
   await show();
   expect(screen.getByRole('button', { name: 'Retry' })).toHaveStyle({ borderWidth: 1, borderColor: '#1F2937' });
+});
+
+test('decimalPointsShowAtMostTwoDecimals', async () => {
+  ranks.mockResolvedValue([{ rank: 1, id: 'BLUE', score: 718.2500000001 }, { rank: 2, id: 'RED', score: 593 }]);
+  await show();
+  expect(screen.getByText(/^BLUE 718\.25$/)).toBeTruthy();
+  expect(screen.getByText(/^RED 593$/)).toBeTruthy();
+});
+
+test('loadingNamesTheSection', async () => {
+  ranks.mockReturnValue(new Promise(() => {}));
+  dominance.mockReturnValue(new Promise(() => {}));
+  await show();
+  expect(screen.getByText('Loading points…')).toBeTruthy();
+  expect(screen.getByText('Loading top hexes…')).toBeTruthy();
 });

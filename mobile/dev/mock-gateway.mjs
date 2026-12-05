@@ -21,7 +21,8 @@ export function start({ playPort = 8082, queryPort = 8085, ledgerPort = 8081, ti
   let sessions = 0;
 
   const wss = new WebSocketServer({ port: playPort });
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    console.log(`mock: handshake traceparent=${req.headers.traceparent ?? 'none'}`);
     const c = { ws, playerId: null, cell: null, progress: 0 };
     conns.add(c);
     ws.on('close', () => conns.delete(c));
