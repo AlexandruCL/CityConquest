@@ -199,7 +199,7 @@ public class ProviderChain {
         Diagnosis d = null;
         String error;
         try {
-            d = reply == null ? null : converter.convert(reply);
+            d = emptyLevelAsNull(reply == null ? null : converter.convert(reply));
             error = schemaError(d, cluster, allowed);
         } catch (RuntimeException e) {
             error = "Reply is not a Diagnosis: " + e.getMessage();
@@ -207,6 +207,12 @@ public class ProviderChain {
         return error == null
                 ? new Outcome(new Attempt(link.name(), link.model(), messages, ms, reply, d, in, out, null), Failure.NONE)
                 : new Outcome(new Attempt(link.name(), link.model(), messages, ms, reply, null, in, out, error), Failure.SCHEMA);
+    }
+
+    /** Gemini answers a missing level as "" instead of null; read it as null so the reply is not refused for it. */
+    static Diagnosis emptyLevelAsNull(Diagnosis d) {
+        if (d == null || d.level() == null || !d.level().isEmpty()) return d;
+        return new Diagnosis(d.pattern(), d.verdict(), d.action(), null, d.evidenceIds(), d.needMovementFor(), d.rationale());
     }
 
     /** The checks of the "Model reply" schema that the record type cannot express. */

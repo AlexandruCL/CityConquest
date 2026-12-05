@@ -76,7 +76,13 @@ public class RuleLoop {
 
     public record Run(String runId, String traceId, String status, boolean dryRun, String day, int caseCount,
                       List<ClusterVerdict> clusters, List<Proposal> proposals, List<String> unclear, List<Skipped> skipped,
-                      String summary) {}
+                      String summary, String trigger) {
+
+        /** A run stored before the trigger column has none in its result JSON. */
+        Run withTrigger(String t) {
+            return new Run(runId, traceId, status, dryRun, day, caseCount, clusters, proposals, unclear, skipped, summary, t);
+        }
+    }
 
     /** One cluster of the run JSON; provider is the one that gave the verdict. */
     public record ClusterVerdict(String pattern, String zone, List<String> caseIds, String verdict, String action, String provider) {}
@@ -206,7 +212,7 @@ public class RuleLoop {
             step(runId, "REPORT", null, null, Map.of("summary", summary));
             log.info("Run completed: {}", summary);
             return new Run(runId, traceId, "COMPLETED", dryRun, day.toString(), cases.size(), verdicts, proposals, unclearIds,
-                    skipped, summary);
+                    skipped, summary, "MANUAL");
         } finally {
             MDC.remove(RUN_ID);
             MDC.remove(TRACE_ID);

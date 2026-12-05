@@ -49,14 +49,14 @@ public class RunController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Another run is in progress");
         }
         try {
-            store.insertRun(runId, traceId, day, request.dryRun());
+            store.insertRun(runId, traceId, day, request.dryRun(), "MANUAL");
             Run run;
             try {
                 run = loop.run(runId, traceId, day, request.dryRun());
             } catch (RuntimeException e) {
                 boolean mcpDown = e instanceof RuleLoop.GatherFailed;
                 store.finishRun(new Run(runId, traceId, "FAILED", request.dryRun(), day.toString(), 0, List.of(), List.of(), List.of(), List.of(),
-                        mcpDown ? "MCP server unavailable" : "Run failed"));
+                        mcpDown ? "MCP server unavailable" : "Run failed", "MANUAL"));
                 throw mcpDown ? new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MCP server unavailable", e) : e;
             }
             store.finishRun(run);

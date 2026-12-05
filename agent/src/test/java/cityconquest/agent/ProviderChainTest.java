@@ -113,6 +113,18 @@ class ProviderChainTest {
     }
 
     @Test
+    void emptyLevelIsReadAsNull() {
+        gemini.content = LlmStub.DIAGNOSIS.replace("\"level\":null", "\"level\":\"\"");
+
+        Result r = chain().start().diagnose(cluster());
+
+        assertThat(r.provider()).isEqualTo("gemini");
+        assertThat(r.diagnosis().level()).isNull();
+        assertThat(gemini.hits.get()).isEqualTo(1);
+        assertThat(groq.hits.get()).isZero();
+    }
+
+    @Test
     void badJsonIsRetriedOnceThenFallsBack() {
         gemini.content = "this is not json";
 

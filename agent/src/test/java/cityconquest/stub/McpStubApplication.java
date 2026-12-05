@@ -59,6 +59,9 @@ public class McpStubApplication {
     /** The dedupeKey argument of each propose call, in call order. */
     public static final List<String> PROPOSE_KEYS = new CopyOnWriteArrayList<>();
 
+    /** playerId|minutes|caseId|rationale of each propose_capture_hold call. */
+    public static final List<String> HOLD_ARGS = new CopyOnWriteArrayList<>();
+
     // The Week 3 canned answers of agent-mock-mcp.
     static final String CASES = """
             { "cases": [
@@ -145,6 +148,13 @@ public class McpStubApplication {
         public String proposeMask(@McpToolParam java.util.List<String> hexes, @McpToolParam String reason,
                 @McpToolParam java.util.List<String> evidence, @McpToolParam(required = false) String dedupeKey) {
             return proposed("propose_hex_mask", dedupeKey);
+        }
+
+        @McpTool(name = "propose_capture_hold", description = "Accepts a capture hold proposal.")
+        public String proposeHold(@McpToolParam String playerId, @McpToolParam int minutes, @McpToolParam String caseId,
+                @McpToolParam(required = false) String rationale, @McpToolParam(required = false) String dedupeKey) {
+            HOLD_ARGS.add(playerId + "|" + minutes + "|" + caseId + "|" + rationale);
+            return proposed("propose_capture_hold", dedupeKey);
         }
 
         @McpTool(name = "get_known_false_positive_zones", description = "Two canned zones.")
