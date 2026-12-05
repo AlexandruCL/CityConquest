@@ -35,3 +35,13 @@ load-labels:
 # Known false-positive zones for get_known_false_positive_zones (W5, agreed with W1 and W4).
 load-zones:
 	sh scripts/load-zones.sh
+
+# Demo fallback (Week 4): the agent on recorded replies (no network, no keys) against arena-mcp, then a dry run of
+# DAY, e.g. make demo-agent DAY=2026-12-05. A saved live run is in alex/demo/agent-run/ for the console's Agent panel.
+.PHONY: demo-agent
+demo-agent:
+	@[ -n "$(DAY)" ] || { echo "usage: make demo-agent DAY=YYYY-MM-DD" >&2; exit 1; }
+	LLM_MODE=recorded STEWARD_MCP_URL=http://arena-mcp:8090 MCP_AUTH_TOKEN=dev-mcp-proposer \
+		docker compose --profile w5 up -d --force-recreate --no-deps --wait agent
+	@curl -sS -X POST http://localhost:8091/v1/runs -H 'Content-Type: application/json' \
+		-d '{"dryRun":true,"day":"$(DAY)"}' | grep -o '"runId":"[^"]*"\|"status":"[^"]*"\|"summary":"[^"]*"'

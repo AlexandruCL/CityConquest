@@ -139,6 +139,8 @@ class CaptureHoldTriggerIT {
         await("the run's end", () -> "COMPLETED".equals(db.sql("SELECT status FROM agent_run WHERE id = ?").param(runId).query(String.class).single()));
         Map<String, Object> run = db.sql("SELECT trigger, dry_run, day::text AS day FROM agent_run WHERE id = ?").param(runId).query().singleRow();
         assertThat(run).containsEntry("trigger", "SIGNAL").containsEntry("dry_run", false).containsEntry("day", "2026-12-09");
+        // arena-mcp refuses a propose call without X-Agent-Run-Id
+        assertThat(McpStubApplication.RUN_ID_HEADERS).contains(runId);
     }
 
     @Test

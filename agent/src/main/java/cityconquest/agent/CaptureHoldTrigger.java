@@ -15,6 +15,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -90,6 +91,9 @@ public class CaptureHoldTrigger {
         args.put("rationale", "Rule-only: TELEPORT and MOCK_FLAG on " + caseId + ".");
         args.put("dedupeKey", key);
         String proposalId = null, error = null;
+        // the MCP transport sends X-Agent-Run-Id and traceparent from these; arena-mcp refuses a propose call without a run id
+        MDC.put(RuleLoop.RUN_ID, runId);
+        MDC.put(RuleLoop.TRACE_ID, traceId);
         try {
             CallToolResult result = mcp.callTool(new CallToolRequest(TOOL, args));
             String text = result.content().stream().filter(TextContent.class::isInstance)
@@ -100,6 +104,9 @@ public class CaptureHoldTrigger {
         } catch (RuntimeException e) {
             error = String.valueOf(e.getMessage());
             store.step(runId, "ACT", TOOL, args, Map.of("error", error));
+        } finally {
+            MDC.remove(RuleLoop.RUN_ID);
+            MDC.remove(RuleLoop.TRACE_ID);
         }
         if (proposalId != null) store.link(key, runId, TOOL, proposalId);
         else if (error == null) error = "No proposalId in the answer";
