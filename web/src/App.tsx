@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
-import { ChartNoAxesColumnIncreasing, Hexagon, Layers, Map, ShieldCheck } from 'lucide-react';
+import { ChartNoAxesColumnIncreasing, Flag, Hexagon, Layers, ListChecks, Map, ShieldCheck } from 'lucide-react';
+import { AgentPanel, RecapPanel } from './Agent';
 import { useStream } from './api';
 import { Leaderboards, Moderation, Operations } from './Panels';
 
@@ -9,6 +10,9 @@ const views = [
   { name: 'Leaderboards', heading: 'Leaderboards', icon: ChartNoAxesColumnIncreasing },
   { name: 'Moderation', heading: 'Moderation', icon: ShieldCheck },
   { name: 'Operations', heading: 'Operations', icon: Layers },
+  // the steward's run is a list of checks and proposals; the recap closes a match day
+  { name: 'Agent', heading: 'Fair-play steward', icon: ListChecks },
+  { name: 'Match recap', heading: 'Match recap', icon: Flag },
 ] as const;
 
 export function App() {
@@ -51,6 +55,8 @@ export function App() {
       {view === 1 && <Leaderboards {...props} />}
       {view === 2 && <Moderation {...props} />}
       {view === 3 && <Operations {...props} />}
+      {view === 4 && <AgentPanel />}
+      {view === 5 && <RecapPanel {...props} />}
     </main>
   </div>;
 }

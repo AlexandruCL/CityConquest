@@ -22,6 +22,6 @@ export function Status({ value }: { value: string }) {
   return <span className={'status ' + value.toLowerCase()}>{value.replaceAll('_', ' ')}</span>;
 }
 
-export const percent = (value: number | null) => value === null ? '—' : new Intl.NumberFormat('en', {
+export const percent = (value: number | null) => value === null ? 'None' : new Intl.NumberFormat('en', {
   style: 'percent', maximumFractionDigits: 1,
 }).format(value);

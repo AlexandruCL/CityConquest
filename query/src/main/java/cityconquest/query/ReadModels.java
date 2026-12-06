@@ -114,6 +114,56 @@ class ReadModels {
                 'recall', tp::numeric / nullif(tp+fn, 0))::text AS body FROM counts
             """;
 
+    /**
+     * The match recap of one UTC day [start, finish): each team's points and hexes held at the end of the day, the top 5
+     * players by captures that day (a capture reverted by the end of the day does not count), the hex whose owner changed
+     * most often that day, and the proposals approved that day by type.
+     */
+    static final String RECAP = """
+            WITH teams(team) AS (VALUES ('RED'), ('BLUE'), ('GREEN')),
+            owners AS (
+              SELECT DISTINCT ON (aggregate_id) aggregate_id AS h3,
+                CASE WHEN body->>'type' = 'HexCaptured' THEN body->>'toTeam' ELSE body->>'ownerTeam' END AS team
+              FROM arena_read.fact
+              WHERE kind = 'capture' AND body->>'type' IN ('HexCaptured', 'CaptureReverted') AND occurred_at < :finish
+              ORDER BY aggregate_id, occurred_at DESC, version DESC, id DESC
+            ), points AS (
+              SELECT body->>'teamId' AS team, sum((body->>'points')::numeric) AS points
+              FROM arena_read.fact WHERE kind = 'points' AND occurred_at < :finish GROUP BY 1
+            ), reverted AS (
+              SELECT body->>'captureId' AS capture_id FROM arena_read.fact
+              WHERE kind = 'capture' AND body->>'type' = 'CaptureReverted' AND occurred_at < :finish
+            ), captures AS (
+              SELECT player, count(*) AS captures FROM arena_read.fact f,
+                jsonb_array_elements_text(f.body->'contributors') AS player
+              WHERE f.kind = 'capture' AND f.body->>'type' = 'HexCaptured'
+                AND f.occurred_at >= :start AND f.occurred_at < :finish
+                AND f.body->>'captureId' NOT IN (SELECT capture_id FROM reverted)
+              GROUP BY player ORDER BY captures DESC, player LIMIT 5
+            ), changes AS (
+              SELECT aggregate_id AS h3, count(*) AS changes FROM arena_read.fact
+              WHERE kind = 'capture' AND (body->>'type' = 'HexCaptured'
+                  OR body->>'type' = 'CaptureReverted' AND body->>'restored' = 'true')
+                AND occurred_at >= :start AND occurred_at < :finish
+              GROUP BY 1 ORDER BY changes DESC, h3 LIMIT 1
+            ), approved AS (
+              SELECT body->>'proposalType' AS type, count(*) AS n FROM arena_read.fact
+              WHERE kind = 'proposal' AND body->>'type' = 'ProposalApproved'
+                AND occurred_at >= :start AND occurred_at < :finish
+              GROUP BY 1
+            )
+            SELECT jsonb_build_object(
+              'day', :day,
+              'teams', (SELECT jsonb_agg(jsonb_build_object('team', t.team, 'points', COALESCE(p.points, 0),
+                  'hexesHeld', (SELECT count(*) FROM owners o WHERE o.team = t.team)) ORDER BY t.team) FROM teams t
+                  LEFT JOIN points p ON p.team = t.team),
+              'topPlayers', COALESCE((SELECT jsonb_agg(jsonb_build_object('playerId', player, 'captures', captures)
+                  ORDER BY captures DESC, player) FROM captures), '[]'::jsonb),
+              'mostChangedHex', (SELECT jsonb_build_object('h3', h3, 'ownershipChanges', changes) FROM changes),
+              'approvedProposals', COALESCE((SELECT jsonb_object_agg(type, n) FROM approved), '{}'::jsonb)
+            )::text AS body
+            """;
+
     static final String MOVEMENT = """
             WITH positions AS (
               SELECT p.*, c.lat, c.lon,

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Arena query Kafka inputs
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Read-side consumer contract. Repository ledger schemas remain the producer reference.
     Progress, presence, detector, proposal, and points fields record the W4 reader's draft expectations
@@ -147,6 +147,8 @@ components:
         h3: { $ref: '#/components/schemas/H3' }
         captureId: { $ref: '#/components/schemas/Id' }
         toTeam: { enum: [RED, BLUE, GREEN, null] }
+        ownerTeam: { enum: [RED, BLUE, GREEN, null], description: 'CaptureReverted: the owner after the revert (the recap reads it)' }
+        restored: { type: boolean, description: 'CaptureReverted: true when the owner was restored' }
         teamId: { $ref: '#/components/schemas/Team' }
         points: { type: number, minimum: -1000000, maximum: 1000000 }
       description: Reverts require h3 and captureId. Point awards require teamId and points (increment).
@@ -176,12 +178,20 @@ components:
         ruleHits: { type: array, maxItems: 100, items: { type: string } }
         evidenceIds: { type: array, maxItems: 200, items: { type: string } }
         featureSummary: { type: string }
+        zone: { type: string, description: 'Known false-positive zone of the case (fairplay/README.md)' }
+        hexes:
+          type: array
+          maxItems: 30
+          description: Res-9 cells of the case's evidence; invalid cells are dropped with a WARN and the case is kept.
+          items: { $ref: '#/components/schemas/H3' }
     Proposal:
       type: object
       required: [type, proposalId, aggregateVersion]
       properties:
         type: { enum: [ProposalCreated, ProposalApproved, ProposalRejected, ProposalApplied, ProposalExpired] }
         proposalId: { $ref: '#/components/schemas/Id' }
+        proposalType: { enum: [SANCTION, CASE_DISMISSAL, CAPTURE_HOLD, DETECTOR_RULE, HEX_MASK, HEX_WEIGHT] }
+        dedupeKey: { type: string }
         aggregateVersion: { $ref: '#/components/schemas/Version' }
         occurredAt: { type: string, format: date-time }
         outcome: {}
@@ -189,3 +199,6 @@ components:
         caseIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
         playerIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
         level: { type: string }
+      description: >-
+        Every other field of ProposalEvent.schema.json (rule, parameter, newValue, zone, hexes, reason, weight, until,
+        evidence, playerId, minutes, pattern) is kept and served by GET /v1/proposals; proposal_view adds createdAt.

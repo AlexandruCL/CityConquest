@@ -152,7 +152,10 @@ class ProjectionIT {
             assertThat(get("/v1/proposals?status=APPLIED").get(0).path("rationale").asText()).isEqualTo("Evidence verified");
             assertThat(get("/v1/dlq").findValuesAsString("topic")).contains("hex.owners.v1.cc-query.dlt");
             assertThat(get("/v1/players/pl_0417/movement?days=1").path("days").get(0).path("positions").asInt()).isEqualTo(1);
-            assertThat(get("/v1/stats/dominance?from={day}&to={day}", DAY, DAY).get(0).path("captures").asInt()).isEqualTo(1);
+            // the fixture capture's hex, not the first row: other tests add hexes owned since earlier days
+            assertThat(get("/v1/stats/dominance?from={day}&to={day}", DAY, DAY).valueStream()
+                    .filter(row -> row.path("h3").asText().equals(captured.path("h3").asText()))
+                    .findFirst().orElseThrow().path("captures").asInt()).isEqualTo(1);
         });
 
         db.sql("INSERT INTO arena_read.detector_label VALUES (:day,'pl_0417',true),(:day,'pl_other',true)")
@@ -181,6 +184,80 @@ class ProjectionIT {
         assertThat(rankings.read(true, 3).block(WAIT)).isEqualTo(full);
         assertThat(redis.opsForZSet().score("cc:{rankings}:teams", "GREEN").block(WAIT)).isEqualTo(40);
         assertThat(rankings.read(false, 50).block(WAIT)).isEqualTo(rankings.recompute(false, 50).block(WAIT));
+    }
+
+    private static final String RECAP_DAY = "2026-03-01";
+
+    private String captured(String h3, int version, String team, String captureId, String at, String... players) {
+        return """
+            {"type":"HexCaptured","eventId":"%s","aggregateId":"%s","aggregateVersion":%d,"captureId":"%s","h3":"%s",
+            "fromTeam":null,"toTeam":"%s","ownerVersion":%d,"contributors":["%s"],"ledgerTs":"%s"}
+            """.formatted(java.util.UUID.randomUUID(), h3, version, captureId, h3, team, version, String.join("\",\"", players), at);
+    }
+
+    private void points(String team, double points, String at) throws Exception {
+        send("game.events.v1", team, """
+            {"type":"TeamPointsAwarded","eventId":"%s","aggregateId":"%s","aggregateVersion":%d,"teamId":"%s","points":%s,"ledgerTs":"%s"}
+            """.formatted(java.util.UUID.randomUUID(), team, Instant.parse(at).toEpochMilli(), team, points, at));
+    }
+
+    private void approved(String id, String type, String at) throws Exception {
+        send("proposal.events.v1", id, """
+            {"type":"ProposalApproved","proposalId":"%s","proposalType":"%s","aggregateVersion":2,"occurredAt":"%s"}
+            """.formatted(id, type, at));
+    }
+
+    /** WK4-5: every number of GET /v1/stats/recap from events of one day and the days around it. */
+    @Test
+    void recapCountsEachNumberFromTheDaysEvents() throws Exception {
+        // 6 km from CELL, outside the other test's 0.01 degree viewport
+        String far = h3.latLngToCellAddress(45.80, 21.30, 9);
+        var cells = h3.gridDisk(far, 2).stream().sorted().toList();
+        // the other tests' points carry no ledgerTs, so they count before this day: compare with the totals before it
+        var before = get("/v1/stats/recap?day={day}", "2026-02-27").path("teams");
+        String a = cells.get(0), b = cells.get(1), c = cells.get(2);
+        String d = RECAP_DAY + "T";
+        send("game.events.v1", "r", captured(a, 1, "RED", "cap-r0", "2026-02-28T23:00:00Z", "r_p1"));
+        points("RED", 5, "2026-02-28T23:30:00Z");
+        send("game.events.v1", "r", captured(a, 2, "BLUE", "cap-r1", d + "10:00:00Z", "r_p2", "r_p3"));
+        send("game.events.v1", "r", captured(a, 3, "RED", "cap-r2", d + "11:00:00Z", "r_p1"));
+        send("game.events.v1", "r", captured(b, 1, "BLUE", "cap-r3", d + "12:00:00Z", "r_p2"));
+        send("game.events.v1", "r", captured(c, 1, "GREEN", "cap-r4", d + "13:00:00Z", "r_p4"));
+        send("game.events.v1", "r", """
+            {"type":"CaptureReverted","eventId":"%s","aggregateId":"%s","aggregateVersion":1,"captureId":"cap-r4","h3":"%s",
+            "revertedTeam":"GREEN","ownerTeam":null,"ownerVersion":2,"restored":true,"ledgerTs":"%s"}
+            """.formatted(java.util.UUID.randomUUID(), c, c, d + "14:00:00Z"));
+        send("game.events.v1", "r", captured(a, 4, "BLUE", "cap-r5", d + "17:00:00Z", "r_p3"));
+        points("BLUE", 2.5, d + "20:00:00Z");
+        points("RED", 1.5, d + "21:00:00Z");
+        send("game.events.v1", "r", captured(b, 2, "GREEN", "cap-r6", "2026-03-02T01:00:00Z", "r_p5"));
+        approved("prop_r1", "SANCTION", d + "15:00:00Z");
+        approved("prop_r2", "HEX_MASK", d + "16:00:00Z");
+        approved("prop_r3", "SANCTION", "2026-03-02T09:00:00Z");
+
+        await().atMost(WAIT).untilAsserted(() -> {
+            var recap = get("/v1/stats/recap?day={day}", RECAP_DAY);
+            assertThat(recap.path("day").asText()).isEqualTo(RECAP_DAY);
+            // A ends BLUE (cap-r5), B BLUE (cap-r6 is the next day), C has no owner after the revert
+            var teams = recap.path("teams");
+            assertThat(teams.findValuesAsString("team")).containsExactly("BLUE", "GREEN", "RED");
+            assertThat(teams.get(0).path("points").asDouble() - before.get(0).path("points").asDouble()).isEqualTo(2.5);
+            assertThat(teams.get(1).path("points").asDouble() - before.get(1).path("points").asDouble()).isEqualTo(0);
+            assertThat(teams.get(2).path("points").asDouble() - before.get(2).path("points").asDouble()).isEqualTo(6.5);
+            assertThat(teams.get(0).path("hexesHeld").asInt() - before.get(0).path("hexesHeld").asInt()).isEqualTo(2);
+            assertThat(teams.get(1).path("hexesHeld").asInt() - before.get(1).path("hexesHeld").asInt()).isEqualTo(0);
+            assertThat(teams.get(2).path("hexesHeld").asInt() - before.get(2).path("hexesHeld").asInt()).isEqualTo(0);
+            // r_p4's capture was reverted; r_p1's capture of the day before does not count
+            assertThat(recap.path("topPlayers")).isEqualTo(json.readTree(
+                    "[{\"playerId\":\"r_p2\",\"captures\":2},{\"playerId\":\"r_p3\",\"captures\":2},{\"playerId\":\"r_p1\",\"captures\":1}]"));
+            assertThat(recap.path("mostChangedHex").path("h3").asText()).isEqualTo(a);
+            assertThat(recap.path("mostChangedHex").path("ownershipChanges").asInt()).isEqualTo(3);
+            assertThat(recap.path("approvedProposals")).isEqualTo(json.readTree("{\"HEX_MASK\":1,\"SANCTION\":1}"));
+        });
+        var empty = get("/v1/stats/recap?day={day}", "2025-01-01");
+        assertThat(empty.path("topPlayers").size()).isZero();
+        assertThat(empty.path("mostChangedHex").isNull()).isTrue();
+        assertThat(empty.path("approvedProposals").size()).isZero();
     }
 
     private String owner(long version, String team) {

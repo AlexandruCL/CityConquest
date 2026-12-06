@@ -67,7 +67,7 @@ class ProposalServiceTest {
     }
 
     @Test
-    void theCallersDedupeKeyIsTheLedgerKeyWithAtAndHashRewrittenWhileTheDigestHoldsTheBudget() {
+    void theCallersDedupeKeyIsTheLedgerKeyUnchangedWhileTheDigestHoldsTheBudget() {
         evidence("case-a", "p1");
         accept();
         service.submit(caller, "propose_case_dismissal", json.readTree("""
@@ -76,7 +76,7 @@ class ProposalServiceTest {
         var key = ArgumentCaptor.forClass(String.class);
         var body = ArgumentCaptor.forClass(JsonNode.class);
         verify(clients).propose(eq(caller), key.capture(), body.capture());
-        assertThat(key.getValue()).isEqualTo("dismiss:TRANSIT_PASSENGER.tram_corridor:2026-12-02-2");
+        assertThat(key.getValue()).isEqualTo("dismiss:TRANSIT_PASSENGER@tram_corridor:2026-12-02#2");
         assertThat(body.getValue().path("dedupeKey").asText()).isEqualTo(key.getValue());
         var reserved = ArgumentCaptor.forClass(String.class);
         verify(redis).execute(any(RedisScript.class), anyList(), reserved.capture());

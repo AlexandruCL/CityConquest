@@ -5,7 +5,6 @@ import { colors, teams } from './types';
 import { Feedback, Pager, percent, Status } from './ui';
 
 type Props = { token: string; revision: number; refresh: () => void };
-const matchEnabled = import.meta.env.VITE_LEDGER_MATCH_CONTROL === 'true';
 
 export function Leaderboards({ token, revision }: Props) {
   const [tab, setTab] = useState<'teams' | 'players'>('teams');
@@ -112,13 +111,17 @@ function Proposals({ token, revision, refresh }: Props) {
     {!proposalsEnabled && <p className="feedback">Ledger proposal actions are unavailable in this deployment.</p>}
     {message && <p className="feedback" role="status">{message}</p>}
     <Feedback {...rows} empty={!rows.data?.length}>
-      <div className="table-scroll"><table><thead><tr><th>Proposal</th><th>Status</th><th>Evidence</th><th>Detector quality</th>
+      <div className="table-scroll"><table><thead><tr><th>Proposal</th><th>Details</th><th>Status</th><th>Evidence</th><th>Detector quality</th>
         {proposalsEnabled && <th>Decision</th>}</tr></thead><tbody>
-        {rows.data?.map(row => <tr key={row.proposalId}><td><strong>{row.proposalId}</strong>
-          {row.rationale && <div>{row.rationale}</div>}{row.level && <div>{row.level}</div>}</td>
+        {rows.data?.map(row => <tr key={row.proposalId}><td><strong>{(row.proposalType ?? 'Proposal').replaceAll('_', ' ')}</strong>
+          <div className="mono">{row.proposalId}</div>
+          {row.createdAt && <div>Created {new Date(row.createdAt).toLocaleString()}</div>}
+          {row.rationale && <div>{row.rationale}</div>}</td>
+          <td><ProposalDetails row={row} /></td>
           <td><Status value={row.status} />{row.outcome != null && <div>{typeof row.outcome === 'string' ? row.outcome : JSON.stringify(row.outcome)}</div>}</td>
           <td>{row.caseIds?.length ? <div className="actions">{row.caseIds.map(id =>
-            <button type="button" key={id} className="link" onClick={() => selectEvidence(id)}>{id}</button>)}</div> : '—'}</td>
+            <button type="button" key={id} className="link" onClick={() => selectEvidence(id)}>{id}</button>)}</div>
+            : row.evidence?.length ? <div className="mono">{row.evidence.join(', ')}</div> : 'None'}</td>
           <td><DayQuality value={row.occurredAt ? quality[row.occurredAt.slice(0, 10)] : undefined} /></td>
           {proposalsEnabled && <td>{row.status === 'PENDING' && <div className="actions">
             <button type="button" disabled={busy || decided.includes(row.proposalId)} onClick={() => void decide(row.proposalId, 'approve')}>Approve</button>
@@ -129,6 +132,20 @@ function Proposals({ token, revision, refresh }: Props) {
     <Pager offset={offset} hasNext={rows.data?.length === 50} onChange={setOffset} />
     {evidence && <CaseEvidence id={evidence} token={token} revision={revision} />}
   </>;
+}
+
+/** The fields a moderator decides on, per proposal type (W4 takeover, section 3). */
+function ProposalDetails({ row }: { row: Proposal }) {
+  const hexes = row.hexes?.length ?? 0;
+  switch (row.proposalType) {
+    case 'SANCTION': return <span>{row.level} for {row.playerIds?.join(', ')}</span>;
+    case 'CASE_DISMISSAL': return <span>Pattern {row.pattern}</span>;
+    case 'CAPTURE_HOLD': return <span>Hold {row.playerId} for {row.minutes} min</span>;
+    case 'DETECTOR_RULE': return <span>{row.rule} {row.parameter} to {row.newValue} in {row.zone ?? 'every zone'}</span>;
+    case 'HEX_MASK': return <span>Mask {hexes} {hexes === 1 ? 'hex' : 'hexes'}, reason {row.reason}</span>;
+    case 'HEX_WEIGHT': return <span>Weight {row.weight} on {hexes} {hexes === 1 ? 'hex' : 'hexes'} until {row.until ? new Date(row.until).toLocaleString() : 'None'}</span>;
+    default: return <span>None</span>;
+  }
 }
 
 /** Detector quality for the UTC day of each listed proposal, one request per distinct day. */
@@ -154,6 +171,7 @@ function DayQuality({ value }: { value: Quality | 'error' | undefined }) {
 }
 
 export function Operations(props: Props) {
+  const matchEnabled = import.meta.env.VITE_LEDGER_MATCH_CONTROL === 'true';
   const [tab, setTab] = useState<'metrics' | 'dlq' | 'match'>('metrics');
   return <section className="panel">
     <div className="tabs">
@@ -209,7 +227,7 @@ function DeadLetters({ token, revision }: Props) {
     <Feedback {...rows} empty={!rows.data?.length}>
       <div className="table-scroll"><table><thead><tr><th>Topic</th><th>Received</th><th>Key</th><th>Record</th></tr></thead>
         <tbody>{rows.data?.map(row => <tr key={row.id}><td>{row.topic}</td>
-          <td>{new Date(row.receivedAt).toLocaleString()}</td><td>{row.key || '—'}</td>
+          <td>{new Date(row.receivedAt).toLocaleString()}</td><td>{row.key || 'None'}</td>
           <td><details><summary>Payload</summary>{row.error && <p>{row.error}</p>}<pre>{row.payload || 'Empty payload'}</pre></details></td>
         </tr>)}</tbody></table></div>
     </Feedback>
@@ -227,8 +245,10 @@ function MatchControl({ token }: { token: string }) {
     try {
       const id = encodeURIComponent(String(form.get('match')));
       const action = form.get('action') === 'stop' ? 'stop' : 'start';
-      await request('/ledger/v1/matches/' + id + '/' + action, token, undefined, 'POST');
-      setMessage('Match command accepted.');
+      const match = await request<{ matchId: string; status: string; startedAt: string; stoppedAt: string | null }>(
+        '/ledger/v1/matches/' + id + '/' + action, token, undefined, 'POST');
+      setMessage(match.status === 'RUNNING' ? 'Match ' + match.matchId + ' is running since ' + new Date(match.startedAt).toLocaleString() + '.'
+        : 'Match ' + match.matchId + ' stopped at ' + new Date(match.stoppedAt ?? '').toLocaleString() + '.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Match command failed.');
     } finally { setBusy(false); }

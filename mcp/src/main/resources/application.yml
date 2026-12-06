@@ -26,6 +26,8 @@ arena:
   issuer: ${OIDC_ISSUER:}
   query-url: ${QUERY_URL:http://localhost:8085}
   ledger-url: ${LEDGER_URL:http://localhost:8081}
+  # detectorOverrides on get_known_false_positive_zones (GET /v1/rules); absent when the detector does not answer in 2 s
+  fairplay-url: ${FAIRPLAY_URL:http://fairplay-detector:8084}
   proposals-enabled: ${LEDGER_PROPOSALS_ENABLED:false}
   # A propose tool is offered only when the ledger accepts its type (W1 adds DETECTOR_RULE, HEX_MASK, HEX_WEIGHT).
-  proposal-types: ${LEDGER_PROPOSAL_TYPES:SANCTION,CASE_DISMISSAL,CAPTURE_HOLD}
+  proposal-types: ${LEDGER_PROPOSAL_TYPES:SANCTION,CASE_DISMISSAL,CAPTURE_HOLD,DETECTOR_RULE,HEX_MASK,HEX_WEIGHT}
