@@ -10,7 +10,11 @@ Each bot first joins its team through the ledger, with `POST /v1/players` and th
 - `--scenario walk`: bots walk named streets of central Timișoara.
 - `--scenario night`: the design's seeded night (§3.10), see below.
 
-`deviceSeq` starts at the run's start time in milliseconds, so a rerun is never taken for a replay (the engine drops anything not newer, §3.4).
+`deviceSeq` starts at the run's start time in milliseconds, so a rerun is never taken for a replay (the engine drops anything not newer, §3.4). `steps` is the pedometer count since the bot's previous position, as in the design's sample (§3.5, `"steps": 6`) and as fairplay-detector reads it; a walker sends about 3 to 5 every 2 s, a rider or a speed spoofer 0.
+
+Each connection carries a W3C `traceparent` (design §3.15): on `/play` in the handshake, which the gateway continues on each ping; on Kafka as a header on each record, a new span per position, as the gateway writes them.
+
+On `/play`, a bot whose connection is refused (the gateway's admission answers 503 above 200 connections a second) or dropped (the gateway restarts) connects again after uniform(1, min(30, 2 + n/2)) seconds, n being its failures in a row, reset by a `welcome`. That is the gateway's client policy (W2, design §3.6 H7); it brings 2,000 bots back in about 12 s.
 
 `--help` lists every option. The run ends with one JSON line of counters.
 
@@ -66,12 +70,36 @@ The patterns of the design's sample run (§3.10), with its counts, for W5's agen
 
 It needs at least 85 bots; the sample had 1,800 (`make up-bots N=1800 BOTS_SCENARIO=night`). Player IDs start with `night_` unless `--prefix` says otherwise, so the night's teams do not clash with earlier `bot_` joins. The sample covers a whole day and the dominance row 7 days; a run covers its own length, so the night is as long as you let it run.
 
-## Chaos mode v1
+## Chaos mode
 
 - `--chaos-dup-pct P`: P% of positions are sent twice, with the same `deviceSeq`.
-- `--chaos-replay-s S` (with `--chaos-replay-every-s E`, default 120): every E seconds each bot sends its last S seconds of positions again, oldest first, as a phone that comes back online. On `/play` it first closes its socket and connects again with a new `hello`.
+- `--chaos-replay-s S` (with `--chaos-replay-every-s E`, default 120): every E seconds each bot sends its last S seconds of positions again, oldest first, as a phone that comes back online. On `/play` it first closes its socket and connects again with a new `hello`. A bot whose connection failed also sends its last S seconds again once it is back.
+- `--chaos-poison-per-min N`: N malformed positions a minute from one extra player, `<prefix>_chaos` (three kinds in turn: wrong field types, cut-off JSON, an array). The gateway sends such a frame to `presence.pings.dlt` and keeps the socket; through `--sink kafka` the engine sends it to `presence.pings.v1.cc-zone-engine.dlt` and goes on (H14).
+- `--chaos v2`: the design's chaos scenario (§3.15: "10% duplicate positions, replay on reconnect, 1 poison message/min"), the same as `--chaos-dup-pct 10 --chaos-replay-s 60 --chaos-poison-per-min 1`. Options after it override.
 
-The gateway and the engine drop anything whose `deviceSeq` is not newer (H5); the engine counts them in `pingsStale`. Chaos mode v2 (10% duplicates, a poison message a minute) and the H5 test are Week 3.
+The gateway and the engine drop anything whose `deviceSeq` is not newer (H5); the engine counts them in `pingsStale`. `H5ReplayTest` in the engine proves the progress is the same as a clean run's.
+
+```powershell
+# chaos v2 on the stack: 500 walkers straight to Kafka
+make up-bots N=500 BOTS_ARGS="--chaos v2"
+```
+
+## Gatling for HTTP
+
+The design's load tests use the bot swarm for positions and Gatling for HTTP (§3.15). Two simulations, in `src/gatling/java`, behind the Maven profile `gatling` (the normal build does not download Gatling):
+
+| Simulation | What it does | Holds |
+|---|---|---|
+| `cityconquest.load.EngineHttpSimulation` | 200 users a second for 60 s, each reading zone-engine's `/v1/stats`, the hot hex's `/v1/hexes/{h3}/live` and `/health`: the console and dashboard polling while the bots play | no failed request, p99 under 100 ms |
+| `cityconquest.load.PlayerHttpSimulation` | 2,000 phones arriving over 60 s: `POST /v1/players` and `GET /v1/players/me` on game-ledger, then `GET /v1/hexes`, `/v1/leaderboards/teams` and `/v1/leaderboards/players` on arena-query (needs `AUTH=dev`) | no failed request, p95 under 500 ms, p99 under 1 s |
+
+```powershell
+cd bots
+./mvnw -B -Pgatling test-compile gatling:test "-Dgatling.simulationClass=cityconquest.load.EngineHttpSimulation"
+./mvnw -B -Pgatling test-compile gatling:test "-Dgatling.simulationClass=cityconquest.load.PlayerHttpSimulation"
+```
+
+`-Dengine=`, `-Dledger=`, `-Dquery=` (or `ENGINE_URL`, `LEDGER_URL`, `QUERY_URL`) point them elsewhere; `-Drate=`, `-Dplayers=`, `-Dseconds=`, `-Dp95=`, `-Dp99=` change the load and the limits. The report is in `target/gatling/`.
 
 ## Places
 
