@@ -163,6 +163,15 @@ The owner's answers only.
 | W3 D1 | PR #31 merged into `main` as `a14f67d` (after two merges of `origin/main`: W5's `sanctions` draft from #30 and docs from #32; CI green on `72fd99b`) | Ionut: "Can you merge it now ?" |
 | W3 D1 | Hex weight follows the design (§3.9, §3.7 `bonus_until`): decimal 0.25 to 3 with `until`; after `until` the hex counts 1 in points; points become decimals. Built now in the follow-up to #31, not in Week 4 | Ionut chose the recommendation after Alex's review of #31 |
 | W3 D1 | The `dedupeKey` pattern widens to `[A-Za-z0-9._:@#-]{1,200}` (Alex's agent keys use `@` and `#`) | Ionut: "Solve them now" |
+| W4 D1 | The merged `w1/week-3`, `w1/week-3-followup` and `w1/plan-week-4-handoffs` are deleted locally and on `origin`; `*/target` and the stopped containers are removed; volumes are kept. Teammates' merged branches stay | Ionut: "clean the local setup"; chose only the three w1 branches on GitHub |
+| W4 D1 | A contributor with an active `SUSPEND_24H` or `SUSPEND_7D` at `engineTs` is fenced, whatever version the engine sends; `/me` shows `SUSPENDED`; `WARN` and `SHADOW_FLAG` stay records. W1 does not edit the engine; W3 gets a hand-off | Ionut accepted the recommendation; the engine re-adds a sanctioned player on their next position |
+| W4 D1 | `DELETE /v1/players/me` anonymises (handle replaced in `gamedb` and freed, status `DELETED`, `PlayerDeleted`); captures keep the pseudonymous ID; the same login cannot join again | Ionut accepted the recommendation; a delete must not wipe a suspension |
+| W4 D1 | `capture_hold` hardening is an early release by a moderator (`CaptureHoldReleased`) plus concurrency and edge tests | Ionut accepted the recommendation; the design calls a hold "reversible" |
+| W4 D1 | `presence.pings.v1` and the four DLTs with raw position frames keep 6 h with a 10-minute segment roll, on existing volumes too | Ionut accepted the recommendation; measured: with the default 14-day `segment.ms` expired records stay |
+| W4 D1 | Docker secrets for every service that uses a password or key, from `.env` through Compose; `make up` adds missing keys to `.env` | Ionut accepted the recommendation; an unset variable stops the container |
+| W4 D1 | Week 4 fixes: expired hex weights go back to 1; the revert saga locks hexes in h3 order. `ProposalExpired` after 7 days was decided on W2 D1 | Ionut accepted the recommendation |
+| W4 D1 | Join burst (Fabi: 2,000 joins in one second ran the ledger out of memory): keep 450 MB, limit concurrent requests, give the relay its own database connection | Ionut accepted the recommendation; design §1.3 names the semaphore bulkhead |
+| W4 D1 | The Week 4 prompt is approved, with its "Smaller values" table; implementation starts with WK4-0 | Ionut: "start week4 implementation prompt" |
 
 ## Blocked
 | Since day | ID | Question | Recommendation | Waiting on |
