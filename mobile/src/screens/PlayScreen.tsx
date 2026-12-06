@@ -182,7 +182,7 @@ export function PlayScreen({ player, onFrame, onAlert, onStatus }: { player: Pla
       )}
       {failed && (
         <View style={styles.error}>
-          <Text style={styles.text}>Could not load hexes</Text>
+          <Text style={styles.text}>Could not load hexes. Check your connection, then retry.</Text>
           <Pressable accessibilityRole="button" onPress={() => setAttempt((n) => n + 1)} style={styles.button}>
             <Text style={styles.buttonText}>Retry</Text>
           </Pressable>

@@ -84,13 +84,13 @@ test('failedHexFetchShowsRetryAndRetryFetchesAgain', async () => {
   fetchHexesMock.mockRejectedValueOnce(new Error('HTTP 500'));
   await render(<PlayScreen player={{ playerId: 'pl_0417', handle: 'alex1', teamId: 'BLUE' }} />);
   await firstFix();
-  expect(await screen.findByText('Could not load hexes')).toBeTruthy();
+  expect(await screen.findByText(/^Could not load hexes/)).toBeTruthy();
   expect(fetchHexesMock).toHaveBeenCalledTimes(1);
   await act(async () => {
     fireEvent.press(screen.getByText('Retry'));
   });
   expect(fetchHexesMock).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText('Could not load hexes')).toBeNull();
+  expect(screen.queryByText(/^Could not load hexes/)).toBeNull();
 });
 
 test('showsBannerWhileDisconnectedAndConnectedLabelWhenConnected', async () => {
