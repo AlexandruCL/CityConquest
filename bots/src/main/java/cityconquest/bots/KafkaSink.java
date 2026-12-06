@@ -1,5 +1,6 @@
 package cityconquest.bots;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
@@ -10,8 +11,9 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 /**
- * Writes presence.pings.v1 directly, key = playerId, standing in for presence-gateway until W2's lands
- * (plan section 2: "Engine receives positions: fixtures in presence.pings.v1, then bots").
+ * Writes presence.pings.v1 directly, key = playerId, as presence-gateway does (plan section 2: "Engine receives
+ * positions: fixtures in presence.pings.v1, then bots"). Like the gateway, it puts a {@code traceparent} header on
+ * each record: one trace per bot connection, a new span per position.
  */
 public final class KafkaSink implements PositionSink {
     public static final String TOPIC = "presence.pings.v1";
@@ -32,11 +34,23 @@ public final class KafkaSink implements PositionSink {
     @Override
     public Link open(String playerId, String team) {
         String session = playerId + "-" + run;
+        String trace = Trace.start();
         return new Link() {
             @Override
             public void send(Frames.Fix fix) throws Exception {
                 String cell = h3.latLngToCellAddress(fix.at().lat(), fix.at().lon(), 9);
-                producer.send(new ProducerRecord<>(TOPIC, playerId, Frames.ping(playerId, team, session, cell, fix))).get();
+                write(Frames.ping(playerId, team, session, cell, fix));
+            }
+
+            @Override
+            public void sendRaw(String text) throws Exception {
+                write(text);
+            }
+
+            private void write(String value) throws Exception {
+                var record = new ProducerRecord<>(TOPIC, playerId, value);
+                record.headers().add(Trace.HEADER, Trace.child(trace).getBytes(StandardCharsets.UTF_8));
+                producer.send(record).get();
             }
 
             @Override

@@ -7,6 +7,9 @@ public interface PositionSink extends AutoCloseable {
     interface Link extends AutoCloseable {
         void send(Frames.Fix fix) throws Exception;
 
+        /** Sends {@code text} as it is: chaos mode's poison messages. */
+        void sendRaw(String text) throws Exception;
+
         @Override
         void close();
     }
