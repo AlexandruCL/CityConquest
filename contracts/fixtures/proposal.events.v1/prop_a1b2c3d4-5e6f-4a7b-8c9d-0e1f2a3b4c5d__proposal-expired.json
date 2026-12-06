@@ -1,0 +1,11 @@
+{
+  "type": "ProposalExpired",
+  "eventId": "e5a3f1b8-2c47-4d90-8b6e-1f9d0a7c3e24",
+  "aggregateId": "prop_a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "aggregateVersion": 2,
+  "proposalId": "prop_a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "proposalType": "SANCTION",
+  "status": "EXPIRED",
+  "occurredAt": "2026-12-10T12:00:30.000Z",
+  "ledgerTs": "2026-12-10T12:00:30.010Z"
+}

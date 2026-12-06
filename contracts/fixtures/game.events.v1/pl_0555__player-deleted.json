@@ -1,0 +1,9 @@
+{
+  "type": "PlayerDeleted",
+  "eventId": "7d2a9c14-3e6b-4f58-a1d7-5b8c0e3f9a62",
+  "aggregateId": "pl_0555",
+  "aggregateVersion": 1,
+  "playerId": "pl_0555",
+  "deletedAt": "2026-12-10T11:00:00.000Z",
+  "ledgerTs": "2026-12-10T11:00:00.010Z"
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/PlayerDeleted.schema.json",
+  "title": "PlayerDeleted",
+  "description": "DRAFT. Event on game.events.v1, key = playerId. aggregateId = playerId, aggregateVersion = the player's sanctionVersion after the delete (the delete raises it by 1). It never carries a handle. Written by DELETE /v1/players/me in the same transaction as the delete.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "playerId", "deletedAt", "ledgerTs"],
+  "properties": {
+    "type": { "const": "PlayerDeleted" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 1 },
+    "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "deletedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

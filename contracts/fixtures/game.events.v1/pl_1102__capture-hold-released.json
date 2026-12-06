@@ -1,0 +1,12 @@
+{
+  "type": "CaptureHoldReleased",
+  "eventId": "c4e81b36-0a5d-4d79-b2f3-9e6a1d7c8f50",
+  "aggregateId": "pl_1102",
+  "aggregateVersion": 1796839980,
+  "playerId": "pl_1102",
+  "proposalId": "prop_a2f4c8e6-1b3d-4a57-9c80-4e6f2b8d0a13",
+  "startsAt": "2026-12-09T18:10:00.000Z",
+  "releasedAt": "2026-12-09T18:13:00.000Z",
+  "releasedBy": "moderator",
+  "ledgerTs": "2026-12-09T18:13:00.010Z"
+}

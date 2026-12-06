@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/HexWeightChanged.schema.json",
   "title": "HexWeightChanged",
-  "description": "DRAFT. Event on game.events.v1, key = Region.of(h3). aggregateId = h3. weight is a decimal 0.25 to 3 (at most 2 decimal places) that holds until `until`; after `until` points count the hex as weight 1. proposalId is null when no proposal caused the change. A change of weight raises owner_version (ownerVersion is the new value) and a HexOwner follows in the same transaction; an unchanged weight writes nothing.",
+  "description": "DRAFT. Event on game.events.v1, key = Region.of(h3). aggregateId = h3. weight is a decimal 0.25 to 3 (at most 2 decimal places) that holds until `until`; after `until` points count the hex as weight 1. `until` is null only when an expired weight goes back to 1 (weight 1, proposalId null). proposalId is null when no proposal caused the change. A change of weight raises owner_version (ownerVersion is the new value) and a HexOwner follows in the same transaction; an unchanged weight writes nothing.",
   "type": "object",
   "required": ["type", "eventId", "aggregateId", "aggregateVersion", "h3", "region", "weight", "previousWeight", "until", "ownerTeam", "ownerVersion", "proposalId", "ledgerTs"],
   "properties": {
@@ -14,7 +14,7 @@
     "region": { "type": "string", "pattern": "^[0-9a-f]{15}$" },
     "weight": { "type": "number", "minimum": 0.25, "maximum": 3 },
     "previousWeight": { "type": "number", "minimum": 0.25, "maximum": 3 },
-    "until": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "until": { "type": ["string", "null"], "format": "date-time", "pattern": "Z$" },
     "ownerTeam": { "enum": ["RED", "BLUE", "GREEN", null] },
     "ownerVersion": { "type": "integer", "minimum": 0 },
     "proposalId": { "type": ["string", "null"], "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
