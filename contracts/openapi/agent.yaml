@@ -1,13 +1,16 @@
-# DRAFT until the v1 freeze at the workshop. Week 3: the model diagnoses each cluster (provider chain or recorded replies), five proposal types, and the trace.
+# DRAFT until the v1 freeze at the workshop. Week 3: the model diagnoses each cluster (provider chain or recorded replies), five proposal types, and the trace. Week 4: trigger on Run (the live capture-hold trigger).
 openapi: 3.1.0
 info:
   title: agent API
-  version: 0.3.0-draft
+  version: 0.4.0-draft
   description: >-
     HTTP surface of the fair-play steward agent. Errors are application/problem+json (RFC 9457).
     The endpoints carry no auth until Keycloak lands. Runs, steps and proposal links are stored in agentdb.
     Every MCP request of a run carries X-Agent-Run-Id and a W3C traceparent "00-<traceId>-<new span ID>-01";
     the run's log lines carry runId and traceId.
+    With AGENT_TRIGGER_ENABLED=true the agent also reads fairplay.signals.v1 (group cc-agent-trigger, from the latest
+    offset): a SuspicionRaised with TELEPORT and MOCK_FLAG gets one propose_capture_hold (minutes 10, dedupeKey
+    hold:TELEPORT_MOCK:<UTC day>:<playerId>, no model), stored as a run with trigger SIGNAL. It takes no run lease.
 servers:
   - url: http://localhost:8091
 tags:
@@ -128,7 +131,7 @@ components:
           description: The day whose suspicion cases are reviewed (YYYY-MM-DD). Default yesterday in UTC.
     Run:
       type: object
-      required: [runId, traceId, status, dryRun, day, caseCount, clusters, proposals, unclear, skipped, summary]
+      required: [runId, traceId, status, dryRun, day, caseCount, clusters, proposals, unclear, skipped, summary, trigger]
       properties:
         runId:
           type: string
@@ -178,12 +181,17 @@ components:
         summary:
           type: string
           description: '"<n> cases, <p> proposals, <u> unclear, <s> skipped"; "MCP server unavailable" on a FAILED run.'
+        trigger:
+          type: string
+          enum: [MANUAL, SIGNAL]
+          description: MANUAL for POST /v1/runs, SIGNAL for the capture-hold trigger.
       example:
         runId: run_7e189f93-9197-4ecf-9ef0-ef21456a125e
         traceId: 2cff36f688fa402f8451c2cf5005711d
         status: COMPLETED
         dryRun: true
         day: '2026-12-09'
+        trigger: MANUAL
         caseCount: 4
         clusters:
           - {pattern: TELEPORT_MOCK, zone: null, caseIds: [case_0193c8a1], verdict: LIKELY_CHEATING, action: SANCTION, provider: recorded}

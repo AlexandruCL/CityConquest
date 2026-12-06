@@ -187,4 +187,39 @@ class RuleLoopTest {
         assertThat(run.proposals().getFirst().proposalId()).isNull();
         assertThat(run.proposals().getFirst().error()).isEqualTo("Ledger proposal API is disabled");
     }
+
+    private static RuleLoop.Plan rulePlan(String zone, double newValue) {
+        java.util.Map<String, Object> args = new java.util.LinkedHashMap<>();
+        args.put("rule", "TELEPORT");
+        args.put("parameter", "accuracyGateM");
+        args.put("newValue", newValue);
+        args.put("zone", zone);
+        return new RuleLoop.Plan("rule", "rule:OLD_TOWN_MULTIPATH@old_town:2026-12-09", List.of(), null, "OLD_TOWN_MULTIPATH", args, "r", "recorded");
+    }
+
+    @Test
+    void ruleAlreadyInForceIsSkippedAsAlreadyApplied() {
+        java.util.Map<String, java.util.Map<String, Double>> overrides = java.util.Map.of("old_town", java.util.Map.of("accuracyGateM", 30.0));
+
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 30), overrides)).isTrue();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 35), overrides)).as("another value").isFalse();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("tram_corridor", 30), overrides)).as("another zone").isFalse();
+        assertThat(RuleLoop.alreadyApplied(rulePlan(null, 30), java.util.Map.of("*", java.util.Map.of("accuracyGateM", 30.0))))
+                .as("every zone is *").isTrue();
+        assertThat(RuleLoop.alreadyApplied(rulePlan("old_town", 30), java.util.Map.of())).as("no overrides").isFalse();
+    }
+
+    @Test
+    void captureHoldOnTheSameCaseDoesNotBlockTheSanction() {
+        RuleLoop.Case c = new RuleLoop.Case("case_1", "night_0001", List.of("TELEPORT", "MOCK_FLAG"), 0.97, null, "jump", List.of("pos_1"), null);
+        RuleLoop.Plan sanction = new RuleLoop.Plan("sanction", "sanction:TELEPORT_MOCK:2026-12-06", List.of(c), "SUSPEND_24H",
+                "TELEPORT_MOCK", java.util.Map.of(), "r", "recorded");
+        RuleLoop.Listed hold = new RuleLoop.Listed("CAPTURE_HOLD", "APPLIED", "hold:TELEPORT_MOCK:2026-12-06:night_0001",
+                List.of("case_1"), null, null, java.time.Instant.parse("2026-12-06T01:53:03Z"));
+        RuleLoop.Listed dismissal = new RuleLoop.Listed("CASE_DISMISSAL", "PENDING", "dismiss:X:2026-12-06",
+                List.of("case_1"), null, "X", java.time.Instant.parse("2026-12-06T01:54:00Z"));
+
+        assertThat(RuleLoop.duplicate(sanction, List.of(hold))).isFalse();
+        assertThat(RuleLoop.duplicate(sanction, List.of(hold, dismissal))).as("any other type on the case still counts").isTrue();
+    }
 }

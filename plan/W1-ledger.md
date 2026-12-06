@@ -55,6 +55,8 @@ H2, H3, H9, H11 (Week 3).
 >
 > arena-mcp offers each tool only once its type is in `LEDGER_PROPOSAL_TYPES` (default `SANCTION,CASE_DISMISSAL,CAPTURE_HOLD`, set in `docker-compose.yml`): add the three types there when the ledger accepts them, and to `ProposalEvent.schema.json`'s type list. Open points stay in `contracts/README.md` under "Open for the workshop". Also open: after `until` only points go back to 1; `hex.weight` and `HexOwner.weight` keep the stored value until something resets them.
 
+> From W5 and W4 (Week 4): Alex builds the three proposal types above (`DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT`, applied end to end, with a new Flyway migration that widens the type check, `ProposalEvent.schema.json`, `ledger.yaml` and the compose default `LEDGER_PROPOSAL_TYPES` with all six) and `POST /v1/matches/{id}/start` and `/stop` (ADMIN only; Alex settles the request and event shapes first) on branch `w5/week-4-w1-w2`. Files touched in `ledger/` are listed under Changes in `alex/GLOSSARY.md`. Details: `alex/week_4/week_4_prompt.md` (WK4-14).
+
 ## Shared duties
 
 - `make up`, compose, CI: Day 2, then maintenance.

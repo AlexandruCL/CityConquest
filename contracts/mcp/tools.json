@@ -252,6 +252,16 @@
               "rules": {}
             }
           }
+        },
+        "detectorOverrides": {
+          "type": "object",
+          "description": "fairplay-detector's rule values in force (GET /v1/rules overrides): zone, or * for every zone, to parameter to number. Absent when the detector does not answer within 2 s. The agent skips a rule proposal whose value is already in force (reason already applied).",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
         }
       }
     }
@@ -337,7 +347,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         }
       },
       "required": [
@@ -407,7 +417,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         }
       },
       "required": [
@@ -489,7 +499,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         },
         "rationale": {
           "type": "string",
@@ -573,7 +583,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         }
       },
       "required": [
@@ -654,7 +664,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         }
       },
       "required": [
@@ -721,7 +731,7 @@
         "dedupeKey": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._:@#-]{1,200}$",
-          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger as Idempotency-Key and dedupeKey; until W1 accepts @ and #, @ is sent as . and # as -. Without it arena-mcp derives a digest of the arguments."
+          "description": "Optional. The caller's own idempotency key (the agent's dedupe_key). arena-mcp sends it to the ledger unchanged as Idempotency-Key and dedupeKey. Without it arena-mcp derives a digest of the arguments."
         },
         "rationale": {
           "type": "string",

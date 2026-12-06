@@ -148,6 +148,20 @@ public final class PlayFrames {
         return json.writeValueAsString(n);
     }
 
+    /** {@code alert} CAPTURE_REVERTED from CaptureReverted: h3, the owner the ledger kept or restored, ownerVersion. */
+    public String captureRevertedAlert(JsonNode e, Geo geo) {
+        String h3 = e.path("h3").asString("");
+        if (!geo.isCell(h3)) throw new Malformed("CaptureReverted: h3 must be a resolution-9 cell");
+        JsonNode owner = e.get("ownerTeam");
+        if (owner != null && !owner.isNull() && !isTeam(owner)) throw new Malformed("CaptureReverted: ownerTeam must be a team or null");
+        if (!e.path("ownerVersion").isIntegralNumber()) throw new Malformed("CaptureReverted: ownerVersion must be an integer");
+        ObjectNode n = json.createObjectNode().put("type", "alert").put("kind", "CAPTURE_REVERTED").put("h3", h3);
+        if (owner == null || owner.isNull()) n.putNull("owner");
+        else n.put("owner", owner.stringValue());
+        n.put("ownerVersion", e.get("ownerVersion").longValue());
+        return json.writeValueAsString(n);
+    }
+
     public JsonNode read(String text) {
         try {
             return json.readTree(text);

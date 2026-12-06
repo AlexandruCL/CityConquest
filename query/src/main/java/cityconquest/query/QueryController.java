@@ -115,6 +115,12 @@ class QueryController {
                 .skip(offset).take(limit).collectList();
     }
 
+    @GetMapping("/v1/stats/recap")
+    Mono<JsonNode> recap(@RequestParam LocalDate day) {
+        return models.rows(models.query(ReadModels.RECAP).bind("day", day.toString())
+                .bind("start", utc(day)).bind("finish", utc(day.plusDays(1)))).single();
+    }
+
     @GetMapping("/v1/detector/quality")
     Mono<JsonNode> quality(@RequestParam LocalDate from, @RequestParam LocalDate to) {
         range(from, to);
