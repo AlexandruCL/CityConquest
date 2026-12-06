@@ -26,10 +26,12 @@ public final class PlayerWindow {
     public static final class Fix {
         public double lat, lon;
         public long atMs, seq;
+        public String h3;
 
         public Fix() {}
 
         Fix(Position p) {
+            h3 = p.h3();
             lat = p.lat();
             lon = p.lon();
             atMs = p.atMs();
@@ -57,6 +59,8 @@ public final class PlayerWindow {
         public long version;
         public List<String> ruleHits = new ArrayList<>();
         public List<String> evidenceIds = new ArrayList<>();
+        /** The distinct cells of the evidence positions, most recent first, at most 30. */
+        public List<String> hexes = new ArrayList<>();
         public String zone;
     }
 }

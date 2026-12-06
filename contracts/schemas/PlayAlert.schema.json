@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/PlayAlert.schema.json",
   "title": "PlayAlert",
-  "description": "DRAFT by W2 (Week 2). Server frame on WS /play to one player. kind SANCTIONED: presence-gateway sends it from PlayerSanctioned on game.events.v1 to the sanctioned player's socket; level, sanctionVersion and endsAt (null for WARN) are the event's. kind CAPTURE_REVERTED (W5 draft for W2): sent from CaptureReverted on game.events.v1 to the sockets that follow the hex; h3, owner (the owner the ledger restored, null for none) and ownerVersion are the event's. Other kinds may follow. Extra fields are allowed.",
+  "description": "DRAFT by W2 (Week 2). Server frame on WS /play to one player. kind SANCTIONED: presence-gateway sends it from PlayerSanctioned on game.events.v1 to the sanctioned player's socket; level, sanctionVersion and endsAt (null for WARN) are the event's. kind CAPTURE_REVERTED (Week 4): sent from CaptureReverted on game.events.v1 to the sockets whose cell is the hex or one of its 6 neighbours; h3, owner (the owner the ledger restored, null for none) and ownerVersion are the event's. Other kinds may follow. Extra fields are allowed.",
   "type": "object",
   "required": ["type", "kind"],
   "properties": {

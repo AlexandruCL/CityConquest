@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cityconquest/contracts/schemas/ProposalEvent.schema.json",
   "title": "ProposalEvent",
-  "description": "DRAFT. Event on proposal.events.v1, key = proposalId. One schema for ProposalCreated, ProposalApproved, ProposalApplied and ProposalRejected. aggregateId = proposalId, aggregateVersion = the proposal's version after the change (1 PENDING, 2 APPROVED or REJECTED, 3 APPLIED). ProposalCreated carries the fields of its proposalType (SANCTION: playerIds, level; CASE_DISMISSAL: pattern; CAPTURE_HOLD: playerId, minutes, caseIds) and agentRunId only when X-Agent-Run-Id was sent. decidedBy is on Approved and Rejected (ledger:auto for a capture hold). outcome is on Applied (SANCTION: sanctionedPlayers; CASE_DISMISSAL: dismissedCases; CAPTURE_HOLD: holdUntil).",
+  "description": "DRAFT. Event on proposal.events.v1, key = proposalId. One schema for ProposalCreated, ProposalApproved, ProposalApplied and ProposalRejected. aggregateId = proposalId, aggregateVersion = the proposal's version after the change (1 PENDING, 2 APPROVED or REJECTED, 3 APPLIED). ProposalCreated carries the fields of its proposalType (SANCTION: playerIds, level; CASE_DISMISSAL: pattern; CAPTURE_HOLD: playerId, minutes, caseIds; DETECTOR_RULE: rule, parameter, newValue, zone, caseIds; HEX_MASK: hexes, reason, caseIds; HEX_WEIGHT: hexes, weight, until, evidence) and agentRunId only when X-Agent-Run-Id was sent. decidedBy is on Approved and Rejected (ledger:auto for a capture hold). outcome is on Applied (SANCTION: sanctionedPlayers; CASE_DISMISSAL: dismissedCases; CAPTURE_HOLD: holdUntil; DETECTOR_RULE: rule, parameter, newValue, zone; HEX_MASK: maskedHexes, reason; HEX_WEIGHT: weightedHexes, weight, until).",
   "type": "object",
   "required": ["type", "eventId", "aggregateId", "aggregateVersion", "proposalId", "proposalType", "status", "occurredAt", "ledgerTs"],
   "properties": {
@@ -11,11 +11,11 @@
     "aggregateId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
     "aggregateVersion": { "type": "integer", "minimum": 0 },
     "proposalId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
-    "proposalType": { "enum": ["SANCTION", "CASE_DISMISSAL", "CAPTURE_HOLD"] },
+    "proposalType": { "enum": ["SANCTION", "CASE_DISMISSAL", "CAPTURE_HOLD", "DETECTOR_RULE", "HEX_MASK", "HEX_WEIGHT"] },
     "status": { "enum": ["PENDING", "APPROVED", "APPLIED", "REJECTED"] },
     "occurredAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
     "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" },
-    "dedupeKey": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,200}$" },
+    "dedupeKey": { "type": "string", "pattern": "^[A-Za-z0-9._:@#-]{1,200}$" },
     "playerIds": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" } },
     "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
     "level": { "enum": ["WARN", "SHADOW_FLAG", "SUSPEND_24H", "SUSPEND_7D"] },
@@ -23,6 +23,15 @@
     "minutes": { "type": "integer", "minimum": 1, "maximum": 10 },
     "caseIds": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1 } },
     "rationale": { "type": "string", "maxLength": 2000 },
+    "rule": { "enum": ["TELEPORT", "SPEED", "MOCK_FLAG", "ACCURACY", "STEPS"] },
+    "parameter": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$" },
+    "newValue": { "type": "number", "exclusiveMinimum": 0 },
+    "zone": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]{1,64}$" },
+    "hexes": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "string", "pattern": "^[0-9a-f]{15}$" } },
+    "reason": { "enum": ["TRANSIT", "UNSAFE", "PRIVATE"] },
+    "weight": { "type": "number", "minimum": 0.25, "maximum": 3 },
+    "until": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "evidence": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1 } },
     "agentRunId": { "type": "string", "minLength": 1 },
     "decidedBy": { "type": "string", "minLength": 1 },
     "outcome": {
@@ -30,7 +39,16 @@
       "properties": {
         "sanctionedPlayers": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "dismissedCases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "holdUntil": { "type": "string", "format": "date-time", "pattern": "Z$" }
+        "holdUntil": { "type": "string", "format": "date-time", "pattern": "Z$" },
+        "rule": { "enum": ["TELEPORT", "SPEED", "MOCK_FLAG", "ACCURACY", "STEPS"] },
+        "parameter": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$" },
+        "newValue": { "type": "number" },
+        "zone": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]{1,64}$" },
+        "maskedHexes": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{15}$" } },
+        "reason": { "enum": ["TRANSIT", "UNSAFE", "PRIVATE"] },
+        "weightedHexes": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{15}$" } },
+        "weight": { "type": "number", "minimum": 0.25, "maximum": 3 },
+        "until": { "type": "string", "format": "date-time", "pattern": "Z$" }
       }
     }
   }
