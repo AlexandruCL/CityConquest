@@ -6,7 +6,7 @@ Before the demo: open Topics, sort by name, and keep one browser tab per topic b
 
 ## 0:30 to 1:30: two phones capture a hex
 
-1. `presence.pings.v1`, key = the phone's `playerId`. Open the newest record: a `PlayerPosition` with `h3`, `lat`, `lon`, `accuracyM`, `deviceSeq`, `steps`. Open Headers: `traceparent` is the trace the phone sent on its handshake.
+1. `presence.pings.v1`, key = the phone's `playerId`. Open the newest record: a `PlayerPosition` with `h3`, `lat`, `lon`, `accuracyM`, `deviceSeq`, `steps`. Open Headers: `traceparent` is the trace the phone sent on its handshake (only on positions that came through the gateway; bots writing straight to Kafka carry none).
 2. `hex.progress.v1`, key = the region (the res-6 parent of the hex, for example `861e1928fffffff`). The `progress` of the walking team rises record by record; `contested` turns true when the second team is in the hex.
 3. `game.commands.v1`, same region key. One `CaptureCompleted` with `commandId` `cap-<h3>-<seenOwnerVersion>-<team>`: the engine asks the ledger, it does not write the owner itself.
 4. `game.events.v1`, same region key. `HexCaptured` with `fromTeam`, `toTeam`, `ownerVersion` and `contributors` (both phones).
