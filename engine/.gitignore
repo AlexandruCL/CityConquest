@@ -1,0 +1,2 @@
+# jqwik keeps failed samples here between runs
+.jqwik-database
