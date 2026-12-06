@@ -57,6 +57,8 @@ H2, H3, H9, H11 (Week 3).
 
 > From W5 and W4 (Week 4): Alex builds the three proposal types above (`DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT`, applied end to end, with a new Flyway migration that widens the type check, `ProposalEvent.schema.json`, `ledger.yaml` and the compose default `LEDGER_PROPOSAL_TYPES` with all six) and `POST /v1/matches/{id}/start` and `/stop` (ADMIN only; Alex settles the request and event shapes first) on branch `w5/week-4-w1-w2`. Files touched in `ledger/` are listed under Changes in `alex/GLOSSARY.md`. Details: `alex/week_4/week_4_prompt.md` (WK4-14).
 
+> From W3 (Week 3): zone-engine handles `CaptureRejected` `SANCTIONED` like `STALE` and reads `CaptureReverted` by `h3`; with the `owner_version` bump on mask and unmask its next `commandId` is new, so nothing changed on its side. `CaptureCompleted` now carries a `traceparent` header (a span in the capturing team's ping trace), which the ledger keeps on `HexCaptured`. Load finding on the stack: 2,000 bots joining in the same second (`POST /v1/players`, plus the gateway's `GET /v1/players/me` per hello) sent game-ledger out of memory (`OutOfMemoryError`, 445 of 450 MiB); the outbox relay then waited on Hikari's `getConnection` and stopped publishing until a restart. With arrivals spread over 60 s (`bot-swarm --ramp-s 60`) it held. Gatling's `PlayerHttpSimulation` (`bots/`, `-Pgatling`) replays the joins (details: `fabi/GLOSSARY.md`).
+
 ## Shared duties
 
 - `make up`, compose, CI: Day 2, then maintenance.

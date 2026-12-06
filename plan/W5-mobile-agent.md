@@ -30,6 +30,8 @@ H15 (Week 3).
 >
 > Resolved by W3 (Week 2): the seeded night is `bot-swarm --scenario night`, delivered in Week 2; you run the agent on it in Week 3. Start it with `make up-bots N=1800 BOTS_SCENARIO=night` (at least 85 bots; player IDs `night_…`; the counts of §3.10), stop it with `make down-bots`, and load its labels with `make load-labels`. Patterns and counts are in `bots/README.md`. A run covers only its own length, so the design's 7-day dominance row needs a long run.
 
+> From W3 (Week 3): for the demo's 2,000 bots pass `--ramp-s 60` (for example `make up-bots N=2000 BOTS_SINK=ws BOTS_ARGS="--ramp-s 60 --ws-url ws://presence-gateway:8082/play"`): 2,000 joins in the same second sent game-ledger out of memory. `--chaos v2` adds the design's chaos scenario.
+
 ## Dependencies
 
 **You need:**

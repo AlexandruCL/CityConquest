@@ -56,6 +56,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > From W5 and W4 (Week 4): Alex builds the two asks above on branch `w5/week-4-w1-w2`: `hexes` on `SuspicionRaised` (the distinct res-9 cells of the case's evidence positions, at most 30, most recent first) and `alert` kind `CAPTURE_REVERTED` from `CaptureReverted` on `game.events.v1` (`cc-gateway-notify`) to every socket whose cell is that hex or one of its 6 neighbours, with `play.yaml`. Files touched in `fairplay/` and `gateway/` are listed under Changes in `alex/GLOSSARY.md`. Still yours: `fairplay.yaml`, the gateway's REST OpenAPI, H12, precision and recall, the classifier decision. Details: `alex/week_4/week_4_prompt.md` (WK4-15).
 
+> From W3 (Week 3): bots send `steps` since the previous position (W2's Week 2 ask) and a `traceparent` on the `/play` handshake. On `/play` they reconnect with W2's client policy, uniform(1, min(30, 2 + n/2)) s reset by a welcome, so H7 can run with real bots: on the stack, 2,000 bots were all back 14 s after a stopped gateway started again. `--chaos v2` sends 10% duplicates, 60 s replays after a reconnect and one malformed frame a minute from the player `<prefix>_chaos`, for H14 through `/play` (`bots/README.md`).
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.
