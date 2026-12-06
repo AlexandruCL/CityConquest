@@ -65,4 +65,22 @@ The second half of the checkpoint, "the agent proposes sanctions that a moderato
 4. Propose tools for mask, weight and detector rule, keeping sanction and dismissal (Capa, Ionut)
 5. Live capture-hold trigger (Alex)
 
+### Where Week 4 stands (Sunday 6 December)
+
+From the four pull requests Alex opened on 6 December. Alex's own lanes and the W1 and W2 items Alex took over (Q12 of `alex/week_4/week_4_prompt.md`) are built; what is left is checks with phones, the rehearsals and the other lanes' numbers.
+
+| Lane | State | What is in it |
+|---|---|---|
+| W1 items Alex built | PR #37 | The ledger accepts and applies rule, mask and weight proposals; match start and stop (record only) |
+| W2 items Alex built | PR #37 | A case carries the hexes of its evidence; the gateway sends "capture reversed" to the phones around the hex |
+| W5 agent (Alex) | PR #38 | Live capture hold within a second of a teleport-and-mock case; the model reply schema fixed so Gemini and Groq answer without errors; `make demo-agent` and a saved live run as the demo fallback; demo script and Google Slides deck |
+| W4 (Alex) | PR #39 | Match recap and Agent views in the console; every proposal type's fields in the moderation queue; the detector's rule overrides on the zones tool; dedupe keys sent unchanged; the final report and the Redpanda walkthrough |
+| W5 mobile (Alex) | PR #40 | A trace ID on every app connection; clearer loading, empty and error texts; points with at most two decimals; phone setup for Wi-Fi and mobile data |
+| W2 (Abud) | Week 3 merged (PR #35) | Still W2's: `fairplay.yaml`, the gateway's REST OpenAPI, H12, precision and recall, the classifier decision |
+| W3 (Fabi) | Behind | H1, H5, H6, chaos v2, 2,000 bots, Gatling, load report numbers |
+
+Checked on the stack on the seeded night of 6 December: a capture hold for each of the 7 teleporters, 0.1 to 0.9 s after their case; the agent's rule approved and applied by the detector (`old_town` accuracy gate 30 m); a mask and a weight on the map; the match recap matching the database.
+
+Still for Alex: build the release APK, walk with a real phone, the outdoor GPS test with Abud, both phones on campus Wi-Fi and on mobile data, then the two rehearsals.
+
 > W4: Capa built Weeks 1 and 2. From Week 3, Day 1, Alex owns every open W4 item, because Capa cannot continue (`alex/week_3/w4_takeover_prompt.md`). Of W4's Week 4 list, the capture-hold tool and the three hidden tools are already built; console polish, the OpenAPI check of every service, the Redpanda Console walkthrough and the final report remain.

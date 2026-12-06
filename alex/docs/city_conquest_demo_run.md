@@ -154,9 +154,18 @@ This is the run that worked on 2 December. The agent reads the night's cases thr
    curl -s -X POST localhost:8091/v1/runs -H "Content-Type: application/json" -d "{\"dryRun\":true,\"day\":\"$DAY\"}"
    curl -s -X POST localhost:8091/v1/runs -H "Content-Type: application/json" -d "{\"dryRun\":false,\"day\":\"$DAY\"}"
    ```
-   Expect about 50 cases and 3 proposals: one `SUSPEND_24H` for `night_0001` to `night_0007`, a tram dismissal and an old-town dismissal. The rule, mask and weight show as `tool not offered`, because the ledger does not accept those types yet.
+   Expect about 50 cases and 6 proposals: one `SUSPEND_24H` for `night_0001` to `night_0007`, a tram dismissal, an old-town dismissal, the old-town accuracy rule, a transit mask on the tram hexes and half weight on the hexes one team holds over 90% of the time. (Before PRs #37 and #39 are merged the last three show as `tool not offered`.)
 4. Show one run step by step: `curl -s localhost:8091/v1/runs/<runId>/trace`.
 5. In the console (part 1), open **Moderation**, then **Proposals**, and approve the `SUSPEND_24H`. Then `curl -s localhost:8081/v1/players/me -H "Authorization: Bearer dev-night_0001"` shows `"sanctionVersion":1`.
+
+Since Week 4 (PRs #37 to #39):
+
+- **Approve the rule, the mask and the weight** in the same Proposals tab. `curl -s localhost:8084/v1/rules` then shows `"old_town":{"accuracyGateM":30.0}` under `overrides`, and the console map shows the masked and reweighted hexes.
+- **Live capture holds:** add `AGENT_TRIGGER_ENABLED=true` to `.env` before step 2. Each teleporter gets a 10-minute `CAPTURE_HOLD` within a second of its case, visible as `APPLIED` in the Proposals tab.
+- **From the console:** the **Agent** view runs the same dry run with a click and shows the model's answer per cluster; "Load saved run" shows the live run saved in `alex/demo/agent-run/` when the agent cannot run. **Match recap** shows the day's standings, top players, the most contested hex and the approvals. **Operations**, **Match control** starts and stops a match (sign in as `dev-admin`).
+- **No network, no keys:** `make demo-agent DAY=$(date -u +%F)` restarts the agent on recorded replies and prints the run's summary.
+
+The five-minute script is `alex/demo/demo-script.md`; what to open in Redpanda at each step is `alex/w4/redpanda-walkthrough.md`.
 
 For a live model instead of the recorded replies, put `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite` and `GROQ_API_KEY` in `.env`, set `LLM_MODE=live`, and restart the agent with `docker compose --profile w5 up -d agent`. The free tiers answer 429 when over their limit; the run still finishes, on the next provider or on the fixed rules.
 
@@ -182,7 +191,7 @@ npx expo start --android
 3. Open the Team and Profile tabs. The Profile lists the player's sanctions and warnings.
 4. In the emulator's quick settings, turn airplane mode on. The red "Disconnected" banner appears; turn it off and the app reconnects within a few seconds.
 
-**On the mock, to show the notices.** The real gateway does not send "capture reversed" yet (W2). The mock does, on request. Stop the stack's ledger, gateway and query first, because the mock uses the same ports (8081, 8082, 8085):
+**On the mock, to show the notices.** Since PR #37 the real gateway sends "capture reversed" to the phones around a reverted hex. The mock sends it on request, which is easier to rehearse. Stop the stack's ledger, gateway and query first, because the mock uses the same ports (8081, 8082, 8085):
 
 ```bash
 docker compose stop game-ledger presence-gateway arena-query
@@ -200,6 +209,10 @@ curl -X POST localhost:8085/dev/sanction -H "Content-Type: application/json" -d 
 ```
 
 The orange notice reads "Capture reversed: hex ..." for 4 seconds, then "You received a warning. Play fair." and "You are suspended until ..." for 6 seconds each, and the Profile lists both. Run `npm run walk` and the `node` line from `mobile/`. The mock keeps players in memory: after a mock restart, join again.
+
+## 7. Real phones (Week 4)
+
+`alex/demo/phone-setup.md` has both routes. On campus Wi-Fi, start the stack with `docker-compose.lan.yml` and point the app at the laptop's address. On mobile data, open three Cloudflare quick tunnels (8081, 8082, 8085), put their addresses in `mobile/.env.demo`, then build the release APK from `D:\CityConquest\mobile` (the worktree's longer path breaks the native build). The iPhone uses Expo Go on the Wi-Fi.
 
 ## Shutting down
 
