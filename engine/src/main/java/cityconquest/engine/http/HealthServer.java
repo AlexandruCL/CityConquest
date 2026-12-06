@@ -13,7 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import cityconquest.engine.EngineMetrics;
-import cityconquest.engine.hex.HexSnapshot;
+import cityconquest.engine.hex.HexActor;
 import cityconquest.engine.kafka.Json;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -28,7 +28,7 @@ public final class HealthServer implements AutoCloseable {
     private final HttpServer server;
 
     public HealthServer(int port, BooleanSupplier ready, EngineMetrics metrics, Json json,
-                        Function<String, Optional<HexSnapshot>> live) throws IOException {
+                        Function<String, Optional<HexActor.Live>> live) throws IOException {
         server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/health", ex -> {
@@ -46,7 +46,7 @@ public final class HealthServer implements AutoCloseable {
                 send(ex, 404, error(json, "not found"));
                 return;
             }
-            Optional<HexSnapshot> hex = live.apply(m.group(1));
+            Optional<HexActor.Live> hex = live.apply(m.group(1));
             if (hex.isPresent()) send(ex, 200, json.live(hex.get()));
             else send(ex, 404, error(json, "hex " + m.group(1) + " is not active"));
         });

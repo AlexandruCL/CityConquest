@@ -45,12 +45,21 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
 
     /**
      * A position from presence.pings.v1 with a resolution-9 cell. {@code team}, {@code sanctionVersion},
-     * {@code deviceSeq} and {@code speedKmh} are null when the record has none.
+     * {@code deviceSeq}, {@code speedKmh} and {@code traceparent} (the record's header) are null when the record has
+     * none.
      */
-    public record Ping(String playerId, String h3, Team team, Long sanctionVersion, Long deviceSeq, Double speedKmh)
-            implements Command {
+    public record Ping(String playerId, String h3, Team team, Long sanctionVersion, Long deviceSeq, Double speedKmh,
+                       String traceparent) implements Command {
+        public Ping(String playerId, String h3, Team team, Long sanctionVersion, Long deviceSeq, Double speedKmh) {
+            this(playerId, h3, team, sanctionVersion, deviceSeq, speedKmh, null);
+        }
+
         public Ping(String playerId, String h3, Team team, long sanctionVersion) {
-            this(playerId, h3, team, sanctionVersion, null, null);
+            this(playerId, h3, team, sanctionVersion, null, null, null);
+        }
+
+        public Ping withTraceparent(String trace) {
+            return new Ping(playerId, h3, team, sanctionVersion, deviceSeq, speedKmh, trace);
         }
     }
 
@@ -74,7 +83,7 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
     public record CaptureReverted(String h3) implements Command {}
 
     /** The live state of a hex; empty when it has no actor. */
-    public record GetLive(String h3, ActorRef<Optional<HexSnapshot>> replyTo) implements Command {}
+    public record GetLive(String h3, ActorRef<Optional<HexActor.Live>> replyTo) implements Command {}
 
     /** From a hex actor: it has been idle long enough to be passivated. */
     public record Idle(String h3, ActorRef<HexActor.Command> hex) implements Command {}
@@ -183,7 +192,7 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
             routeIfActive(p.h3(), new HexActor.Leave(p.playerId()));
             return this;
         }
-        route(p.h3(), new HexActor.Position(p.playerId(), team, player.sanctionVersion));
+        route(p.h3(), new HexActor.Position(p.playerId(), team, player.sanctionVersion, p.traceparent()));
         return this;
     }
 

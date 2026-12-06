@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import cityconquest.engine.EngineMetrics;
+import cityconquest.engine.Trace;
 import cityconquest.engine.hex.HexManager;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -18,6 +19,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 /**
  * Reads hex.owners.v1 and game.events.v1 from the start on every boot and then follows them, on one thread of its
@@ -132,12 +134,35 @@ final class StateReader implements AutoCloseable {
                 manager.tell(json.owner(r.value()));
                 metrics.ownersConsumed.incrementAndGet();
             } else {
-                json.event(r.value()).ifPresent(manager::tell);
+                json.event(r.value()).ifPresent(event -> {
+                    manager.tell(event);
+                    if (caughtUp.isDone()) logLedgerAnswer(event, r);
+                });
                 metrics.eventsConsumed.incrementAndGet();
             }
         } catch (RuntimeException e) { // Json.InvalidRecord, or anything else this record causes: never read it again
             metrics.stateDeadLettered.incrementAndGet();
             out.deadLetter(r, r.topic() + KafkaIngest.DLT_SUFFIX, e instanceof Json.InvalidRecord ? e.getMessage() : e.toString());
+        }
+    }
+
+    /**
+     * One line for a rejected or reverted capture read after the start-up read, with the ledger's
+     * {@code traceparent}: the trace that started at the player's WebSocket frame (design §3.15).
+     */
+    private static void logLedgerAnswer(HexManager.Command event, ConsumerRecord<String, String> r) {
+        if (!(event instanceof HexManager.CaptureRejected) && !(event instanceof HexManager.CaptureReverted)) return;
+        String trace = KafkaOutbound.header(r, Trace.HEADER);
+        if (trace != null) MDC.put(Trace.HEADER, trace);
+        try {
+            if (event instanceof HexManager.CaptureRejected c) {
+                log.info("CaptureRejected {} for {}: the hex waits for owner version {}", c.captureId(), c.h3(),
+                        c.currentOwnerVersion());
+            } else if (event instanceof HexManager.CaptureReverted c) {
+                log.info("CaptureReverted for {}: progress cleared", c.h3());
+            }
+        } finally {
+            MDC.remove(Trace.HEADER);
         }
     }
 

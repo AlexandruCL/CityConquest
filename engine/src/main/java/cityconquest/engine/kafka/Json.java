@@ -7,6 +7,7 @@ import cityconquest.engine.H3Cells;
 import cityconquest.engine.Team;
 import cityconquest.engine.hex.Capture;
 import cityconquest.engine.hex.Contributor;
+import cityconquest.engine.hex.HexActor;
 import cityconquest.engine.hex.HexManager;
 import cityconquest.engine.hex.HexOutbound;
 import cityconquest.engine.hex.HexSnapshot;
@@ -79,9 +80,10 @@ public final class Json {
      *   <li>PlayerJoined: the player ({@code playerId}, else {@code aggregateId}) and the team ({@code teamId}, else
      *       {@code team});</li>
      *   <li>PlayerSanctioned: the player and {@code sanctionVersion};</li>
-     *   <li>CaptureRejected: {@code h3}, {@code captureId} and {@code currentOwnerVersion} (§3.4 step 3);</li>
-     *   <li>CaptureReverted (W1 builds it in Week 3, no schema yet): the hex, {@code h3} else {@code aggregateId}, as
-     *       on every hex event (§3.4 step 4).</li>
+     *   <li>CaptureRejected, reason STALE or SANCTIONED: {@code h3}, {@code captureId} and
+     *       {@code currentOwnerVersion} (§3.4 step 3);</li>
+     *   <li>CaptureReverted (contracts/schemas/CaptureReverted.schema.json): only the hex, {@code h3} else
+     *       {@code aggregateId}, as on every hex event (§3.4 step 4); the restored owner comes on hex.owners.v1.</li>
      * </ul>
      * Every other type is empty.
      */
@@ -104,8 +106,9 @@ public final class Json {
         };
     }
 
-    /** GET /v1/hexes/{h3}/live. */
-    public String live(HexSnapshot hex) {
+    /** GET /v1/hexes/{h3}/live: the hex, and the p99 of its own recent ticks (H6). */
+    public String live(HexActor.Live live) {
+        HexSnapshot hex = live.hex();
         ObjectNode n = mapper.createObjectNode();
         n.put("h3", hex.h3());
         n.put("region", hex.region());
@@ -114,6 +117,8 @@ public final class Json {
         n.set("progress", perTeam(hex.progress()));
         n.set("presence", perTeam(hex.presence()));
         n.put("contested", hex.contested());
+        n.put("tickP99Ms", live.tickP99Ms());
+        n.put("ticks", live.ticks());
         return mapper.writeValueAsString(n);
     }
 
