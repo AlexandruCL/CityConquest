@@ -54,6 +54,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > From W5 (Week 3): please emit the res-9 cells of a case's evidence as an optional `hexes` array (at most 30) on `SuspicionRaised`; W4 then serves it on `list_suspicion_cases` (W5 draft in `contracts/mcp/tools.json`). The agent's hex mask for tram riders (design §3.10, "mask 18 corridor hexes as TRANSIT") has no other source of hexes. Please also send `alert` kind `CAPTURE_REVERTED` (`h3`, restored `owner`, `ownerVersion`) from `CaptureReverted` to the sockets that follow the hex (W5 draft in `contracts/schemas/PlayAlert.schema.json`). The app reconnects with your Week 3 policy, uniform(1, min(30, 2 + n/2)) s. Details: `alex/week_3/week_3_prompt.md`.
 
+> From W5 and W4 (Week 4): Alex builds the two asks above on branch `w5/week-4-w1-w2`: `hexes` on `SuspicionRaised` (the distinct res-9 cells of the case's evidence positions, at most 30, most recent first) and `alert` kind `CAPTURE_REVERTED` from `CaptureReverted` on `game.events.v1` (`cc-gateway-notify`) to every socket whose cell is that hex or one of its 6 neighbours, with `play.yaml`. Files touched in `fairplay/` and `gateway/` are listed under Changes in `alex/GLOSSARY.md`. Still yours: `fairplay.yaml`, the gateway's REST OpenAPI, H12, precision and recall, the classifier decision. Details: `alex/week_4/week_4_prompt.md` (WK4-15).
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.

@@ -181,11 +181,12 @@ services:
     environment:
       QUERY_URL: http://arena-query:8085
       LEDGER_URL: http://game-ledger:8081
+      FAIRPLAY_URL: http://fairplay-detector:8084
       REDIS_URL: redis://redis:6379
       AUTH: ${AUTH:-dev}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       LEDGER_PROPOSALS_ENABLED: ${LEDGER_PROPOSALS_ENABLED:-false}
-      LEDGER_PROPOSAL_TYPES: ${LEDGER_PROPOSAL_TYPES:-SANCTION,CASE_DISMISSAL,CAPTURE_HOLD}
+      LEDGER_PROPOSAL_TYPES: ${LEDGER_PROPOSAL_TYPES:-SANCTION,CASE_DISMISSAL,CAPTURE_HOLD,DETECTOR_RULE,HEX_MASK,HEX_WEIGHT}
     ports: ["127.0.0.1:${ARENA_MCP_PORT:-8090}:8090"]
     mem_limit: 320m
     networks: [internal]
@@ -202,10 +203,11 @@ services:
 
   arena-console:
     build:
-      context: ./web
+      context: .
+      dockerfile: web/Dockerfile
       args:
         VITE_LEDGER_PROPOSALS: ${LEDGER_PROPOSALS_ENABLED:-false}
-        VITE_LEDGER_MATCH_CONTROL: ${LEDGER_MATCH_CONTROL_ENABLED:-false}
+        VITE_LEDGER_MATCH_CONTROL: ${LEDGER_MATCH_CONTROL_ENABLED:-true}
         VITE_MAP_STYLE: ${VITE_MAP_STYLE:-https://tiles.openfreemap.org/styles/positron}
     profiles: ["w4"]
     ports: ["127.0.0.1:5173:80"]
@@ -338,6 +340,9 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       AGENTDB_URL: jdbc:postgresql://readdb:5432/agentdb
       READDB_PASSWORD: ${READDB_PASSWORD}
+      # the live capture-hold trigger on fairplay.signals.v1 (Week 4)
+      AGENT_TRIGGER_ENABLED: ${AGENT_TRIGGER_ENABLED:-false}
+      KAFKA_BOOTSTRAP: redpanda:9092
     mem_limit: 300m
     ports: ["127.0.0.1:8091:8091"]
     networks: [internal]

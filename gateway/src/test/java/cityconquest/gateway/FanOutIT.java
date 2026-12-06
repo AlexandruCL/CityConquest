@@ -122,6 +122,29 @@ class FanOutIT {
         }
     }
 
+    static String reverted(String h3, String owner, long ownerVersion) {
+        return "{\"type\":\"CaptureReverted\",\"aggregateId\":\"" + h3 + "\",\"h3\":\"" + h3 + "\",\"region\":\"" + region
+                + "\",\"captureId\":\"cap-" + h3 + "-0-BLUE\",\"revertedTeam\":\"BLUE\",\"ownerTeam\":"
+                + (owner == null ? "null" : "\"" + owner + "\"") + ",\"ownerVersion\":" + ownerVersion + ",\"restored\":true}";
+    }
+
+    /** WK4-15.b: CaptureReverted reaches the sockets in the hex or one of its 6 neighbours, not a hex further away. */
+    @Test
+    void captureRevertedAlertsFollowersOfTheHexOnly() throws Exception {
+        try (GatewayIT.Client c = player("rev_" + UUID.randomUUID().toString().substring(0, 6))) {
+            // one key, one partition: far's alert would come first if it were sent
+            send(FanOut.EVENTS_TOPIC, region, reverted(far, "RED", 5));
+            send(FanOut.EVENTS_TOPIC, region, reverted(neighbour, null, 7));
+            JsonNode alert = c.next("alert");
+            assertThat(alert.toString()).isEqualTo("{\"type\":\"alert\",\"kind\":\"CAPTURE_REVERTED\",\"h3\":\""
+                    + neighbour + "\",\"owner\":null,\"ownerVersion\":7}");
+            send(FanOut.EVENTS_TOPIC, region, reverted(cell, "RED", 8));
+            JsonNode own = c.next("alert");
+            assertThat(own.get("h3").stringValue()).isEqualTo(cell);
+            assertThat(own.get("owner").stringValue()).isEqualTo("RED");
+        }
+    }
+
     /** H8 (design §3.6): throttle 100 sockets to 5 KB/s → server heap flat; they get the latest state, not a backlog. */
     @Test
     void slowSocketsKeepTheHeapFlatAndGetTheLatestStateNotABacklog() throws Exception {

@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -34,7 +35,8 @@ class McpProtocolIT {
         var result = result("dev-mcp", "tools/list", Map.of());
         assertThat(result.path("tools").findValuesAsString("name")).containsExactlyInAnyOrder(
                 "list_suspicion_cases", "get_player_movement_summary", "get_hex_dominance", "get_known_false_positive_zones",
-                "list_proposals", "propose_sanction", "propose_case_dismissal", "propose_capture_hold");
+                "list_proposals", "propose_sanction", "propose_case_dismissal", "propose_capture_hold",
+                "propose_detector_rule", "propose_hex_mask", "propose_hex_weight");
     }
 
     @Test
@@ -46,9 +48,24 @@ class McpProtocolIT {
         var read = call("dev-mcp", "get_known_false_positive_zones", Map.of());
         assertThat(read.path("isError").asBoolean()).isFalse();
         assertThat(read.path("structuredContent").path("zones").findValuesAsString("zone")).containsExactly("tram-corridor");
+        assertThat(read.path("structuredContent").has("detectorOverrides")).as("the detector did not answer").isFalse();
         var invalid = call("dev-mcp", "get_player_movement_summary", Map.of("playerId", "p", "days", 8));
         assertThat(invalid.path("isError").asBoolean()).isTrue();
         assertThat(invalid.path("content").get(0).path("text").asText()).contains("input validation");
+    }
+
+    @Test
+    void zonesCarryTheDetectorOverridesWhenTheDetectorAnswers() throws Exception {
+        when(upstream.query(ArgumentMatchers.any(), ArgumentMatchers.eq("/v1/detector/false-positive-zones")))
+                .thenReturn(json.readTree("""
+                    {"zones":[{"zone":"old_town","rules":["TELEPORT","ACCURACY"]}]}
+                    """));
+        when(upstream.detectorOverrides()).thenReturn(Optional.of(json.readTree("""
+                {"old_town":{"accuracyGateM":30.0}}
+                """)));
+        var read = call("dev-mcp", "get_known_false_positive_zones", Map.of());
+        assertThat(read.path("isError").asBoolean()).isFalse();
+        assertThat(read.path("structuredContent").path("detectorOverrides").path("old_town").path("accuracyGateM").asDouble()).isEqualTo(30.0);
     }
 
     @Test

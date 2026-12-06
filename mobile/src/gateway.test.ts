@@ -1,4 +1,4 @@
-import { connectGateway } from './gateway';
+import { connectGateway, newTraceparent } from './gateway';
 import type { Fix } from './types';
 
 class FakeWebSocket {
@@ -9,7 +9,7 @@ class FakeWebSocket {
   onclose: ((e?: { code?: number }) => void) | null = null;
   onerror: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  constructor(public url: string) {
+  constructor(public url: string, public protocols?: unknown, public options?: { headers?: Record<string, string> }) {
     FakeWebSocket.instances.push(this);
   }
   send(data: string) {
@@ -335,4 +335,21 @@ test('unknownAlertKindIsIgnored', async () => {
   await welcomed();
   expect(() => ws().receive({ type: 'alert', kind: 'SOMETHING_NEW' })).not.toThrow();
   expect(handlers.onAlert).not.toHaveBeenCalled();
+});
+
+test('handshakeCarriesTraceparent', async () => {
+  const { ws } = setup({ random: Math.random });
+  const first = ws().options?.headers?.traceparent;
+  expect(first).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+  expect(first).not.toMatch(/^00-0{32}-/);
+  ws().drop(); // a reconnect is a new handshake with a new trace
+  jest.runOnlyPendingTimers();
+  const second = ws().options?.headers?.traceparent;
+  expect(FakeWebSocket.instances).toHaveLength(2);
+  expect(second).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+  expect(second).not.toBe(first);
+});
+
+test('an all-zero random still gives a valid traceparent', () => {
+  expect(newTraceparent(() => 0)).toMatch(/^00-0{31}1-0{15}1-01$/);
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { fetchMe, fetchPlayerRanks, type Rank } from '../api';
-import { TEAM_COLOURS } from '../teams';
+import { formatPoints, TEAM_COLOURS } from '../teams';
 import { fmtDate, fmtDateTime } from '../notice';
 import type { Player, Sanction } from '../types';
 
@@ -26,10 +26,10 @@ function Section<T>({ title, load, retry, children }: {
   return (
     <View style={styles.section}>
       <Text style={styles.title}>{title}</Text>
-      {load.state === 'loading' && <Text>Loading</Text>}
+      {load.state === 'loading' && <Text>{`Loading ${title.toLowerCase()}…`}</Text>}
       {load.state === 'error' && (
         <>
-          <Text>Could not load.</Text>
+          <Text>Could not reach the server. Check your connection, then retry.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
@@ -78,7 +78,7 @@ export function ProfileScreen({ player, sanctionsKey = 0 }: { player: Player; sa
       <Section title="Season" load={season} retry={runSeason}>
         {(rows) => {
           const mine = rows.find((r) => r.id === id);
-          return mine ? <Text>{`Rank ${mine.rank}  Score ${mine.score}`}</Text> : <Text>Not ranked yet</Text>;
+          return mine ? <Text>{`Rank ${mine.rank}  Score ${formatPoints(mine.score)}`}</Text> : <Text>Not ranked yet</Text>;
         }}
       </Section>
       <Section title="Sanctions and warnings" load={you} retry={runYou}>

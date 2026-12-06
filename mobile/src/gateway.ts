@@ -11,6 +11,16 @@ export type GatewayDeps = {
   addNetworkListener?: (cb: (state: { isConnected?: boolean }) => void) => { remove(): void };
 };
 
+/** W3C trace context for one handshake (design §3.13): version 00, random trace and span IDs, sampled. */
+export function newTraceparent(random: () => number = Math.random): string {
+  const hex = (n: number) => {
+    let s = '';
+    while (s.length < n) s += Math.floor(random() * 16).toString(16);
+    return /^0+$/.test(s) ? s.slice(0, -1) + '1' : s; // an all-zero ID is invalid
+  };
+  return `00-${hex(32)}-${hex(16)}-01`;
+}
+
 export const RECONNECT_MIN_S = 1;
 export const RECONNECT_CAP_S = 30;
 
@@ -35,7 +45,9 @@ export function connectGateway(
   let dropCurrent = () => {};
 
   function open() {
-    const socket = new WebSocketImpl(url);
+    // React Native's WebSocket takes handshake headers as its third argument; the gateway continues this trace
+    const RNWebSocket = WebSocketImpl as unknown as new (url: string, protocols: null, options: { headers: Record<string, string> }) => WebSocket;
+    const socket = new RNWebSocket(url, null, { headers: { traceparent: newTraceparent(random) } });
     ws = socket;
     let lost = false;
     const lose = () => {

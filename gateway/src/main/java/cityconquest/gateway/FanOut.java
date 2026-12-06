@@ -19,7 +19,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * The gateway's way back to the phones (design §3.2, §3.5): {@code hex.progress.v1} (group cc-gateway-fanout) goes to
  * every socket that follows the hex; from {@code game.events.v1} (group cc-gateway-notify) HexCaptured goes to the
- * hex's followers, PlayerSanctioned warns the player and raises the sanction version, PlayerJoined sets the team.
+ * hex's followers, PlayerSanctioned warns the player and raises the sanction version, PlayerJoined sets the team,
+ * CaptureReverted alerts the sockets whose cell is the hex or one of its 6 neighbours.
  * <p>
  * Every gateway instance needs every hex, so each follower reads all partitions from the end (manual assignment, no
  * rebalancing); the group id only shows the lag in Redpanda Console. A record it cannot read goes to
@@ -91,6 +92,15 @@ final class FanOut implements AutoCloseable {
                     if (state.holder() instanceof PlayConnection c) c.push("alert:sanction", shared.frames().sanctionAlert(n));
                 }
                 case "PlayerJoined" -> shared.players().of(player(n)).joined(n.path("teamId").asString(null));
+                case "CaptureReverted" -> {
+                    String h3 = n.path("h3").asString("");
+                    String frame = shared.frames().captureRevertedAlert(n, shared.geo());
+                    // followers of the hex, narrowed to the hex and its 6 neighbours when the fan-out ring is wider
+                    java.util.Set<String> near = java.util.Set.copyOf(shared.geo().disk(h3, 1));
+                    for (PlayConnection c : shared.subscriptions().of(h3)) {
+                        if (near.contains(c.cell())) c.push("r:" + h3, frame);
+                    }
+                }
                 default -> { } // the other game events are not for the phones yet
             }
         } catch (PlayFrames.Malformed | JacksonException e) {

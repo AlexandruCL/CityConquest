@@ -65,7 +65,11 @@ class McpTools {
             case "get_hex_dominance" -> json.createObjectNode().set("hexes", clients.query(caller,
                     "/v1/stats/dominance?from={from}&to={to}&region={region}&limit=200",
                     date(args, "from"), date(args, "to"), args.path("region").asText("")));
-            case "get_known_false_positive_zones" -> clients.query(caller, "/v1/detector/false-positive-zones");
+            case "get_known_false_positive_zones" -> {
+                JsonNode zones = clients.query(caller, "/v1/detector/false-positive-zones");
+                clients.detectorOverrides().ifPresent(o -> ((tools.jackson.databind.node.ObjectNode) zones).set("detectorOverrides", o));
+                yield zones;
+            }
             case "list_proposals" -> {
                 int days = args.path("sinceDays").asInt(-1);
                 if (days < 1 || days > 90) throw new IllegalArgumentException("sinceDays must be in [1,90]");

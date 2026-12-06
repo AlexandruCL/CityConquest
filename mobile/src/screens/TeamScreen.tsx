@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { fetchDominance, fetchTeamRanks, type Dominance, type Rank } from '../api';
 import { alertText, hexTail, type Alert } from '../alerts';
-import { TEAM_COLOURS } from '../teams';
+import { formatPoints, TEAM_COLOURS } from '../teams';
 import type { Player, TeamId } from '../types';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
@@ -38,10 +38,10 @@ function Section<T>({ title, load, retry, children }: {
   return (
     <View style={styles.section}>
       <Text style={styles.title}>{title}</Text>
-      {load.state === 'loading' && <Text>Loading</Text>}
+      {load.state === 'loading' && <Text>{`Loading ${title.toLowerCase()}…`}</Text>}
       {load.state === 'error' && (
         <>
-          <Text>Could not load.</Text>
+          <Text>Could not reach the server. Check your connection, then retry.</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
@@ -74,14 +74,14 @@ export function TeamScreen({ player, alerts }: { player: Player; alerts: Alert[]
       <Section title="Points" load={points} retry={runPoints}>
         {(rows) =>
           rows.length === 0 ? (
-            <Text>No points yet</Text>
+            <Text>No points yet. Your team scores for every hex it holds.</Text>
           ) : (
             [...rows].sort((a, b) => a.rank - b.rank).map((r) => (
               <Text
                 key={r.id}
                 style={[{ color: TEAM_COLOURS[r.id as TeamId] }, r.id === player.teamId && styles.mine]}
               >
-                {r.id} {r.score}
+                {r.id} {formatPoints(r.score)}
               </Text>
             ))
           )
@@ -91,7 +91,7 @@ export function TeamScreen({ player, alerts }: { player: Player; alerts: Alert[]
         {(rows) => {
           const t = topHexes(rows, player.teamId);
           return t.length === 0 ? (
-            <Text>No hexes held yet</Text>
+            <Text>No hexes held this week. Walk into a hex to start capturing it.</Text>
           ) : (
             t.map((h) => <Text key={h.h3}>{`…${hexTail(h.h3)}  ${h.pct}%`}</Text>)
           );

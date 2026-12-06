@@ -40,7 +40,7 @@ public final class Detector {
     /** One SuspicionRaised; {@link SuspicionJson} writes it. */
     public record Suspicion(String caseId, String playerId, List<String> ruleHits, List<String> evidenceIds,
                             double modelScore, Instant occurredAt, String day, String featureSummary,
-                            Features features, long aggregateVersion, String zone) {}
+                            Features features, long aggregateVersion, String zone, List<String> hexes) {}
 
     /** The window's features, as W4 shows them next to the case. */
     public record Features(int positions, double distanceM, double maxSpeedKmh, double maxAccelMs2, double maxJumpM,
@@ -48,6 +48,7 @@ public final class Detector {
                            Double stepsPerMetre, Double speedGapKmh, int teleports) {}
 
     static final int MAX_EVIDENCE = 200;
+    static final int MAX_HEXES = 30;
 
     private final Rules rules;
     private final Zones zones;
@@ -90,6 +91,7 @@ public final class Detector {
         if (p.mockFlag()) m.mock++;
 
         Rules r = rulesAt(p);
+        PlayerWindow.Fix before = w.last; // a teleport's first evidence is this fix
         Map<String, List<String>> hits = new LinkedHashMap<>();
         if (p.accuracyM() > r.accuracyGateM()) {
             m.lowAccuracy++;
@@ -113,7 +115,7 @@ public final class Detector {
         if (recentM >= r.stepsMinDistanceM() && recentSteps * r.stepLengthM() < r.stepsShare() * recentM) {
             hits.put(STEPS, List.of(p.evidenceId()));
         }
-        return hits.isEmpty() ? null : record(w, p, hits);
+        return hits.isEmpty() ? null : record(w, p, hits, before);
     }
 
     /** A good fix after another: distance, speed, acceleration, jumps. False when the fix is a glitch to skip. */
@@ -158,7 +160,7 @@ public final class Detector {
     }
 
     /** Adds the hits to today's case; a SuspicionRaised when one of them is new. */
-    private Suspicion record(PlayerWindow w, Position p, Map<String, List<String>> hits) {
+    private Suspicion record(PlayerWindow w, Position p, Map<String, List<String>> hits, PlayerWindow.Fix before) {
         Instant at = Instant.ofEpochMilli(p.atMs());
         String day = at.atZone(ZoneOffset.UTC).toLocalDate().toString();
         if (w.kase == null || !w.kase.day.equals(day)) {
@@ -176,7 +178,16 @@ public final class Detector {
                 news = true;
             }
             for (String id : hit.getValue()) {
-                if (c.evidenceIds.size() < MAX_EVIDENCE && !c.evidenceIds.contains(id)) c.evidenceIds.add(id);
+                if (c.evidenceIds.size() < MAX_EVIDENCE && !c.evidenceIds.contains(id)) {
+                    c.evidenceIds.add(id);
+                    String cell = id.equals(p.evidenceId()) ? p.h3()
+                            : before != null && id.equals("pos_" + p.playerId() + "_" + before.seq) ? before.h3 : null;
+                    if (cell != null) {
+                        c.hexes.remove(cell);
+                        c.hexes.addFirst(cell);
+                        if (c.hexes.size() > MAX_HEXES) c.hexes.removeLast();
+                    }
+                }
             }
         }
         if (!news) return null;
@@ -188,7 +199,7 @@ public final class Detector {
         c.zone = at0 != null ? zones.of(at0.lat, at0.lon, moving) : zones.of(p.lat(), p.lon(), moving);
         Features f = features(w);
         return new Suspicion(c.caseId, p.playerId(), List.copyOf(c.ruleHits), List.copyOf(c.evidenceIds),
-                score(c.ruleHits, f), at, day, summary(c.ruleHits, f), f, c.version, c.zone);
+                score(c.ruleHits, f), at, day, summary(c.ruleHits, f), f, c.version, c.zone, List.copyOf(c.hexes));
     }
 
     /** 1 − Π(1 − weight) over the hits, and a reported speed far below the measured one as one more weight of 0.5. */
