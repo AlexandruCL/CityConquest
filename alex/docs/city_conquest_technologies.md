@@ -101,6 +101,13 @@ Each entry says what the tool is in general, then what it does in this project a
 | AsyncAPI | The same idea for message-based APIs | `contracts/asyncapi/play.yaml` describes the `/play` WebSocket; `arena-query.yaml` describes the topics the read side consumes |
 | JSON Schema and fixtures | Machine-checkable message shapes, and sample messages | `contracts/schemas/` and `contracts/fixtures/` (one folder per topic). `make replay-fixtures` publishes the fixtures so a service can be tested before its producer exists |
 
+## Added in Week 4
+
+| Technology | What it is | What it does here |
+|---|---|---|
+| Spring for Apache Kafka | Spring's Kafka client: listeners and templates | The agent's live capture-hold trigger reads `fairplay.signals.v1` (group `cc-agent-trigger`) |
+| Cloudflare quick tunnels (`cloudflared`) | Gives a local port a public `https://…trycloudflare.com` address, without an account | Lets the phones on mobile data reach the ledger, gateway and query service on the demo laptop (`alex/demo/phone-setup.md`) |
+
 ## Testing
 
 | Technology | What it is | What it does here |
