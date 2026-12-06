@@ -15,16 +15,18 @@ replay-fixtures:
 # design 3.13: make up-bots N=500. Bots join their team through the ledger, then send positions until
 # `make down-bots`. Straight to Kafka by default; BOTS_SINK=ws uses /play. BOTS_SCENARIO=night is the seeded night
 # (design 3.10, N of at least 85). The ground-truth labels go to bots/labels/labels.csv; make load-labels puts them
-# into readdb for detector_quality (arena-query must have started once).
+# into readdb for detector_quality (arena-query must have started once). BOTS_ARGS adds bot-swarm options, e.g.
+# BOTS_ARGS="--chaos v2" (10% duplicates, 60 s replays, a poison message a minute).
 N ?= 500
 BOTS_SINK ?= kafka
 BOTS_SCENARIO ?= walk
 LABELS ?= bots/labels/labels.csv
+BOTS_ARGS ?=
 .PHONY: up-bots down-bots load-labels load-zones
 up-bots:
 	[ -f .env ] || cp .env.example .env
 	docker compose --profile w3 up -d --build --wait
-	docker compose --profile bots run -d --build --name cc-bot-swarm bot-swarm --bots $(N) --sink $(BOTS_SINK) --scenario $(BOTS_SCENARIO) --team all --duration-s 0
+	docker compose --profile bots run -d --build --name cc-bot-swarm bot-swarm --bots $(N) --sink $(BOTS_SINK) --scenario $(BOTS_SCENARIO) --team all --duration-s 0 $(BOTS_ARGS)
 
 down-bots:
 	docker rm -f cc-bot-swarm
