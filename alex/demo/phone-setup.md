@@ -21,30 +21,19 @@ A campus network that isolates clients from each other blocks this route: use ro
 ## Route 2: mobile data
 
 1. Start the stack as usual (`make up` and the profiles); the ports stay on 127.0.0.1.
-2. Open three quick tunnels, one terminal each, and copy the `https://<name>.trycloudflare.com` address each one prints:
-   ```
-   cloudflared tunnel --url http://localhost:8081
-   cloudflared tunnel --url http://localhost:8082
-   cloudflared tunnel --url http://localhost:8085
-   ```
-3. Write `mobile/.env.demo` with those addresses (the gateway's as `wss://`):
-   ```
-   EXPO_PUBLIC_GATEWAY_WS_URL=wss://<gateway tunnel>/play
-   EXPO_PUBLIC_QUERY_URL=https://<query tunnel>
-   EXPO_PUBLIC_LEDGER_URL=https://<ledger tunnel>
-   ```
-4. Check from outside the Wi-Fi (a phone on mobile data, browser): `https://<ledger tunnel>/actuator/health` answers `{"status":"UP"...}`.
-5. Build the APK only now (below): quick-tunnel addresses change at every start, so an APK built before the tunnels points nowhere.
-6. iPhone: open question for Alex. Expo Go loads the app from the laptop's Metro server, so on mobile data the iPhone also needs Metro reachable: a fourth quick tunnel to Metro's port, or Expo's own `--tunnel` (it installs `@expo/ngrok`, not approved). Until that is decided, the iPhone joins on Wi-Fi (route 1) and only the Android phone uses mobile data.
+2. `sh alex/demo/tunnels.sh` opens four Cloudflare quick tunnels (ledger 8081, gateway 8082, query 8085, Expo's Metro server 8088), writes their addresses into `mobile/.env.demo` (the gateway's as `wss://`) and prints them with the commands below. cloudflared also prints each address itself, in a box: "Your quick Tunnel has been created! Visit it at …: https://<four-words>.trycloudflare.com"; the script keeps those logs in `/tmp/cc-tunnels/`.
+3. Check from outside the Wi-Fi (a phone on mobile data, browser): `https://<ledger tunnel>/actuator/health` answers `{"status":"UP"...}`.
+4. Build the APK only now (below): quick-tunnel addresses change at every start, so an APK built before the tunnels points nowhere.
+5. iPhone: in a second window, `cd mobile`, load `.env.demo` into the shell (`set -a; . ./.env.demo; set +a`), then `EXPO_PACKAGER_PROXY_URL=<metro tunnel> npx expo start --port 8088`. The variable makes Metro hand Expo Go the tunnel's address. Scan the QR code in Expo Go; if it does not open, type `exps://<metro tunnel without https://>`. Checked on the laptop: the manifest and the 5.9 MB bundle come through the tunnel; an iPhone opening it is Alex's check.
 
 ## The Android release APK
 
-`mobile/android/` is generated (gitignored). In a fresh checkout, generate it once with `npx expo prebuild --platform android`; the release build is signed with the debug keystore, which is enough to install it from a file.
+`mobile/android/` is generated (gitignored). Build from `D:\CityConquest`: a longer path such as a worktree's breaks the native build ("Filename longer than 260 characters"). In a fresh checkout, generate it once with `npx expo prebuild --platform android`; the release build is signed with the debug keystore, which is enough to install it from a file.
 
 ```
 cd mobile
 set -a; . ./.env.demo; set +a
-cd android && ./gradlew assembleRelease
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
 The APK is `mobile/android/app/build/outputs/apk/release/app-release.apk`. Copy it to the phone (USB, `adb install -r app-release.apk`, or any file transfer) and install it; Android asks to allow installs from that source once. The APK stays out of git (`mobile/android/` is ignored).
