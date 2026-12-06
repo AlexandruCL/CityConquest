@@ -1,0 +1,12 @@
+{
+  "type": "ProposalApplied",
+  "eventId": "5f3c8d4e-a069-4b12-83d4-e5f60718293a",
+  "aggregateId": "prop_8d2e3f4a-5b6c-4d7e-9f8a-0b1c2d3e4f5a",
+  "aggregateVersion": 3,
+  "proposalId": "prop_8d2e3f4a-5b6c-4d7e-9f8a-0b1c2d3e4f5a",
+  "proposalType": "HEX_MASK",
+  "status": "APPLIED",
+  "outcome": { "maskedHexes": ["891ec2a1d23ffff", "891ec2a1d27ffff"], "reason": "TRANSIT" },
+  "occurredAt": "2026-12-10T09:02:00.000Z",
+  "ledgerTs": "2026-12-10T09:02:00.010Z"
+}

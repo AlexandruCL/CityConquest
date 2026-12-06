@@ -1,0 +1,19 @@
+{
+  "type": "ProposalCreated",
+  "eventId": "3d1a6b2c-8e47-4f90-a1b2-c3d4e5f60718",
+  "aggregateId": "prop_7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "aggregateVersion": 1,
+  "proposalId": "prop_7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "proposalType": "DETECTOR_RULE",
+  "status": "PENDING",
+  "dedupeKey": "rule:TELEPORT:accuracyGateM:old_town:2026-12-10",
+  "rule": "TELEPORT",
+  "parameter": "accuracyGateM",
+  "newValue": 40.0,
+  "zone": "old_town",
+  "caseIds": ["case_20261210_night_0031"],
+  "rationale": "Multipath in the old town; the default gate, as a replay sample",
+  "agentRunId": "run_7f3a91",
+  "occurredAt": "2026-12-10T04:02:00.000Z",
+  "ledgerTs": "2026-12-10T04:02:00.010Z"
+}

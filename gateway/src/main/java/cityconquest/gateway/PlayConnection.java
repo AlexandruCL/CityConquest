@@ -46,7 +46,7 @@ final class PlayConnection {
     private String playerId;
     private String sessionId;
     private PlayerState player;
-    private String cell;
+    private volatile String cell; // read by the fan-out threads for CAPTURE_REVERTED
     private volatile boolean closed;
     // the socket's trace (design §3.13): the handshake's traceparent if the client sent one, else a new one
     private final String trace;
@@ -250,5 +250,10 @@ final class PlayConnection {
             }
         }
         return null;
+    }
+
+    /** The socket's cell after hysteresis, or null before its first position. */
+    String cell() {
+        return cell;
     }
 }

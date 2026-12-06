@@ -1,8 +1,8 @@
-# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1), the three proposal endpoints (Week 2) and GET /internal/hexes/{h3} (Week 3); matches start and stop are planned.
+# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1), the three proposal endpoints (Week 2), GET /internal/hexes/{h3} (Week 3), the DETECTOR_RULE, HEX_MASK and HEX_WEIGHT proposal types and match start and stop (Week 4).
 openapi: 3.1.0
 info:
   title: game-ledger API
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: HTTP surface of game-ledger. Errors are application/problem+json (RFC 9457).
 servers:
   - url: http://localhost:8081
@@ -11,8 +11,8 @@ tags:
   - name: proposals
   - name: internal
     description: Calls between services; not for players.
-  - name: planned
-    description: Listed from design section 3.8, not built yet, no schemas.
+  - name: matches
+    description: Match control (ADMIN). Record only; points and captures do not depend on a match.
 security:
   - devBearer: []
   - oidc: []
@@ -87,27 +87,82 @@ paths:
                 $ref: '#/components/schemas/Problem'
   /v1/matches/{id}/start:
     post:
-      tags: [planned]
+      tags: [matches]
+      operationId: startMatch
       summary: Start a match.
+      description: >-
+        Needs ROLE_ADMIN (403 otherwise). Stores the match RUNNING and publishes MatchStarted on game.events.v1
+        (key = match id, aggregateVersion 1, fields matchId, occurredAt, by). A match id is used once, and at most one
+        match runs at a time. No request body.
+      security:
+        - devBearer: []
+        - oidc: []
       parameters:
         - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/MatchId'
+      responses:
+        '200':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Match'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          description: Another match is running, or this match id was used before. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/matches/{id}/stop:
     post:
-      tags: [planned]
-      summary: Stop a match.
+      tags: [matches]
+      operationId: stopMatch
+      summary: Stop a running match.
+      description: >-
+        Needs ROLE_ADMIN (403 otherwise). Stores the match STOPPED and publishes MatchStopped on game.events.v1
+        (aggregateVersion 2, fields matchId, occurredAt, by, startedAt). No request body.
+      security:
+        - devBearer: []
+        - oidc: []
       parameters:
         - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/MatchId'
+      responses:
+        '200':
+          description: Stopped.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Match'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          description: The match is not running (unknown or stopped already). Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/proposals:
     post:
       tags: [proposals]
       operationId: createProposal
-      summary: Create a proposal (SANCTION, CASE_DISMISSAL or CAPTURE_HOLD).
+      summary: Create a proposal (SANCTION, CASE_DISMISSAL, CAPTURE_HOLD, DETECTOR_RULE, HEX_MASK or HEX_WEIGHT).
       description: >-
-        Needs SCOPE_mcp:propose (403 otherwise). SANCTION and CASE_DISMISSAL are stored PENDING (201) and wait for a
+        Needs SCOPE_mcp:propose (403 otherwise). Every type but CAPTURE_HOLD is stored PENDING (201) and waits for a
         moderator. CAPTURE_HOLD is applied at once (201, status APPLIED, decided by ledger:auto). A dedupeKey that
         exists already gives 200 with the stored proposal's current status and duplicateOf = its proposalId; nothing
         is stored or emitted, and the one-hold-per-hour check is skipped. A body that fails validation is 400 even
-        if its dedupeKey exists. Validation: type is one of the three; dedupeKey matches [A-Za-z0-9._:@#-]{1,200};
+        if its dedupeKey exists. Validation: type is one of the six; dedupeKey matches [A-Za-z0-9._:@#-]{1,200};
         Idempotency-Key, when sent, equals dedupeKey; rationale is at most 2000 characters (required and not blank
         for SANCTION and CASE_DISMISSAL); every playerIds entry and the CAPTURE_HOLD playerId is an existing player.
       security:
@@ -159,7 +214,9 @@ paths:
       description: >-
         Needs ROLE_MODERATOR or ROLE_ADMIN (403 otherwise). One transaction: PENDING to APPROVED to APPLIED. A
         SANCTION raises each player's sanctionVersion and stores one sanction per player; a CASE_DISMISSAL only
-        changes the status. No request body.
+        changes the status; a DETECTOR_RULE puts rule, parameter, newValue and zone in the ProposalApplied outcome
+        (fairplay-detector applies it); a HEX_MASK masks its hexes (HexMasked, HexOwner); a HEX_WEIGHT sets their
+        weight until its instant (HexWeightChanged, HexOwner). No request body.
       security:
         - devBearer: []
         - oidc: []
@@ -180,7 +237,13 @@ paths:
         '404':
           $ref: '#/components/responses/Problem404Proposal'
         '409':
-          $ref: '#/components/responses/Problem409Decided'
+          description: >-
+            The proposal is not PENDING any more (the detail names its status), or a HEX_WEIGHT whose until has passed
+            since it was created cannot be applied. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/proposals/{id}/reject:
     post:
       tags: [proposals]
@@ -286,6 +349,13 @@ components:
       description: The steward agent's run id (run_<id>). Stored with the proposal and copied into ProposalCreated; not validated.
       schema:
         type: string
+    MatchId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{1,180}$'
     ProposalId:
       name: id
       in: path
@@ -429,12 +499,18 @@ components:
         - $ref: '#/components/schemas/SanctionProposalRequest'
         - $ref: '#/components/schemas/CaseDismissalProposalRequest'
         - $ref: '#/components/schemas/CaptureHoldProposalRequest'
+        - $ref: '#/components/schemas/DetectorRuleProposalRequest'
+        - $ref: '#/components/schemas/HexMaskProposalRequest'
+        - $ref: '#/components/schemas/HexWeightProposalRequest'
       discriminator:
         propertyName: type
         mapping:
           SANCTION: '#/components/schemas/SanctionProposalRequest'
           CASE_DISMISSAL: '#/components/schemas/CaseDismissalProposalRequest'
           CAPTURE_HOLD: '#/components/schemas/CaptureHoldProposalRequest'
+          DETECTOR_RULE: '#/components/schemas/DetectorRuleProposalRequest'
+          HEX_MASK: '#/components/schemas/HexMaskProposalRequest'
+          HEX_WEIGHT: '#/components/schemas/HexWeightProposalRequest'
     SanctionProposalRequest:
       type: object
       required: [type, dedupeKey, playerIds, level, caseIds, rationale]
@@ -516,6 +592,118 @@ components:
           type: string
           description: Optional; stored as empty text when absent.
           maxLength: 2000
+    CaseIds:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items:
+        type: string
+        pattern: '\S'
+    Hexes:
+      type: array
+      description: H3 cells of resolution 6 or finer; repeats collapse.
+      minItems: 1
+      maxItems: 30
+      items:
+        type: string
+        pattern: '^[0-9a-f]{15}$'
+    OptionalRationale:
+      type: string
+      description: Optional; stored as empty text when absent.
+      maxLength: 2000
+    DetectorRuleProposalRequest:
+      type: object
+      description: On apply, rule, parameter, newValue and zone go into the ProposalApplied outcome.
+      required: [type, dedupeKey, rule, parameter, newValue, caseIds]
+      properties:
+        type:
+          type: string
+          const: DETECTOR_RULE
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        rule:
+          type: string
+          enum: [TELEPORT, SPEED, MOCK_FLAG, ACCURACY, STEPS]
+        parameter:
+          type: string
+          description: A parameter of the rule (fairplay/README.md); arena-mcp checks the bounds.
+          pattern: '^[A-Za-z0-9_]{1,64}$'
+        newValue:
+          type: number
+          exclusiveMinimum: 0
+        zone:
+          type: [string, 'null']
+          description: null for every zone.
+          pattern: '^[A-Za-z0-9_]{1,64}$'
+        caseIds:
+          $ref: '#/components/schemas/CaseIds'
+        rationale:
+          $ref: '#/components/schemas/OptionalRationale'
+    HexMaskProposalRequest:
+      type: object
+      description: On apply, the hexes are masked (HexService.setMasked).
+      required: [type, dedupeKey, hexes, reason, caseIds]
+      properties:
+        type:
+          type: string
+          const: HEX_MASK
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        hexes:
+          $ref: '#/components/schemas/Hexes'
+        reason:
+          type: string
+          enum: [TRANSIT, UNSAFE, PRIVATE]
+        caseIds:
+          $ref: '#/components/schemas/CaseIds'
+        rationale:
+          $ref: '#/components/schemas/OptionalRationale'
+    HexWeightProposalRequest:
+      type: object
+      description: On apply, the hexes get the weight until the instant (HexService.setWeight).
+      required: [type, dedupeKey, hexes, weight, until, evidence]
+      properties:
+        type:
+          type: string
+          const: HEX_WEIGHT
+        dedupeKey:
+          $ref: '#/components/schemas/DedupeKey'
+        hexes:
+          $ref: '#/components/schemas/Hexes'
+        weight:
+          type: number
+          description: 0.25 to 3, at most 2 decimal places.
+          minimum: 0.25
+          maximum: 3
+        until:
+          type: string
+          format: date-time
+          description: A future UTC instant.
+        evidence:
+          type: array
+          description: Case ids or the hexes themselves.
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: '\S'
+        rationale:
+          $ref: '#/components/schemas/OptionalRationale'
+    Match:
+      type: object
+      required: [matchId, status, startedAt, stoppedAt]
+      properties:
+        matchId:
+          type: string
+        status:
+          type: string
+          enum: [RUNNING, STOPPED]
+        startedAt:
+          type: string
+          format: date-time
+        stoppedAt:
+          type: [string, 'null']
+          format: date-time
     ProposalAnswer:
       type: object
       required: [proposalId, status, dedupeKey, duplicateOf]

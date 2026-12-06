@@ -12,7 +12,13 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code serverTs} is the time it trusts (design §3.4); {@code steps} is the pedometer count since the previous position.
  */
 public record Position(String playerId, long deviceSeq, double lat, double lon, double accuracyM, double speedKmh,
-                       long steps, boolean mockFlag, long atMs) {
+                       long steps, boolean mockFlag, long atMs, String h3) {
+
+    /** A position without its cell; the case then gets no hex from it. */
+    public Position(String playerId, long deviceSeq, double lat, double lon, double accuracyM, double speedKmh,
+                    long steps, boolean mockFlag, long atMs) {
+        this(playerId, deviceSeq, lat, lon, accuracyM, speedKmh, steps, mockFlag, atMs, null);
+    }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -48,7 +54,9 @@ public record Position(String playerId, long deviceSeq, double lat, double lon, 
         } catch (DateTimeParseException e) {
             throw new Malformed("serverTs is not a timestamp");
         }
-        return new Position(player, seq.asLong(), lat, lon, accuracy, speed, steps.asLong(), mock.booleanValue(), at);
+        // h3 is the position's res-9 cell; one that is missing or malformed only leaves the case without that hex
+        String h3 = n.path("h3").isString() && n.path("h3").stringValue().matches("[0-9a-f]{15}") ? n.path("h3").stringValue() : null;
+        return new Position(player, seq.asLong(), lat, lon, accuracy, speed, steps.asLong(), mock.booleanValue(), at, h3);
     }
 
     /** The serverTs of a record, or -1 when it has none: the topology's timestamp extractor. */

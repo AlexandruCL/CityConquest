@@ -81,6 +81,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/v1/proposals").hasAuthority("SCOPE_mcp:propose")
                         .requestMatchers(HttpMethod.POST, "/v1/proposals/*/approve", "/v1/proposals/*/reject")
                         .hasAnyRole("MODERATOR", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/v1/matches/*/start", "/v1/matches/*/stop").hasRole("ADMIN")
                         .anyRequest().authenticated());
 
         if (dev) {

@@ -177,6 +177,46 @@ class DetectorTopologyTest {
         assertThat(signals.readValuesToList()).hasSize(1);
     }
 
+    static String ping(String player, long seq, double lat, boolean mock, String h3, String serverTs) {
+        return ping(player, seq, lat, 21.30, mock, serverTs).replace("891e1928ecfffff", h3);
+    }
+
+    static String cell(long seq) {
+        return String.format("891e1928%07x", seq);
+    }
+
+    @Test
+    void caseCarriesTheHexesOfItsEvidence() {
+        pings.pipeInput("pl_h", ping("pl_h", 1, 45.81, false, cell(1), "2026-12-09T03:00:00.000Z"));
+        pings.pipeInput("pl_h", ping("pl_h", 2, 45.86, false, cell(2), "2026-12-09T03:00:02.000Z"));
+        JsonNode teleport = JSON.readTree(signals.readValue());
+        assertThat(teleport.get("hexes").toString()).isEqualTo("[\"" + cell(2) + "\",\"" + cell(1) + "\"]");
+
+        for (int seq = 3; seq <= 5; seq++) { // three mock positions add MOCK_FLAG; the third one is new evidence
+            pings.pipeInput("pl_h", ping("pl_h", seq, seq % 2 == 0 ? 45.86 : 45.81, true, cell(seq % 2 == 0 ? 2 : 1),
+                    java.time.Instant.parse("2026-12-09T03:00:00Z").plusSeconds(2L * seq).toString()));
+        }
+        JsonNode both = JSON.readTree(signals.readValuesToList().getLast());
+        assertThat(both.get("ruleHits").toString()).contains("MOCK_FLAG");
+        // distinct cells, the most recent evidence first
+        assertThat(both.get("hexes").toString()).isEqualTo("[\"" + cell(1) + "\",\"" + cell(2) + "\"]");
+    }
+
+    @Test
+    void hexesAreCappedAtThirty() {
+        for (int seq = 1; seq <= 43; seq++) { // a teleport on every ping, each in its own cell; mock from 41 on
+            String at = java.time.Instant.parse("2026-12-09T03:00:00Z").plusSeconds(2L * seq).toString();
+            pings.pipeInput("pl_cap", ping("pl_cap", seq, seq % 2 == 0 ? 45.86 : 45.81, seq > 40, cell(seq), at));
+        }
+        JsonNode last = JSON.readTree(signals.readValuesToList().getLast());
+        assertThat(last.get("ruleHits").toString()).contains("MOCK_FLAG");
+        List<String> hexes = new ArrayList<>();
+        last.get("hexes").forEach(h -> hexes.add(h.stringValue()));
+        List<String> expected = new ArrayList<>();
+        for (int seq = 43; seq > 13; seq--) expected.add(cell(seq));
+        assertThat(hexes).hasSize(30).isEqualTo(expected);
+    }
+
     @Test
     void suspicionRaisedCarriesTheTraceOfThePing() {
         var in = new org.apache.kafka.common.header.internals.RecordHeaders();
