@@ -14,6 +14,9 @@ spring:
     url: ${GAMEDB_URL}
     username: ${GAMEDB_USER}
     password: ${GAMEDB_PASSWORD}
+    hikari:
+      maximum-pool-size: 24
+      minimum-idle: 5
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP}
     consumer:
@@ -48,3 +51,8 @@ ledger:
     jwk-set-uri: ${OIDC_JWK_SET_URI:}
   points:
     enabled: ${POINTS_ENABLED:true}
+  http:
+    max-concurrent: ${HTTP_MAX_CONCURRENT:8}
+    max-wait-ms: 4000
+  housekeeping:
+    enabled: ${HOUSEKEEPING_ENABLED:true}
