@@ -53,3 +53,5 @@ The team freezes v1 at the workshop. After the freeze, a change goes through a P
 - `dedupeKey` pattern (W4 asks W1): settled on W3 D1. The pattern is now `[A-Za-z0-9._:@#-]{1,200}` (the `Idempotency-Key` header too), in the follow-up PR to #31, so arena-mcp's rewrite of `@` to `.` and `#` to `-` can go
 - OpenAPI for every HTTP service (W4 asks W2 and W1): the design lists fairplay and the gateway's REST part, which have no file; `ledger.yaml` has `planned` operations without `responses`
 - Hex weight (W4 asks W1): settled by Ionut on W3 D1. The ledger follows the design (decimal 0.25 to 3 with `until`, points decimal), in the follow-up PR to #31; `propose_hex_weight` (0.5, `until`) fits as is
+
+- Week 4 (Alex builds, `alex/week_4/week_4_prompt.md`): the ledger proposal types `DETECTOR_RULE`, `HEX_MASK`, `HEX_WEIGHT` and match start and stop (WK4-14); `hexes` on `SuspicionRaised` and `alert` `CAPTURE_REVERTED` (WK4-15); `arena-mcp` drops the `dedupeKey` rewrite (WK4-1.b); `detectorOverrides` on `get_known_false_positive_zones` (WK4-8.c); `GET /v1/stats/recap` in `query.yaml` 0.3.0 (WK4-5); `trigger` on the agent's `Run` in `agent.yaml` 0.4.0-draft (WK4-2)

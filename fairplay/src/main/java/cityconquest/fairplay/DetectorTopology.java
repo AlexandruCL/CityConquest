@@ -91,6 +91,7 @@ public final class DetectorTopology {
         n.set("features", JSON.valueToTree(s.features()));
         n.put("aggregateVersion", s.aggregateVersion());
         if (s.zone() != null) n.put("zone", s.zone());
+        if (!s.hexes().isEmpty()) s.hexes().forEach(n.putArray("hexes")::add);
         return JSON.writeValueAsString(n);
     }
 

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: presence-gateway /play
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     By W2 (Weeks 1-3); the team freezes it with the other contracts. The WebSocket phones and bots use to send positions and receive hex
     updates (contracts/play-draft.md). Message schemas are the JSON Schemas in contracts/schemas. Under AUTH=dev the
@@ -98,7 +98,9 @@ operations:
     action: send
     channel:
       $ref: '#/channels/play'
-    summary: From PlayerSanctioned on game.events.v1, to the sanctioned player's socket only.
+    summary: >-
+      kind SANCTIONED from PlayerSanctioned on game.events.v1, to the sanctioned player's socket only; kind
+      CAPTURE_REVERTED from CaptureReverted, to the sockets whose cell is the hex or one of its 6 neighbours (Week 4).
     messages:
       - $ref: '#/channels/play/messages/alert'
 components:

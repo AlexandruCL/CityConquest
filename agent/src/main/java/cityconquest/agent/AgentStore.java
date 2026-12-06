@@ -44,9 +44,9 @@ public class AgentStore {
         db.sql("DELETE FROM agent_lease WHERE name = 'steward' AND run_id = ?").param(runId).update();
     }
 
-    public void insertRun(String runId, String traceId, LocalDate day, boolean dryRun) {
-        db.sql("INSERT INTO agent_run(id, trace_id, day, dry_run, status, started_at) VALUES (?, ?, ?, ?, 'RUNNING', now())")
-                .params(runId, traceId, day, dryRun).update();
+    public void insertRun(String runId, String traceId, LocalDate day, boolean dryRun, String trigger) {
+        db.sql("INSERT INTO agent_run(id, trace_id, day, dry_run, status, started_at, trigger) VALUES (?, ?, ?, ?, 'RUNNING', now(), ?)")
+                .params(runId, traceId, day, dryRun, trigger).update();
     }
 
     public void finishRun(Run run) {
@@ -56,11 +56,11 @@ public class AgentStore {
 
     /** A run still RUNNING has no result yet; it is read from its columns. */
     public Optional<Run> findRun(String runId) {
-        return db.sql("SELECT id, trace_id, day, dry_run, status, case_count, summary, result FROM agent_run WHERE id = ?")
+        return db.sql("SELECT id, trace_id, day, dry_run, status, case_count, summary, result, trigger FROM agent_run WHERE id = ?")
                 .param(runId)
-                .query((rs, n) -> rs.getString("result") != null ? json.readValue(rs.getString("result"), Run.class)
+                .query((rs, n) -> rs.getString("result") != null ? json.readValue(rs.getString("result"), Run.class).withTrigger(rs.getString("trigger"))
                         : new Run(rs.getString("id"), rs.getString("trace_id"), rs.getString("status"), rs.getBoolean("dry_run"), rs.getString("day"),
-                                rs.getInt("case_count"), List.of(), List.of(), List.of(), List.of(), rs.getString("summary")))
+                                rs.getInt("case_count"), List.of(), List.of(), List.of(), List.of(), rs.getString("summary"), rs.getString("trigger")))
                 .optional();
     }
 

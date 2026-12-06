@@ -23,6 +23,14 @@ spring:
     password: ${READDB_PASSWORD:cc}
   flyway:
     locations: classpath:db/migration
+  # Only the capture-hold trigger reads Kafka; with agent.trigger.enabled false no consumer is made.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19092}
+    consumer:
+      # live only: a new group starts at the end, so old cases never get a hold
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
   ai:
     model:
       # No auto-configured model: ProviderChain builds one OpenAiChatModel per configured provider (agent.llm below).
@@ -60,6 +68,9 @@ management:
       exposure:
         include: health
 agent:
+  trigger:
+    # The live capture-hold trigger on fairplay.signals.v1 (group cc-agent-trigger).
+    enabled: ${AGENT_TRIGGER_ENABLED:false}
   # Total deadline of the four gather reads (design §3.10).
   gather-deadline: 20s
   # propose_hex_weight's until: the end of season S1 (ledger V4__week2.sql).
