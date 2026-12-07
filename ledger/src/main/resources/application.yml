@@ -1,5 +1,8 @@
 server:
   port: 8081
+  tomcat:
+    # Each open connection holds about 87 KB of buffers; 2,000 at once pushed the 450 MB container into swap.
+    max-connections: 500
 spring:
   application:
     name: game-ledger

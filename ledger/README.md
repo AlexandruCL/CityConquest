@@ -106,9 +106,11 @@ A `PENDING` proposal older than 7 days becomes `EXPIRED` (`ProposalExpired`).
 
 ## Limits
 
-`RequestLimitFilter` lets 8 requests run at once on `/v1/**` and `/internal/**`. The rest wait at most 4 s (`ledger.http.max-wait-ms`), then get 503 `application/problem+json` with `Retry-After: 1` and change nothing. Health checks never wait. The container has 450 MB (the JVM takes 70%), and the connection pool is 24.
+`RequestLimitFilter` lets 8 requests run at once on `/v1/**` and `/internal/**`. The rest wait at most 4 s (`ledger.http.max-wait-ms`), then get 503 `application/problem+json` with `Retry-After: 1` and change nothing. Health checks do not wait for a slot. Tomcat keeps at most 500 connections open (`server.tomcat.max-connections`); further clients wait to be accepted, health checks included. The container has 450 MB (the JVM takes 70%), and the connection pool is 24.
 
-Measured burst, 2,000 joins in the same second, with the heap a 450 MB container gives (about 330 MB): before the limit, 8 of 9 runs ended in `OutOfMemoryError`. After it, in 8 of 8 runs all 2,000 joined and all their events were published; the burst took 8 to 11 s, the last event came 16 to 19 s after the last join, and the live heap stayed at or below 261 MB. This was measured with `JoinBurstIT`'s setup (the built jar in one child JVM, PostgreSQL and Redpanda from Testcontainers), not yet with 2,000 bots on the compose stack.
+Measured burst, 2,000 joins in the same second, without the connection cap and with the heap a 450 MB container gives (about 330 MB): before the limit, 8 of 9 runs ended in `OutOfMemoryError`. After it, in 8 of 8 runs all 2,000 joined and all their events were published; the burst took 8 to 11 s, the last event came 16 to 19 s after the last join, and the live heap stayed at or below 261 MB. This was measured with `JoinBurstIT`'s setup (the built jar in one child JVM, PostgreSQL and Redpanda from Testcontainers), which tries a failed join again.
+
+On the compose stack, 2,000 bots over `/play` with no ramp (7 December 2026, one run each): without the cap the ledger survived, but only by moving 235 MB into swap. With the cap it peaked at 353 of 450 MB with no swap, no `OutOfMemoryError` and no restart, and every event was published. Only 601 of the 2,000 bots joined, because bot-swarm does not retry a join: 500 in the first 4 s, then none for 27 s. Spread the arrivals (`--ramp-s 60`) when every bot has to join.
 
 ## Hazard tests
 
