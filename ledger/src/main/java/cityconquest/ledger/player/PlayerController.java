@@ -99,7 +99,13 @@ class PlayerController {
                         Optional.ofNullable(rs.getObject("ends_at", OffsetDateTime.class)).map(OffsetDateTime::toInstant).orElse(null),
                         rs.getString("proposal_id")))
                 .list();
-        return new Me(p.id(), p.handle(), p.teamId(), p.status(), p.sanctionVersion(), p.joinedAt(), sanctions);
+        // Computed on read, so no job ends a suspension; SUSPENDED is never stored.
+        boolean suspended = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM sanction WHERE player_id = :id AND level IN ('SUSPEND_24H','SUSPEND_7D')
+                  AND starts_at <= now() AND ends_at > now())""")
+                .param("id", p.id()).query(Boolean.class).single();
+        return new Me(p.id(), p.handle(), p.teamId(), suspended ? "SUSPENDED" : p.status(), p.sanctionVersion(),
+                p.joinedAt(), sanctions);
     }
 
     private Player find(String id) {

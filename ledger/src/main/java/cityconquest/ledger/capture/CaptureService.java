@@ -51,6 +51,12 @@ public class CaptureService {
                 SELECT DISTINCT player_id FROM capture_hold
                 WHERE player_id = ANY(:ids) AND starts_at <= :ts AND until > :ts""")
                 .param("ids", ids).param("ts", engineTs).query(String.class).list());
+        // A suspended player's sanction_version is not newer than the engine's after the engine re-adds them, so fence by the sanction itself.
+        held.addAll(jdbc.sql("""
+                SELECT DISTINCT player_id FROM sanction
+                WHERE player_id = ANY(:ids) AND level IN ('SUSPEND_24H','SUSPEND_7D')
+                  AND starts_at <= :ts AND ends_at > :ts""")
+                .param("ids", ids).param("ts", engineTs).query(String.class).list());
         var fenced = new TreeSet<String>();
         List<CaptureCommand.Contributor> remaining = cmd.contributors().stream().filter(c -> {
             boolean f = sanctionVersions.getOrDefault(c.playerId(), 0L) > c.sanctionVersion() || held.contains(c.playerId());
