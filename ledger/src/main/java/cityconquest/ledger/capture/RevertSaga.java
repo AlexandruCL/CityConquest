@@ -25,7 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Reverts the accepted captures a SANCTION approval leaves without a clean contributor. Runs inside the approve
- * transaction, after the sanction_version bumps. All capture rows are locked before the first hex row.
+ * transaction, after the sanction_version bumps. All capture rows are locked first, then their hex rows in h3 order, then the first change is made.
  */
 @Component
 public class RevertSaga {
@@ -60,6 +60,9 @@ public class RevertSaga {
                             json.readTree(rs.getString(5)), rs.getObject(6, OffsetDateTime.class), rs.getLong(7)))
                     .list().forEach(c -> scan.putIfAbsent(c.id(), c));
         }
+        // Hex rows in h3 order, the order HexService locks them, so a mask or weight approval on the same hexes cannot deadlock with this.
+        jdbc.sql("SELECT h3 FROM hex WHERE h3 = ANY(:h3s) ORDER BY h3 FOR UPDATE")
+                .param("h3s", scan.values().stream().map(Cap::h3).distinct().toArray(String[]::new)).query(String.class).list();
         scan.values().stream()
                 .sorted(java.util.Comparator.comparing(Cap::engineTs).thenComparing(Cap::id))
                 .forEach(c -> revert(c, sanctionedSet, proposalId));
