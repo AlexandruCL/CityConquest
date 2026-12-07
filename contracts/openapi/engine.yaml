@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: zone-engine
-  version: 0.3.0
+  version: 0.4.0
   description: >-
     DRAFT by W3, following design section 3.8 ("zone-engine (:8083): GET /v1/hexes/{h3}/live (presence and
     progress); GET /v1/stats (active hexes, tick p99)") and the /health check of section 3.13. The engine works on
     Kafka (presence.pings.v1, hex.owners.v1 and game.events.v1 in; hex.progress.v1 and game.commands.v1 out; see
-    contracts/topics.md).
+    contracts/topics.md). 0.4.0 (Week 3): /v1/hexes/{h3}/live adds the hex's own tick p99 and tick count (H6,
+    "tick duration p99 of the hot hex").
 servers:
   - url: http://127.0.0.1:8083
 paths:
@@ -28,7 +29,7 @@ paths:
               schema: { $ref: '#/components/schemas/Health' }
   /v1/hexes/{h3}/live:
     get:
-      summary: Presence and progress of an active hex
+      summary: Presence and progress of an active hex, and the p99 of its own ticks
       parameters:
         - name: h3
           in: path
@@ -75,7 +76,7 @@ components:
         GREEN: { type: integer, minimum: 0 }
     LiveHex:
       type: object
-      required: [h3, region, owner, ownerVersion, progress, presence, contested]
+      required: [h3, region, owner, ownerVersion, progress, presence, contested, tickP99Ms, ticks]
       properties:
         h3: { type: string, pattern: '^[0-9a-f]{15}$' }
         region: { type: string, pattern: '^[0-9a-f]{15}$' }
@@ -84,9 +85,12 @@ components:
         progress: { $ref: '#/components/schemas/PerTeam' }
         presence: { $ref: '#/components/schemas/PerTeam' }
         contested: { type: boolean }
+        tickP99Ms: { type: number, minimum: 0, description: "p99 of this hex's last 512 tick durations; H6 needs < 20 for the hot hex" }
+        ticks: { type: integer, minimum: 0, description: 'ticks of this hex actor since it started' }
       examples:
         - { h3: 891e1928ecfffff, region: 861e1928fffffff, owner: BLUE, ownerVersion: 1,
-            progress: { RED: 0, BLUE: 0, GREEN: 0 }, presence: { RED: 0, BLUE: 50, GREEN: 0 }, contested: false }
+            progress: { RED: 0, BLUE: 0, GREEN: 0 }, presence: { RED: 0, BLUE: 50, GREEN: 0 }, contested: false,
+            tickP99Ms: 0.21, ticks: 312 }
     Stats:
       type: object
       required: [activeHexes, tickP99Ms, ticks, trackedPlayers, bootstrapMs, hexesPassivated, hexesStoppedUnexpectedly,

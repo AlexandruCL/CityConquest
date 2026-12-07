@@ -48,6 +48,8 @@ H10 (Week 3).
 
 > From W3 (Week 2): `make load-labels` (or `sh bots/load-labels.sh [file]`) loads `bots/labels/labels.csv` into `arena_read.detector_label` (`day`, `player_id`, `cheating`), replacing rows of the same day and player. It does not create the table, so arena-query must have started once. Each bot run rewrites the file with its own bots; load it after each run that should count. `contracts/openapi/engine.yaml` 0.3.0 is ready for your review.
 
+> From W3 (Week 3): `contracts/openapi/engine.yaml` 0.4.0 adds the hex's own `tickP99Ms` and `ticks` to `GET :8083/v1/hexes/{h3}/live`, the design's "tick duration p99 of the hot hex" for the console and the Week 4 dashboard. Gatling's `PlayerHttpSimulation` (`bots/`, `-Pgatling`) loads arena-query's `GET /v1/hexes` and both leaderboards with 2,000 arriving players.
+
 ## Shared duties
 
 - Review everyone's OpenAPI / AsyncAPI docs: Weeks 1-4, final check Week 4.

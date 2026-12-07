@@ -11,7 +11,9 @@ Turns positions into captures. One Pekko Typed `HexActor` per active resolution-
 | out | `game.commands.v1`, `CaptureCompleted` | region | `contracts/schemas/CaptureCompleted.schema.json` (§3.4 step 1). |
 | out | `<topic>.cc-zone-engine.dlt` | original key | Records it cannot parse, with Spring Kafka DLT headers so arena-query's dead-letter view shows them. |
 
-HTTP on 8083 (§3.8, `contracts/openapi/engine.yaml`): `GET /health`, `GET /v1/stats` (active hexes, tick p99 and counters), `GET /v1/hexes/{h3}/live` (presence and progress).
+HTTP on 8083 (§3.8, `contracts/openapi/engine.yaml`): `GET /health`, `GET /v1/stats` (active hexes, tick p99 and counters), `GET /v1/hexes/{h3}/live` (presence and progress, and the hex's own tick p99).
+
+Logs are JSON, one object a line (logback's `JsonEncoder`, as presence-gateway), with `traceparent` in `mdc` where there is one (design §3.15).
 
 ## Start, re-sync and passivation (Week 2)
 
@@ -20,6 +22,12 @@ HTTP on 8083 (§3.8, `contracts/openapi/engine.yaml`): `GET /health`, `GET /v1/s
 - **`CaptureReverted` (§3.4 step 4).** The hex's progress is cleared; the owner the ledger restores comes on `hex.owners.v1`. Counted in `progressResets`. W1 builds the message in Week 3; the engine needs only `h3` (else `aggregateId`).
 - **Restart without double capture.** A restarted engine starts each hex from the ledger's owner, so a hex the ledger gave to a team is not captured again. A capture the old engine sent but the ledger had not answered is sent again with the same `commandId` (`cap-<h3>-<seenOwnerVersion>-<team>`), which the ledger's `processed_command` takes once. A capture made from an old version gets `CaptureRejected` and the hex re-syncs.
 - **Passivation (§3.2).** A hex with nobody present, no progress, nothing pending and nothing to re-sync for 5 minutes (`ENGINE_PASSIVATE_AFTER`) tells the manager, which answers `Passivate`. That message comes after every position the manager routed before it, so if a player arrived meanwhile the hex carries on. Otherwise it stops; what arrives for it while it stops waits in the manager and goes to a new actor for the hex, so no position is lost and a hex never has two actors. Counted in `hexesPassivated`. Every hex actor is watched: one that stops for another reason (`hexesStoppedUnexpectedly`) leaves the map and the next position starts a new one.
+
+## Load, hazards and traces (Week 3)
+
+- **Traces (§3.15: "traceparent from the WebSocket frame through the engine and ledger").** The `traceparent` header presence-gateway puts on each ping goes with the position to its hex, which keeps the newest one of each team. A `CaptureCompleted` carries a `traceparent` header that is a new span in the trace of the capturing team's newest ping (a new trace if it had none), and its log line has the same `traceparent`. game-ledger continues that trace on `HexCaptured` or `CaptureRejected`; the engine logs a rejected or reverted capture it reads after start with the ledger's `traceparent`.
+- **Hot hex (H6).** Each hex keeps its last 512 tick durations; `/v1/hexes/{h3}/live` gives their p99 as `tickP99Ms` (the design's dashboard number, "tick duration p99 of the hot hex"), `/v1/stats` the p99 over all hexes.
+- **Tests.** `H1ContestedCaptureTest` (3 teams × 50 players enter one hex, 500 runs, a model of the ledger's capture rule answering), `H5ReplayTest` (ten minutes of play clean and with duplicates and 60 s replays: every hex's `hex.progress.v1` records and captures are the same), `H6HotHexTest` (2,000 players, 400 in Piața Victoriei, ten times faster than the game: hot hex tick p99 under 20 ms, the 400 other hexes keep their ticks and players) and `TugOfWarPropertyTest` (jqwik, §3.15: random presence sequences against the model ledger; progress stays within 0–100, one owner change per accepted completion, one `commandId` per seen owner version, the same game always gives the same captures).
 
 ## Tug-of-war v1 (`HexState`)
 
@@ -61,5 +69,7 @@ docker run --rm -v "${PWD}:/src" -v cc-m2:/root/.m2 -v /var/run/docker.sock:/var
 ```
 
 `EngineIT.fiftyBotsInOneHexProduceOneCaptureCommand` is the Week 1 done-when. It runs through `PlayerJoined` as the design does: the positions carry no team.
+
+The Week 3 hazard tests (H1, H5, H6) and the jqwik properties are unit tests (Surefire), so CI runs them on every build; together they take about 90 s.
 
 `RestartIT` is the Week 2 done-when, "the engine restarts without double capture": an owner written before the start is in the first capture; after a restart a hex the ledger accepted is not captured again and an unanswered capture keeps its `commandId`; a stale capture is rejected and the hex captures again only after the owner record. `KafkaIngestTest` proves positions wait for the start-up read; `HexActorTest` covers passivation, including a position sent while its hex stops.

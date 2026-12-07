@@ -11,7 +11,8 @@ import java.util.Map;
 public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, String kafka, String hex, double lat,
                            double lon, List<String> teams, Duration interval, Duration duration, String prefix,
                            long seed, boolean join, URI ledgerUrl, int cheatersPct, Path labelsFile,
-                           int chaosDupPct, Duration chaosReplay, Duration chaosReplayEvery) {
+                           int chaosDupPct, Duration chaosReplay, Duration chaosReplayEvery, int chaosPoisonPerMin,
+                           Duration ramp) {
 
     public enum Scenario { HEX, WALK, NIGHT }
 
@@ -31,6 +32,8 @@ public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, St
               --team T[,T...]          teams handed out in turn: RED, BLUE, GREEN or all (default BLUE)
               --interval-ms MS         time between two positions of one bot (default 2000, as the app)
               --duration-s S           run time, 0 = until stopped (default 60)
+              --ramp-s S               bots arrive (join, then connect) evenly over the first S seconds
+                                       instead of all at once (default 0); 2,000 at once overload the ledger
               --prefix P               player IDs are P_0001, P_0002, ... (default bot; night for the night)
               --seed N                 random seed (default 42)
               --join true|false        first join each bot to its team with POST /v1/players (default true)
@@ -39,10 +42,18 @@ public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, St
                                        in turn (default 5 for walk, 0 for hex; the night has exactly 7)
               --labels-file PATH       write the ground-truth labels there, CSV day,player_id,cheating,pattern
                                        (default $BOTS_LABELS_FILE, else none)
-              --chaos-dup-pct P        chaos v1: send P% of positions twice (default 0)
-              --chaos-replay-s S       chaos v1: now and then send a bot's last S seconds of positions again,
-                                       after a reconnect on ws (default 0 = off)
+              --chaos v2               chaos mode v2, the design's chaos scenario (3.15): the same as
+                                       --chaos-dup-pct 10 --chaos-replay-s 60 --chaos-poison-per-min 1;
+                                       options after it override
+              --chaos-dup-pct P        send P% of positions twice (default 0)
+              --chaos-replay-s S       now and then send a bot's last S seconds of positions again, after a
+                                       reconnect on ws; also after every reconnect forced by a failure
+                                       (default 0 = off)
               --chaos-replay-every-s S how often each bot replays (default 120)
+              --chaos-poison-per-min N send N malformed positions a minute, from one extra player
+                                       (<prefix>_chaos), for the dead-letter path (default 0)
+            On ws, a bot whose connection fails or is refused reconnects after uniform(1, min(30, 2 + n/2)) s,
+            n = failures in a row (the gateway's client policy).
             """;
 
     public static SwarmOptions parse(String[] args, Map<String, String> env) {
@@ -63,6 +74,8 @@ public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, St
         String labels = env.get("BOTS_LABELS_FILE");
         int chaosDupPct = 0;
         Duration chaosReplay = Duration.ZERO, chaosReplayEvery = Duration.ofSeconds(120);
+        int chaosPoisonPerMin = 0;
+        Duration ramp = Duration.ZERO;
 
         for (int i = 0; i < args.length; i++) {
             String flag = args[i];
@@ -87,6 +100,14 @@ public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, St
                 case "--ledger-url" -> ledgerUrl = URI.create(v);
                 case "--cheaters-pct" -> cheatersPct = percent(flag, Integer.parseInt(v));
                 case "--labels-file" -> labels = v;
+                case "--chaos" -> {
+                    if (!v.equalsIgnoreCase("v2")) throw new IllegalArgumentException("--chaos takes v2\n" + USAGE);
+                    chaosDupPct = 10;
+                    chaosReplay = Duration.ofSeconds(60);
+                    chaosPoisonPerMin = 1;
+                }
+                case "--ramp-s" -> ramp = Duration.ofSeconds(atLeastZero(flag, Integer.parseInt(v)));
+                case "--chaos-poison-per-min" -> chaosPoisonPerMin = atLeastZero(flag, Integer.parseInt(v));
                 case "--chaos-dup-pct" -> chaosDupPct = percent(flag, Integer.parseInt(v));
                 case "--chaos-replay-s" -> chaosReplay = Duration.ofSeconds(atLeastZero(flag, Integer.parseInt(v)));
                 case "--chaos-replay-every-s" -> chaosReplayEvery = Duration.ofSeconds(positive(flag, Integer.parseInt(v)));
@@ -100,7 +121,7 @@ public record SwarmOptions(int bots, Scenario scenario, Sink sink, URI wsUrl, St
         if (cheatersPct == null) cheatersPct = scenario == Scenario.WALK ? 5 : 0;
         Path labelsFile = labels == null || labels.isBlank() ? null : Path.of(labels);
         return new SwarmOptions(bots, scenario, sink, wsUrl, kafka, hex, lat, lon, teams, interval, duration, prefix, seed,
-                join, ledgerUrl, cheatersPct, labelsFile, chaosDupPct, chaosReplay, chaosReplayEvery);
+                join, ledgerUrl, cheatersPct, labelsFile, chaosDupPct, chaosReplay, chaosReplayEvery, chaosPoisonPerMin, ramp);
     }
 
     private static List<String> teams(String v) {

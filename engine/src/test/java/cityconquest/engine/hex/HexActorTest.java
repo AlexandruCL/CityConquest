@@ -130,6 +130,27 @@ class HexActorTest {
     }
 
     @Test
+    void aCaptureContinuesTheTraceOfTheCapturingTeamsNewestPing() {
+        TestProbe<Object> out = kit.createTestProbe();
+        ActorRef<HexActor.Command> hex = hex("trace", null, 0, out);
+        tick(hex, out);
+        String red = "00-11111111111111111111111111111111-1111111111111111-01";
+        String green = "00-22222222222222222222222222222222-2222222222222222-01";
+        List<HexOutbound.CaptureCompleted> captures = new ArrayList<>();
+        for (int t = 0; t < 10; t++) {
+            hex.tell(new HexActor.Position("g1", GREEN, 0, green));
+            hex.tell(new HexActor.Position("g2", GREEN, 0, null)); // a ping without a trace keeps the team's last one
+            hex.tell(new HexActor.Position("r1", RED, 0, red));
+            for (Object m : tick(hex, out)) if (m instanceof HexOutbound.CaptureCompleted c) captures.add(c);
+        }
+        assertThat(captures).singleElement().satisfies(c -> {
+            assertThat(c.capture().toTeam()).isEqualTo(GREEN);
+            assertThat(c.traceparent()).startsWith("00-22222222222222222222222222222222-").endsWith("-01")
+                    .isNotEqualTo(green); // a new span in GREEN's trace
+        });
+    }
+
+    @Test
     void tieBreakTheEarlierTeamTakesAnEvenlyHeldHex() {
         TestProbe<Object> out = kit.createTestProbe();
         ActorRef<HexActor.Command> hex = hex("tie", null, 0, out);
@@ -144,9 +165,9 @@ class HexActorTest {
     }
 
     static Optional<HexSnapshot> live(ActorRef<HexManager.Command> manager, String h3) {
-        TestProbe<Optional<HexSnapshot>> reply = kit.createTestProbe();
+        TestProbe<Optional<HexActor.Live>> reply = kit.createTestProbe();
         manager.tell(new HexManager.GetLive(h3, reply.ref()));
-        return reply.receiveMessage();
+        return reply.receiveMessage().map(HexActor.Live::hex);
     }
 
     ActorRef<HexManager.Command> manager(String name, TestProbe<Object> out, EngineMetrics metrics) {

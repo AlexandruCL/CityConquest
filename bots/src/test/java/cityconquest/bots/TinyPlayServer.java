@@ -15,12 +15,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * A minimal /play server for tests (RFC 6455 text frames only): answers hello with welcome and each position with a
- * hexProgress frame, and records every text frame it got.
+ * hexProgress frame, and records every text frame it got and every handshake's headers. {@link #refuse} handshakes
+ * are answered 503, as the gateway's admission does; {@link #dropAll()} closes every open socket, as a gateway that
+ * goes away.
  */
 final class TinyPlayServer implements AutoCloseable {
     private static final String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
     final List<String> received = new CopyOnWriteArrayList<>();
+    final List<String> handshakes = new CopyOnWriteArrayList<>();
+    final java.util.concurrent.atomic.AtomicInteger refuse = new java.util.concurrent.atomic.AtomicInteger();
+    final java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger();
+    private final List<Socket> open = new CopyOnWriteArrayList<>();
     private final ServerSocket server;
     private final Thread acceptor;
 
@@ -46,9 +52,20 @@ final class TinyPlayServer implements AutoCloseable {
         try (socket; InputStream raw = socket.getInputStream(); OutputStream out = socket.getOutputStream()) {
             DataInputStream in = new DataInputStream(raw);
             String key = null;
+            StringBuilder headers = new StringBuilder();
             for (String line = readLine(in); !line.isEmpty(); line = readLine(in)) {
+                headers.append(line).append('\n');
                 if (line.toLowerCase().startsWith("sec-websocket-key:")) key = line.substring(18).trim();
             }
+            handshakes.add(headers.toString());
+            if (refuse.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                refused.incrementAndGet();
+                out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                return;
+            }
+            open.add(socket);
             String accept = Base64.getEncoder().encodeToString(
                     MessageDigest.getInstance("SHA-1").digest((key + GUID).getBytes(StandardCharsets.US_ASCII)));
             out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -104,6 +121,18 @@ final class TinyPlayServer implements AutoCloseable {
         ByteArrayOutputStream line = new ByteArrayOutputStream();
         for (int c = in.read(); c != -1 && c != '\n'; c = in.read()) if (c != '\r') line.write(c);
         return line.toString(StandardCharsets.US_ASCII);
+    }
+
+    /** Closes every open socket without a close frame. */
+    void dropAll() {
+        for (Socket s : open) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+                // closing anyway
+            }
+        }
+        open.clear();
     }
 
     @Override
