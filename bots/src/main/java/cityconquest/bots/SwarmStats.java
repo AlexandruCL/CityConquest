@@ -20,6 +20,7 @@ public final class SwarmStats {
     public final AtomicLong duplicatesSent = new AtomicLong();
     public final AtomicLong replayedSent = new AtomicLong();
     public final AtomicLong reconnects = new AtomicLong();
+    public final AtomicLong poisonSent = new AtomicLong();
     public final AtomicLong cheaters = new AtomicLong();
     public final Set<String> cells = ConcurrentHashMap.newKeySet();
 
@@ -37,6 +38,7 @@ public final class SwarmStats {
         m.put("duplicatesSent", duplicatesSent.get());
         m.put("replayedSent", replayedSent.get());
         m.put("reconnects", reconnects.get());
+        m.put("poisonSent", poisonSent.get());
         m.put("cheaters", cheaters.get());
         m.put("distinctCells", cells.size());
         return m;

@@ -10,7 +10,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * One JDK WebSocket per bot on {@code /play}: hello, wait for welcome, then position frames. The team comes from the
- * gateway (the /play frames carry none). Counts the hexProgress frames the server sends back.
+ * gateway (the /play frames carry none). The handshake carries a {@code traceparent} (one trace per connection), which
+ * the gateway continues on each ping. Counts the hexProgress frames the server sends back. A connection the server
+ * refuses (the gateway's admission answers 503) or closes fails {@link #open} or the next send; the bot then
+ * reconnects ({@link Reconnect}).
  */
 public final class WebSocketSink implements PositionSink {
     private final URI url;
@@ -25,17 +28,34 @@ public final class WebSocketSink implements PositionSink {
     @Override
     public Link open(String playerId, String team) throws Exception {
         CompletableFuture<Void> welcome = new CompletableFuture<>();
-        WebSocket ws = http.newWebSocketBuilder().buildAsync(url, new Listener(welcome)).get(10, TimeUnit.SECONDS);
-        ws.sendText(Frames.hello(playerId), true).get(5, TimeUnit.SECONDS);
-        welcome.get(5, TimeUnit.SECONDS);
+        Listener listener = new Listener(welcome);
+        WebSocket ws = http.newWebSocketBuilder().header(Trace.HEADER, Trace.start())
+                .buildAsync(url, listener).get(10, TimeUnit.SECONDS);
+        try {
+            ws.sendText(Frames.hello(playerId), true).get(5, TimeUnit.SECONDS);
+            welcome.get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            ws.abort();
+            throw e;
+        }
         return new Link() {
             @Override
             public void send(Frames.Fix fix) throws Exception {
-                ws.sendText(Frames.position(fix), true).get(5, TimeUnit.SECONDS);
+                sendRaw(Frames.position(fix));
+            }
+
+            @Override
+            public void sendRaw(String text) throws Exception {
+                if (listener.closed) throw new java.io.IOException("closed by the server");
+                ws.sendText(text, true).get(5, TimeUnit.SECONDS);
             }
 
             @Override
             public void close() {
+                if (listener.closed) {
+                    ws.abort();
+                    return;
+                }
                 ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye").orTimeout(2, TimeUnit.SECONDS).exceptionally(e -> null).join();
             }
         };
@@ -49,6 +69,7 @@ public final class WebSocketSink implements PositionSink {
     private final class Listener implements WebSocket.Listener {
         private final CompletableFuture<Void> welcome;
         private final StringBuilder partial = new StringBuilder();
+        volatile boolean closed;
 
         Listener(CompletableFuture<Void> welcome) {
             this.welcome = welcome;
@@ -70,7 +91,15 @@ public final class WebSocketSink implements PositionSink {
         }
 
         @Override
+        public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
+            closed = true;
+            welcome.completeExceptionally(new java.io.IOException("closed " + statusCode + " " + reason));
+            return null;
+        }
+
+        @Override
         public void onError(WebSocket ws, Throwable error) {
+            closed = true;
             welcome.completeExceptionally(error);
         }
     }

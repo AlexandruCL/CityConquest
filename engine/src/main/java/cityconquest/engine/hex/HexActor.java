@@ -4,9 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.Optional;
 
 import cityconquest.engine.Team;
+import cityconquest.engine.Trace;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
 import org.apache.pekko.actor.typed.javadsl.AbstractBehavior;
@@ -29,8 +32,13 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
     public sealed interface Command
             permits Position, Leave, OwnerChanged, CaptureRejected, CaptureReverted, Tick, Passivate, GetSnapshot, GetLive {}
 
-    /** The player's newest position is in this hex. */
-    public record Position(String playerId, Team team, long sanctionVersion) implements Command, PlayerKeyed {
+    /** The player's newest position is in this hex; {@code traceparent} is its ping's, or null. */
+    public record Position(String playerId, Team team, long sanctionVersion, String traceparent)
+            implements Command, PlayerKeyed {
+        public Position(String playerId, Team team, long sanctionVersion) {
+            this(playerId, team, sanctionVersion, null);
+        }
+
         @Override
         public String playerKey() {
             return playerId;
@@ -62,7 +70,10 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
     public record GetSnapshot(ActorRef<HexSnapshot> replyTo) implements Command {}
 
     /** For GET /v1/hexes/{h3}/live. */
-    public record GetLive(ActorRef<Optional<HexSnapshot>> replyTo) implements Command {}
+    public record GetLive(ActorRef<Optional<Live>> replyTo) implements Command {}
+
+    /** A hex's live state and the p99 of its own recent tick durations (H6: "tick duration p99 of the hot hex"). */
+    public record Live(HexSnapshot hex, double tickP99Ms, long ticks) {}
 
     /** What a hex reports besides its Kafka output; the engine's metrics in the service. Called on the actor's thread. */
     @FunctionalInterface
@@ -87,6 +98,13 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
     private HexSnapshot published;
     private long lastVersion;
     private int idleTicks;
+    /** Per team, the traceparent of its newest position here: a capture continues the capturing team's trace. */
+    private final EnumMap<Team, String> lastTrace = new EnumMap<>(Team.class);
+    /** This hex's last {@link #TICK_WINDOW} tick durations. */
+    private final long[] tickNanos = new long[TICK_WINDOW];
+    private long ticks;
+
+    static final int TICK_WINDOW = 512;
 
     /**
      * @param passivateAfterTicks idle ticks in a row before the hex asks {@code manager} to passivate it; 0 never
@@ -127,6 +145,7 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
         return newReceiveBuilder()
                 .onMessage(Position.class, p -> {
                     state.position(p.playerId(), p.team(), p.sanctionVersion());
+                    if (p.traceparent() != null) lastTrace.put(p.team(), p.traceparent());
                     return this;
                 })
                 .onMessage(Leave.class, l -> {
@@ -152,7 +171,7 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
                     return this;
                 })
                 .onMessage(GetLive.class, g -> {
-                    g.replyTo().tell(Optional.of(state.snapshot()));
+                    g.replyTo().tell(Optional.of(new Live(state.snapshot(), tickP99Ms(), ticks)));
                     return this;
                 })
                 .build();
@@ -161,7 +180,8 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
     private Behavior<Command> onTick() {
         long started = System.nanoTime();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        state.tick().ifPresent(capture -> out.capture(new HexOutbound.CaptureCompleted(capture, now.toString())));
+        state.tick().ifPresent(capture -> out.capture(
+                new HexOutbound.CaptureCompleted(capture, now.toString(), Trace.child(lastTrace.get(capture.toTeam())))));
         HexSnapshot snapshot = state.snapshot();
         if (!snapshot.equals(published)) {
             // epoch milliseconds keep the version rising across engine restarts (arena-query keeps the highest)
@@ -170,13 +190,24 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
             published = snapshot;
             lastVersion = version;
         }
-        listener.onTick(System.nanoTime() - started);
+        long took = System.nanoTime() - started;
+        tickNanos[(int) (ticks++ % TICK_WINDOW)] = took;
+        listener.onTick(took);
 
         if (passivateAfterTicks > 0) {
             idleTicks = state.idle() ? idleTicks + 1 : 0;
             if (idleTicks == passivateAfterTicks) manager.tell(new HexManager.Idle(h3, getContext().getSelf()));
         }
         return this;
+    }
+
+    /** p99 of this hex's recent tick durations in milliseconds; 0 before its first tick. */
+    private double tickP99Ms() {
+        int size = (int) Math.min(ticks, TICK_WINDOW);
+        if (size == 0) return 0;
+        long[] copy = Arrays.copyOf(tickNanos, size);
+        Arrays.sort(copy);
+        return copy[Math.max(0, (int) Math.ceil(size * 0.99) - 1)] / 1_000_000.0;
     }
 
     private Behavior<Command> onPassivate() {

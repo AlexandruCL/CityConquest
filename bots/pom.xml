@@ -18,6 +18,8 @@
     <assertj.version>3.27.7</assertj.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <h3.version>4.5.1</h3.version>
+    <gatling.version>3.16.1</gatling.version>
+    <gatling-maven-plugin.version>4.22.4</gatling-maven-plugin.version>
   </properties>
 
   <dependencyManagement>
@@ -103,4 +105,48 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!--
+      Gatling for HTTP (design 3.15, load and chaos): ./mvnw -Pgatling test-compile gatling:test
+      -Dgatling.simulationClass=cityconquest.load.EngineHttpSimulation (or PlayerHttpSimulation).
+      Off by default, so the normal build and CI do not download Gatling.
+    -->
+    <profile>
+      <id>gatling</id>
+      <dependencies>
+        <dependency>
+          <groupId>io.gatling.highcharts</groupId>
+          <artifactId>gatling-charts-highcharts</artifactId>
+          <version>${gatling.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <version>3.6.1</version>
+            <executions>
+              <execution>
+                <id>gatling-sources</id>
+                <phase>generate-test-sources</phase>
+                <goals><goal>add-test-source</goal></goals>
+                <configuration><sources><source>src/gatling/java</source></sources></configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>io.gatling</groupId>
+            <artifactId>gatling-maven-plugin</artifactId>
+            <version>${gatling-maven-plugin.version}</version>
+            <configuration>
+              <resultsFolder>${project.build.directory}/gatling</resultsFolder>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

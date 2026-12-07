@@ -7,6 +7,7 @@ import java.util.concurrent.TimeoutException;
 
 import cityconquest.engine.EngineMetrics;
 import cityconquest.engine.EngineSettings;
+import cityconquest.engine.Trace;
 import cityconquest.engine.hex.HexManager;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -33,7 +34,8 @@ import org.slf4j.LoggerFactory;
  *       §3.12); offsets are auto-committed. If the start-up read takes longer than {@code bootstrapTimeout},
  *       positions start anyway: a hex that started from an old owner version is put right by CaptureRejected.</li>
  * </ol>
- * A record that cannot be used goes to {@code <topic>.cc-zone-engine.dlt}. A failed ping stream restarts with backoff.
+ * A ping's {@code traceparent} header (presence-gateway's, design §3.15) goes with it to its hex. A record that cannot
+ * be used goes to {@code <topic>.cc-zone-engine.dlt}. A failed ping stream restarts with backoff.
  */
 public final class KafkaIngest implements AutoCloseable {
     public static final String PINGS_TOPIC = "presence.pings.v1";
@@ -93,7 +95,7 @@ public final class KafkaIngest implements AutoCloseable {
         RestartSource.onFailuresWithBackoff(restart, () -> Consumer.plainSource(pings, Subscriptions.topics(PINGS_TOPIC)))
                 .runWith(Sink.foreach((ConsumerRecord<String, String> r) -> {
                     try {
-                        manager.tell(json.ping(r.value()));
+                        manager.tell(json.ping(r.value()).withTraceparent(KafkaOutbound.header(r, Trace.HEADER)));
                         metrics.pingsConsumed.incrementAndGet();
                     } catch (RuntimeException e) { // Json.InvalidRecord, or anything else this record causes
                         metrics.pingsDeadLettered.incrementAndGet();

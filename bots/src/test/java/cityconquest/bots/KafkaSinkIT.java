@@ -53,7 +53,17 @@ class KafkaSinkIT {
                 assertThat(n.get("h3").stringValue()).isEqualTo("891e1928ecfffff");
                 assertThat(n.get("sanctionVersion").intValue()).isZero();
                 assertThat(n.get("mockFlag").booleanValue()).isFalse();
+                var trace = r.headers().lastHeader("traceparent");
+                assertThat(trace).as("traceparent header, as the gateway writes").isNotNull();
+                assertThat(new String(trace.value())).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-01");
             }
+            // one trace per bot connection, a new span per position
+            Map<String, Set<String>> traces = records.stream().collect(Collectors.groupingBy(ConsumerRecord::key,
+                    Collectors.mapping(r -> new String(r.headers().lastHeader("traceparent").value()).substring(3, 35),
+                            Collectors.toSet())));
+            assertThat(traces.values()).allSatisfy(ids -> assertThat(ids).hasSize(1));
+            assertThat(records.stream().map(r -> new String(r.headers().lastHeader("traceparent").value())).distinct().count())
+                    .isEqualTo(records.size());
             Map<String, String> teamOf = records.stream().collect(Collectors.toMap(ConsumerRecord::key,
                     r -> JSON.readTree(r.value()).get("team").stringValue(), (a, b) -> a));
             assertThat(teamOf).containsEntry("bot_0001", "RED").containsEntry("bot_0002", "BLUE").containsEntry("bot_0003", "GREEN");

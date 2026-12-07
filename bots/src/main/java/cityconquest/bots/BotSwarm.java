@@ -19,8 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
  * The bot swarm: one virtual thread per bot (design §3.2), each sending a position every {@code --interval-ms},
  * through the /play WebSocket or straight to presence.pings.v1. Who the bots are is the {@link Roster}; how each one
  * moves and what its phone reports is its {@link Behaviour}. With {@code --labels-file} it writes the ground-truth
- * labels ({@link Labels}). Chaos mode v1 sends duplicate positions and replays recent ones. Prints one JSON line of
- * counters when it ends.
+ * labels ({@link Labels}). On /play a bot whose connection fails reconnects with the gateway's client policy
+ * ({@link Reconnect}). Chaos mode sends duplicate positions, replays recent ones after a reconnect, and sends poison
+ * messages. Prints one JSON line of counters when it ends.
  */
 public final class BotSwarm {
     private final SwarmOptions options;
@@ -93,6 +94,7 @@ public final class BotSwarm {
                 bots.add(bot(m, behaviour(m, random, cell, streets, trams, dorms), random, sink, end));
             }
             bots.forEach(threads::submit);
+            if (options.chaosPoisonPerMin() > 0) threads.submit(poison(sink, end));
         } finally {
             if (labelDays != null) labelDays.interrupt();
         }
@@ -154,73 +156,180 @@ public final class BotSwarm {
         // deviceSeq keeps rising across runs: the gateway and engine drop anything not newer (design §3.4, H5)
         long firstSeq = System.currentTimeMillis();
         boolean replays = !options.chaosReplay().isZero();
+        // with --ramp-s, bot i of n arrives at i/n of the ramp (players do not all open the app in the same second)
+        Duration arrival = options.ramp().multipliedBy(m.index() - 1).dividedBy(options.bots());
         return () -> {
-            if (join != null) {
-                switch (join.join(m.playerId(), m.team())) {
-                    case JOINED -> stats.joined.incrementAndGet();
-                    case ALREADY -> stats.alreadyJoined.incrementAndGet();
-                    case FAILED -> stats.joinFailures.incrementAndGet();
-                }
+            try {
+                Thread.sleep(arrival);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
             }
+            if (join != null) join(m.playerId(), m.team());
+            Reconnect policy = new Reconnect(random);
             PositionSink.Link link = null;
             try {
-                link = sink.open(m.playerId(), m.team());
+                link = connect(m.playerId(), m.team(), sink, policy, end);
+                if (link == null) return;
                 stats.connected.incrementAndGet();
                 Thread.sleep(random.nextLong(intervalMs)); // spread the bots over one interval
                 ArrayDeque<Frames.Fix> recent = new ArrayDeque<>();
                 Instant nextReplay = Instant.now().plus(Duration.ofMillis(
                         random.nextLong(Math.max(1, options.chaosReplayEvery().toMillis())) + options.chaosReplay().toMillis()));
+                long lastSteps = -1;
                 for (long seq = firstSeq; Instant.now().isBefore(end); seq++) {
                     Behaviour.Report r = behaviour.next(intervalMs / 1000.0);
-                    var fix = new Frames.Fix(seq, r.at(), r.accuracyM(), r.speedKmh(), r.steps(), r.mockFlag(), Instant.now());
-                    if (!send(m, link, fix)) return;
-                    stats.positionsSent.incrementAndGet();
-                    stats.cells.add(h3.latLngToCellAddress(r.at().lat(), r.at().lon(), 9));
-                    if (options.chaosDupPct() > 0 && random.nextInt(100) < options.chaosDupPct()) {
-                        if (!send(m, link, fix)) return; // the same position again, same deviceSeq
-                        stats.duplicatesSent.incrementAndGet();
-                    }
+                    // steps since the previous position, as the design's sample (3.5: "steps": 6) and the detector read it
+                    long steps = lastSteps < 0 ? 0 : Math.max(0, r.steps() - lastSteps);
+                    lastSteps = r.steps();
+                    var fix = new Frames.Fix(seq, r.at(), r.accuracyM(), r.speedKmh(), steps, r.mockFlag(), Instant.now());
                     if (replays) {
                         recent.addLast(fix);
                         Instant oldest = fix.deviceTs().minus(options.chaosReplay());
                         while (recent.peekFirst().deviceTs().isBefore(oldest)) recent.removeFirst();
-                        if (!Instant.now().isBefore(nextReplay)) {
-                            // a phone back online: on /play a new socket first, then the last seconds again, oldest first
-                            if (options.sink() == SwarmOptions.Sink.WS) {
-                                link.close();
-                                link = sink.open(m.playerId(), m.team());
-                                stats.reconnects.incrementAndGet();
-                            }
-                            for (Frames.Fix old : recent) {
-                                if (!send(m, link, old)) return;
-                                stats.replayedSent.incrementAndGet();
-                            }
-                            nextReplay = nextReplay.plus(options.chaosReplayEvery());
+                    }
+                    PositionSink.Link before = link;
+                    link = deliver(m, sink, link, fix, policy, end, replays ? recent : null);
+                    if (link == null) return;
+                    // after a reconnect with replays on, the position went out as the newest of the replay
+                    if (link == before || !replays) stats.positionsSent.incrementAndGet();
+                    stats.cells.add(h3.latLngToCellAddress(r.at().lat(), r.at().lon(), 9));
+                    if (options.chaosDupPct() > 0 && random.nextInt(100) < options.chaosDupPct()) {
+                        link = deliver(m, sink, link, fix, policy, end, null); // the same position again, same deviceSeq
+                        if (link == null) return;
+                        stats.duplicatesSent.incrementAndGet();
+                    }
+                    if (replays && !Instant.now().isBefore(nextReplay)) {
+                        // a phone back online: on /play a new socket first, then the last seconds again, oldest first
+                        if (options.sink() == SwarmOptions.Sink.WS) {
+                            link.close();
+                            link = connect(m.playerId(), m.team(), sink, policy, end);
+                            if (link == null) return;
+                            stats.reconnects.incrementAndGet();
                         }
+                        link = replay(m, sink, link, recent, policy, end);
+                        if (link == null) return;
+                        nextReplay = nextReplay.plus(options.chaosReplayEvery());
                     }
                     Thread.sleep(intervalMs);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            } catch (Exception e) {
-                stats.connectFailures.incrementAndGet();
-                System.err.printf("%s: connect failed: %s%n", m.playerId(), e);
             } finally {
                 if (link != null) link.close();
             }
         };
     }
 
-    /** Sends one position; false (and the bot stops) when that fails. */
-    private boolean send(Roster.Member m, PositionSink.Link link, Frames.Fix fix) {
+    private void join(String playerId, String team) {
+        switch (join.join(playerId, team)) {
+            case JOINED -> stats.joined.incrementAndGet();
+            case ALREADY -> stats.alreadyJoined.incrementAndGet();
+            case FAILED -> stats.joinFailures.incrementAndGet();
+        }
+    }
+
+    /**
+     * Opens a link, trying again with the {@link Reconnect} policy while it fails (the gateway's admission refuses
+     * connections above 200 a second); null when the run ends first.
+     */
+    private PositionSink.Link connect(String playerId, String team, PositionSink sink, Reconnect policy, Instant end)
+            throws InterruptedException {
+        while (Instant.now().isBefore(end)) {
+            try {
+                PositionSink.Link link = sink.open(playerId, team);
+                policy.connected();
+                return link;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                if (stats.connectFailures.incrementAndGet() <= 10) System.err.printf("%s: connect failed: %s%n", playerId, e);
+                Duration wait = policy.next();
+                Duration left = Duration.between(Instant.now(), end);
+                Thread.sleep(wait.compareTo(left) < 0 ? wait : left.isNegative() ? Duration.ZERO : left);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sends one position. If that fails (the gateway went away), connects again with the policy and, with replays on,
+     * sends the last seconds again (the position among them), else the position. Returns the link it ends on; null
+     * when the run ended before it could reconnect.
+     */
+    private PositionSink.Link deliver(Roster.Member m, PositionSink sink, PositionSink.Link link, Frames.Fix fix,
+                                      Reconnect policy, Instant end, ArrayDeque<Frames.Fix> recent)
+            throws InterruptedException {
         try {
             link.send(fix);
-            return true;
+            return link;
+        } catch (InterruptedException e) {
+            throw e;
         } catch (Exception e) {
-            stats.sendFailures.incrementAndGet();
-            System.err.printf("%s: send failed, stopping: %s%n", m.playerId(), e);
-            return false;
+            if (stats.sendFailures.incrementAndGet() <= 10) System.err.printf("%s: send failed: %s%n", m.playerId(), e);
         }
+        link.close();
+        PositionSink.Link fresh = connect(m.playerId(), m.team(), sink, policy, end);
+        if (fresh == null) return null;
+        stats.reconnects.incrementAndGet();
+        if (recent != null && !recent.isEmpty()) return replay(m, sink, fresh, recent, policy, end);
+        return deliver(m, sink, fresh, fix, policy, end, null);
+    }
+
+    /** The last positions again, oldest first; the newest of them is the current one. */
+    private PositionSink.Link replay(Roster.Member m, PositionSink sink, PositionSink.Link link, ArrayDeque<Frames.Fix> recent,
+                                     Reconnect policy, Instant end) throws InterruptedException {
+        for (Frames.Fix old : List.copyOf(recent)) {
+            link = deliver(m, sink, link, old, policy, end, null);
+            if (link == null) return null;
+            stats.replayedSent.incrementAndGet();
+        }
+        return link;
+    }
+
+    /**
+     * Chaos mode v2's poison messages (§3.15: "1 poison message/min"): {@code --chaos-poison-per-min} malformed
+     * positions a minute from one extra player, {@code <prefix>_chaos}, in three kinds in turn. The gateway sends a
+     * bad frame to presence.pings.dlt and keeps the socket (H14); the engine sends a bad record to
+     * presence.pings.v1.cc-zone-engine.dlt and goes on.
+     */
+    private Runnable poison(PositionSink sink, Instant end) {
+        String playerId = options.prefix() + "_chaos";
+        String team = options.team(1);
+        Duration every = Duration.ofMillis(60_000 / options.chaosPoisonPerMin());
+        String[] kafka = {
+                "{\"type\":\"PlayerPosition\",\"playerId\":\"" + playerId + "\",\"h3\":\"not-a-cell\",\"deviceSeq\":1}",
+                "{\"type\":\"PlayerPosition\",\"playerId\":\"" + playerId + "\"",
+                "[\"not\",\"an\",\"object\"]"};
+        String[] ws = {
+                "{\"type\":\"position\",\"deviceSeq\":\"one\",\"lat\":\"north\"}",
+                "{\"type\":\"position\",\"deviceSeq\":",
+                "[\"not\",\"an\",\"object\"]"};
+        String[] kinds = options.sink() == SwarmOptions.Sink.KAFKA ? kafka : ws;
+        return () -> {
+            if (join != null) join(playerId, team);
+            Reconnect policy = new Reconnect(new Random(options.seed()));
+            PositionSink.Link link = null;
+            try {
+                link = connect(playerId, team, sink, policy, end);
+                for (int i = 0; link != null && Instant.now().plus(every).isBefore(end); i++) {
+                    Thread.sleep(every);
+                    try {
+                        link.sendRaw(kinds[i % kinds.length]);
+                        stats.poisonSent.incrementAndGet();
+                    } catch (InterruptedException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        link.close();
+                        link = connect(playerId, team, sink, policy, end);
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                if (link != null) link.close();
+            }
+        };
     }
 
     public SwarmStats stats() {

@@ -7,7 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import cityconquest.engine.hex.HexManager;
-import cityconquest.engine.hex.HexSnapshot;
+import cityconquest.engine.hex.HexActor;
 import cityconquest.engine.http.HealthServer;
 import cityconquest.engine.kafka.Json;
 import cityconquest.engine.kafka.KafkaIngest;
@@ -58,7 +58,7 @@ public final class EngineMain {
         AtomicBoolean ready = new AtomicBoolean();
         HealthServer http = new HealthServer(settings.httpPort(), ready::get, metrics, json, h3 -> {
             try {
-                return AskPattern.<HexManager.Command, Optional<HexSnapshot>>ask(system,
+                return AskPattern.<HexManager.Command, Optional<HexActor.Live>>ask(system,
                                 replyTo -> new HexManager.GetLive(h3, replyTo), Duration.ofSeconds(2), system.scheduler())
                         .toCompletableFuture().get();
             } catch (Exception e) {
