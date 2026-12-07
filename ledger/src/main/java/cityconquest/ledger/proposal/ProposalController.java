@@ -337,6 +337,47 @@ class ProposalController {
         return new Decision(id, "REJECTED", row.version());
     }
 
+    record Released(String proposalId, String playerId, Instant until) {}
+
+    /**
+     * Ends a running hold now. The player row is locked first, whatever its status, and "now" is taken after the lock, so
+     * two releases at once give one 200 and one 409. The proposal row stays as it is.
+     */
+    @PostMapping("/{id}/release")
+    @Transactional
+    Released release(Principal principal, @PathVariable String id) {
+        String caller = principal.getName();
+        Optional<String> type = jdbc.sql("SELECT type FROM proposal WHERE id = :id").param("id", id).query(String.class).optional();
+        if (type.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no proposal " + id);
+        }
+        String player = jdbc.sql("SELECT player_id FROM capture_hold WHERE proposal_id = :id").param("id", id)
+                .query(String.class).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "proposal " + id + " is a " + type.get() + ", not a capture hold"));
+        jdbc.sql("SELECT id FROM player WHERE id = :id FOR UPDATE").param("id", player).query(String.class).optional();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        // starts_at <= now < until: only a running hold; the primary key is (player_id, until), so the row is picked by proposal
+        Instant starts = jdbc.sql("""
+                UPDATE capture_hold SET until = :now WHERE proposal_id = :id AND starts_at <= :now AND until > :now
+                RETURNING starts_at""").param("now", ts(now)).param("id", id)
+                .query((rs, n) -> rs.getObject(1, OffsetDateTime.class).toInstant()).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "the capture hold of proposal " + id + " is not running"));
+        long version = Math.max(now.getEpochSecond(), starts.getEpochSecond() + 1);
+        ObjectNode released = json.createObjectNode();
+        released.put("type", "CaptureHoldReleased");
+        released.put("aggregateId", player);
+        released.put("aggregateVersion", version);
+        released.put("playerId", player);
+        released.put("proposalId", id);
+        released.put("startsAt", starts.toString());
+        released.put("releasedAt", now.toString());
+        released.put("releasedBy", caller);
+        outbox.append("CaptureHoldReleased", player, player, version, released);
+        log.info("capture hold of proposal {} for {} released by {}", id, player, caller);
+        return new Released(id, player, now);
+    }
+
     /** The CAS: zero rows means no such proposal (404) or one that is not PENDING any more (409). */
     private Row decide(String id, String status, String caller) {
         Optional<Row> row = jdbc.sql("""
