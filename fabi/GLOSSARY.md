@@ -123,6 +123,7 @@ From the design where it says; otherwise decided here (Fabi: "I don't care much,
 | `Makefile` (W1) (W3, 6 Dec) | `BOTS_ARGS` passed to `up-bots` (for example `--chaos v2`, `--ramp-s 60`) |
 | `README.md` (root) (W3, 6 Dec) | Two rows in "Everyday tasks": loading the city with bots (`--ramp-s 60`, `--chaos v2`) and Gatling for HTTP |
 | `plan/W1-ledger.md`, `plan/W2-edge-fairplay.md`, `plan/W4-readside-console.md`, `plan/W5-mobile-agent.md`, `plan/W3-engine-bots.md` (W3, 6 Dec) | A "From W3 (Week 3)" note per lane (the Week 3 messages below); the W3 plan says what Week 3 delivered |
+| `ionut/GLOSSARY.md` (W1) (W3, 7 Dec) | Two W3 rows in "From other lanes", so W1's Week 4 picks them up: the ledger's out-of-memory on 2,000 joins in one second (what to fix, how to reproduce, `--ramp-s 60` meanwhile) and the engine side of `SANCTIONED`, `CaptureReverted`, the unmask bump and `traceparent` (nothing for W1 to change) |
 
 ## Hand-offs
 | Name | Where | Used by |
@@ -172,7 +173,7 @@ Answered since: Ionut's point 2 (`PlayerJoined` and `PlayerSanctioned` on `main`
 
 ## Open
 - PR for `w3/week-3`: the branch is pushed; Fabi opens and merges the PR (this session never merges into `main`).
-- game-ledger runs out of memory when 2,000 players join in the same second (Week 3 message 3 to Ionut); bots use `--ramp-s` until W1 decides.
+- game-ledger runs out of memory when 2,000 players join in the same second (Week 3 message 3 to Ionut, also a row in `ionut/GLOSSARY.md` "From other lanes" for his Week 4); bots use `--ramp-s` until W1 fixes it.
 - Answered since Week 2: `CaptureReverted` has a W1 schema (PR #31), read as decision 27 said; unmasking raises `owner_version` (PR #31), so message 4 to Ionut is closed.
 - The design's dominance row needs 7 days of play; a seeded-night run covers only its own length.
 
