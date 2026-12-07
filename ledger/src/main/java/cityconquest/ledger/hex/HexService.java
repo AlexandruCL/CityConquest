@@ -134,6 +134,38 @@ public class HexService {
     }
 
     /**
+     * Minute-job step: a hex whose bonus_until is more than 5 minutes before now goes back to weight 1 and bonus_until null, so
+     * the last bonus minute is awarded first. At most 100 hexes in h3 order, rows another instance holds are skipped. A hex
+     * already at weight 1 only loses bonus_until and sends nothing. Returns how many hexes it looked at.
+     */
+    @Transactional
+    public int resetExpiredWeights(Instant now) {
+        List<HexView> due = jdbc.sql("""
+                SELECT h3, owner_team, owner_version, weight, masked FROM hex
+                WHERE bonus_until < :cutoff ORDER BY h3 LIMIT 100 FOR UPDATE SKIP LOCKED""")
+                .param("cutoff", java.sql.Timestamp.from(now.minus(5, java.time.temporal.ChronoUnit.MINUTES)))
+                .query(HEX_VIEW).list();
+        for (HexView before : due) {
+            if (before.weight().compareTo(BigDecimal.ONE) == 0) {
+                jdbc.sql("UPDATE hex SET bonus_until = NULL WHERE h3 = :h3").param("h3", before.h3()).update();
+                continue;
+            }
+            long version = jdbc.sql("""
+                    UPDATE hex SET weight = 1, bonus_until = NULL, owner_version = owner_version + 1
+                    WHERE h3 = :h3 RETURNING owner_version""").param("h3", before.h3()).query(Long.class).single();
+            ObjectNode event = event("HexWeightChanged", before.h3(), version, before, null);
+            event.put("weight", BigDecimal.ONE);
+            event.put("previousWeight", before.weight());
+            event.putNull("until");
+            publish(event, new HexView(before.h3(), before.ownerTeam(), version, BigDecimal.ONE, before.masked()));
+        }
+        if (!due.isEmpty()) {
+            log.info("{} hexes had their bonus weight ended", due.size());
+        }
+        return due.size();
+    }
+
+    /**
      * 1 to 30 entries, each 15 lowercase hex digits and at least resolution 6, proposalId null or prop_ + UUID.
      * Duplicates collapse: the result is what applying the entries one after the other gives. Sorted, so concurrent
      * calls lock hex rows in the same order.

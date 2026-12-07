@@ -46,6 +46,7 @@ public abstract class LedgerIntegrationTest {
         r.add("GAMEDB_PASSWORD", POSTGRES::getPassword);
         r.add("KAFKA_BOOTSTRAP", REDPANDA::getBootstrapServers);
         r.add("ledger.points.enabled", () -> "false"); // tests call PointsJob.tick themselves
+        r.add("ledger.housekeeping.enabled", () -> "false"); // tests call HousekeepingJob.tick themselves
     }
 
     @Autowired protected JdbcClient jdbc;

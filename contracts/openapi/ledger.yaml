@@ -1,8 +1,8 @@
-# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1), the three proposal endpoints (Week 2), GET /internal/hexes/{h3} (Week 3), the DETECTOR_RULE, HEX_MASK and HEX_WEIGHT proposal types and match start and stop (Week 4).
+# DRAFT until the v1 freeze at the workshop. Built: the two player endpoints (Week 1), the three proposal endpoints (Week 2), GET /internal/hexes/{h3} (Week 3), the DETECTOR_RULE, HEX_MASK and HEX_WEIGHT proposal types and match start and stop (Week 4), then DELETE /v1/players/me, POST /v1/proposals/{id}/release and the 503 request limit (Week 4).
 openapi: 3.1.0
 info:
   title: game-ledger API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: HTTP surface of game-ledger. Errors are application/problem+json (RFC 9457).
 servers:
   - url: http://localhost:8081
@@ -49,11 +49,13 @@ paths:
         '403':
           $ref: '#/components/responses/Problem403'
         '409':
-          description: The caller has already joined (the existing row is unchanged), or the handle is taken by another player (compared without case).
+          description: The caller has already joined (the existing row is unchanged), the handle is taken by another player (compared without case), or the caller deleted the account (detail "the account of player <id> was deleted").
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/players/me:
     get:
       tags: [players]
@@ -62,7 +64,8 @@ paths:
       description: >-
         Needs ROLE_PLAYER (403 otherwise). The Player fields plus sanctions, which is always present: the caller's
         active sanctions and those that ended in the last 30 days (a WARN has no endsAt and is listed for 30 days
-        after startsAt), newest startsAt first, never SHADOW_FLAG; [] when there are none.
+        after startsAt), newest startsAt first, never SHADOW_FLAG; [] when there are none. status is SUSPENDED while
+        a SUSPEND_24H or SUSPEND_7D sanction is running; the answer is still 200.
       security:
         - devBearer: []
         - oidc: []
@@ -80,11 +83,44 @@ paths:
         '403':
           $ref: '#/components/responses/Problem403'
         '404':
-          description: The caller has not joined (no player row).
+          description: The caller has not joined (no player row), or deleted the account.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      tags: [players]
+      operationId: deleteMyPlayer
+      summary: The caller deletes their account.
+      description: >-
+        Needs ROLE_PLAYER (403 otherwise). One transaction: the handle becomes deleted_ plus 12 random hex characters,
+        status becomes DELETED, sanctionVersion goes up by 1, the handle in the player's stored PlayerJoined events is
+        replaced, and PlayerDeleted is published. Sanctions and holds stay. PlayerJoined records already on
+        game.events.v1 keep the old handle until the topic's retention ends. No request body.
+      security:
+        - devBearer: []
+        - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204':
+          description: Deleted. No body.
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          description: The caller has not joined, or deleted the account already. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/matches/{id}/start:
     post:
       tags: [matches]
@@ -119,6 +155,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/matches/{id}/stop:
     post:
       tags: [matches]
@@ -152,6 +190,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/proposals:
     post:
       tags: [proposals]
@@ -194,7 +234,7 @@ paths:
         '400':
           description: >-
             Unknown type, bad dedupeKey, Idempotency-Key different from dedupeKey, a field outside its bounds,
-            repeated playerIds, an unknown player, or a malformed body.
+            repeated playerIds, an unknown or deleted player, or a malformed body.
           $ref: '#/components/responses/Problem400'
         '401':
           $ref: '#/components/responses/Problem401'
@@ -206,6 +246,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/proposals/{id}/approve:
     post:
       tags: [proposals]
@@ -244,6 +286,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /v1/proposals/{id}/reject:
     post:
       tags: [proposals]
@@ -271,6 +315,44 @@ paths:
           $ref: '#/components/responses/Problem404Proposal'
         '409':
           $ref: '#/components/responses/Problem409Decided'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /v1/proposals/{id}/release:
+    post:
+      tags: [proposals]
+      operationId: releaseCaptureHold
+      summary: End a running CAPTURE_HOLD now.
+      description: >-
+        Needs ROLE_MODERATOR or ROLE_ADMIN (403 otherwise). Sets the hold's until to now and publishes
+        CaptureHoldReleased on game.events.v1. The proposal stays APPLIED, and the hold still counts for the
+        one-hold-per-hour check. No request body.
+      security:
+        - devBearer: []
+        - oidc: []
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/ProposalId'
+      responses:
+        '200':
+          description: Released. until is the instant the hold ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureHoldRelease'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404Proposal'
+        '409':
+          description: The proposal is not a CAPTURE_HOLD, or its hold is over already or was released already. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /internal/hexes/{h3}:
     get:
       tags: [internal]
@@ -303,6 +385,8 @@ paths:
           $ref: '#/components/responses/Problem400'
         '401':
           $ref: '#/components/responses/Problem401'
+        '503':
+          $ref: '#/components/responses/Problem503'
 components:
   securitySchemes:
     devBearer:
@@ -401,6 +485,20 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    Problem503:
+      description: >-
+        The ledger is busy: all 8 request slots stayed taken for the 4 s wait (ledger.http.max-concurrent and
+        ledger.http.max-wait-ms). Nothing changed; try again. title Service Unavailable. Answered before
+        authentication, so any caller can get it.
+      headers:
+        Retry-After:
+          description: Seconds to wait; always 1.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
     JoinRequest:
       type: object
@@ -428,7 +526,7 @@ components:
           type: string
         status:
           type: string
-          description: ACTIVE after join; other values are not specified yet.
+          description: ACTIVE in the join answer. GET /v1/players/me can show SUSPENDED (see PlayerMe).
         sanctionVersion:
           type: integer
           format: int64
@@ -444,6 +542,12 @@ components:
         - type: object
           required: [sanctions]
           properties:
+            status:
+              type: string
+              enum: [ACTIVE, SUSPENDED]
+              description: >-
+                SUSPENDED while a SUSPEND_24H or SUSPEND_7D sanction is running, else ACTIVE. Computed on each read,
+                never stored. A deleted player gets 404.
             sanctions:
               type: array
               description: >-
@@ -713,7 +817,9 @@ components:
           description: prop_<uuid>.
         status:
           type: string
-          description: PENDING or APPLIED on 201; the stored proposal's current status on 200.
+          description: >-
+            PENDING or APPLIED on 201; the stored proposal's current status on 200 (PENDING, APPLIED, REJECTED or
+            EXPIRED).
         dedupeKey:
           type: string
         duplicateOf:
@@ -731,6 +837,19 @@ components:
         version:
           type: integer
           format: int64
+    CaptureHoldRelease:
+      type: object
+      required: [proposalId, playerId, until]
+      properties:
+        proposalId:
+          type: string
+          description: prop_<uuid> of the CAPTURE_HOLD.
+        playerId:
+          type: string
+        until:
+          type: string
+          format: date-time
+          description: The release instant; the hold's new end.
     Problem:
       type: object
       description: Spring ProblemDetail body.

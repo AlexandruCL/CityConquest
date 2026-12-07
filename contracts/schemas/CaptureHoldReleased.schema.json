@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cityconquest/contracts/schemas/CaptureHoldReleased.schema.json",
+  "title": "CaptureHoldReleased",
+  "description": "DRAFT. Event on game.events.v1, key = playerId. aggregateId = playerId, aggregateVersion = the release time in epoch seconds, and at least the hold's start + 1, so it is always newer than the CaptureHoldApplied of the same hold. proposalId and startsAt name the hold that ends; releasedAt lies inside its window; releasedBy is the caller of POST /v1/proposals/{id}/release.",
+  "type": "object",
+  "required": ["type", "eventId", "aggregateId", "aggregateVersion", "playerId", "proposalId", "startsAt", "releasedAt", "releasedBy", "ledgerTs"],
+  "properties": {
+    "type": { "const": "CaptureHoldReleased" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "aggregateId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "aggregateVersion": { "type": "integer", "minimum": 0 },
+    "playerId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,180}$" },
+    "proposalId": { "type": "string", "pattern": "^prop_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "startsAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "releasedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "releasedBy": { "type": "string", "minLength": 1 },
+    "ledgerTs": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

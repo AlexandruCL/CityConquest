@@ -2,13 +2,21 @@ package cityconquest.ledger.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
+import cityconquest.ledger.hex.HexService;
 import cityconquest.ledger.hex.Region;
 import cityconquest.ledger.support.Fixtures;
 import cityconquest.ledger.support.Http;
@@ -30,6 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
 class RevertSagaIT extends LedgerIntegrationTest {
     @Value("${local.server.port}") int port;
     @Autowired CaptureService service;
+    @Autowired HexService hexService;
+    @Autowired DataSource dataSource;
 
     // ---- setup ----
 
@@ -73,6 +83,23 @@ class RevertSagaIT extends LedgerIntegrationTest {
         var approved = http.call("POST", "/v1/proposals/" + id + "/approve", "Bearer dev-moderator", null);
         assertThat(approved.statusCode()).as(approved.body()).isEqualTo(200);
         return id;
+    }
+
+    /** Proposes a SANCTION as the agent and leaves it PENDING; returns the proposalId. */
+    private String propose(String level, String... players) throws Exception {
+        ObjectNode body = json.createObjectNode();
+        body.put("type", "SANCTION");
+        var ids = body.putArray("playerIds");
+        for (String p : players) {
+            ids.add(p);
+        }
+        body.put("level", level);
+        body.putArray("caseIds").add("case_" + UUID.randomUUID());
+        body.put("rationale", "Teleports with mock location");
+        body.put("dedupeKey", "k-" + UUID.randomUUID());
+        var created = new Http(port).call("POST", "/v1/proposals", "Bearer dev-mcp-proposer", body.toString());
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        return json.readTree(created.body()).path("proposalId").asString();
     }
 
     // ---- reading the database ----
@@ -225,5 +252,63 @@ class RevertSagaIT extends LedgerIntegrationTest {
         assertReverted(onlyReverted(h3, 1), "rev-warn", h3, 1, "BLUE", null, 2, true, proposalId, "rev_warn_1");
         assertThat(outbox("HexOwner").getLast().path("ownerTeam").isNull()).isTrue();
         assertThat(types()).endsWith("PlayerSanctioned", "CaptureReverted", "HexOwner", "ProposalApproved", "ProposalApplied");
+    }
+
+    /**
+     * The saga locks hexes in h3 order like the mask does. The captures are made so that engine_ts order is the reverse of h3
+     * order (without the saga's own lock query it would take the highest h3 first). The mask is HexService.setMasked called
+     * directly: the same lock path as a HEX_MASK approval, without the HTTP and proposal steps that make the two start apart.
+     * To make the overlap certain, the test holds the lowest hex until both sides wait for it, then lets go: whoever got
+     * the lowest hex first then needs the second one, which the other side already holds if the orders differ.
+     */
+    @Test
+    void sagaAndMaskOnTheSameHexesDoNotDeadlock() throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 50; round++) {
+                String playerId = "rev_dead_" + round;
+                player(playerId);
+                List<String> h3s = new java.util.ArrayList<>();
+                Instant base = later(600);
+                for (int i = 0; i < 30; i++) {
+                    String h3 = "89fe0000000d%03x".formatted(round * 30 + i);
+                    h3s.add(h3);
+                    capture("rev-dead-" + round + "-" + i, h3, "RED", null, 0, base.plusSeconds(30 - i), c(playerId)); // later h3, earlier engineTs
+                }
+                String proposalId = propose("SUSPEND_24H", playerId);
+
+                CountDownLatch go = new CountDownLatch(1);
+                Future<Integer> saga = pool.submit(() -> {
+                    go.await();
+                    return new Http(port).call("POST", "/v1/proposals/" + proposalId + "/approve", "Bearer dev-moderator", null).statusCode();
+                });
+                Future<?> mask = pool.submit(() -> {
+                    go.await();
+                    hexService.setMasked(h3s, true, "TRANSIT", null);
+                    return null;
+                });
+                try (Connection blocker = dataSource.getConnection()) {
+                    blocker.setAutoCommit(false);
+                    try (var st = blocker.prepareStatement("SELECT h3 FROM hex WHERE h3 = ? FOR UPDATE")) {
+                        st.setString(1, h3s.getFirst());
+                        st.executeQuery().close();
+                    }
+                    go.countDown();
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    while (jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class).single() < 2
+                            && System.nanoTime() < end) {
+                        Thread.sleep(10);
+                    }
+                    blocker.commit();
+                }
+                assertThat(saga.get(30, TimeUnit.SECONDS)).as("approve, round " + round).isEqualTo(200);
+                mask.get(30, TimeUnit.SECONDS);
+
+                assertThat(count("capture WHERE status = 'REVERTED' AND id LIKE 'rev-dead-" + round + "-%'")).as("reverted, round " + round).isEqualTo(30);
+                assertThat(count("hex WHERE masked AND h3 = ANY(ARRAY['" + String.join("','", h3s) + "'])")).as("masked, round " + round).isEqualTo(30);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

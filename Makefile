@@ -1,8 +1,17 @@
 SHELL := sh
-.PHONY: up down
+.PHONY: up down env
 
-up:
-	[ -f .env ] || cp .env.example .env
+# Docker secrets read .env, and a key that is not set at all stops its container. So copy .env.example when there is
+# no .env, finish a last line without newline, then append every key of .env.example that .env lacks (a key that is
+# present but empty stays as it is). Existing lines are never changed. Prints key names only.
+env:
+	@[ -f .env ] || cp .env.example .env
+	@[ -z "$$(tail -c1 .env)" ] || echo >> .env
+	@tr -d '\r' < .env.example | grep '^[A-Za-z_][A-Za-z0-9_]*=' | while IFS= read -r l || [ -n "$$l" ]; do \
+		k=$${l%%=*}; grep -Eq "^[[:space:]]*(export[[:space:]]+)?$$k[[:space:]]*=" .env || { printf '%s\n' "$$l" >> .env; echo "make: added $$k to .env"; }; \
+	done
+
+up: env
 	docker compose up -d --build --wait
 
 down:
@@ -23,8 +32,7 @@ BOTS_SCENARIO ?= walk
 LABELS ?= bots/labels/labels.csv
 BOTS_ARGS ?=
 .PHONY: up-bots down-bots load-labels load-zones
-up-bots:
-	[ -f .env ] || cp .env.example .env
+up-bots: env
 	docker compose --profile w3 up -d --build --wait
 	docker compose --profile bots run -d --build --name cc-bot-swarm bot-swarm --bots $(N) --sink $(BOTS_SINK) --scenario $(BOTS_SCENARIO) --team all --duration-s 0 $(BOTS_ARGS)
 
@@ -41,7 +49,7 @@ load-zones:
 # Demo fallback (Week 4): the agent on recorded replies (no network, no keys) against arena-mcp, then a dry run of
 # DAY, e.g. make demo-agent DAY=2026-12-05. A saved live run is in alex/demo/agent-run/ for the console's Agent panel.
 .PHONY: demo-agent
-demo-agent:
+demo-agent: env
 	@[ -n "$(DAY)" ] || { echo "usage: make demo-agent DAY=YYYY-MM-DD" >&2; exit 1; }
 	LLM_MODE=recorded STEWARD_MCP_URL=http://arena-mcp:8090 MCP_AUTH_TOKEN=dev-mcp-proposer \
 		docker compose --profile w5 up -d --force-recreate --no-deps --wait agent

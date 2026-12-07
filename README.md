@@ -25,7 +25,7 @@ make up                                                              # broker, d
 docker compose --profile w2 --profile w3 --profile w4 --profile w5 up -d --build --wait
 ```
 
-`make up` copies `.env.example` to `.env` the first time. Keep secrets only in `.env`, which git ignores.
+`make up` copies `.env.example` to `.env` the first time, and on an existing `.env` it adds every key the file lacks, with the example's value; lines already there are never changed. Passwords and LLM keys (`GAMEDB_PASSWORD`, `READDB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DEV_PASSWORD`, `CC_AGENT_CLIENT_SECRET`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `GITHUB_MODELS_TOKEN`) are Docker secrets: compose mounts each one as a file in `/run/secrets` for the services that use it, and they read it there, not from their environment. `.env`, which git ignores, is still the one place to set them.
 
 | Profile | Service | Address |
 |---|---|---|
@@ -86,7 +86,7 @@ GitHub Actions runs the same checks on every push and pull request ([.github/wor
 |---|---|
 | Plan, weeks, hazards H1 to H15, cut line | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) |
 | One lane's plan | [plan/](plan/) |
-| A service's own notes | [engine/](engine/README.md), [gateway/](gateway/README.md), [fairplay/](fairplay/README.md), [bots/](bots/README.md) |
+| A service's own notes | [ledger/](ledger/README.md), [engine/](engine/README.md), [gateway/](gateway/README.md), [fairplay/](fairplay/README.md), [bots/](bots/README.md) |
 | Plain-language explainers: technologies, demo run, who did what, Weeks 3 and 4 | [alex/docs/](alex/docs/) |
 
 ## Read side, console and MCP (W4)

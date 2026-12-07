@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 
+import javax.sql.DataSource;
+
+import com.zaxxer.hikari.HikariDataSource;
 import cityconquest.ledger.support.Fixtures;
 import cityconquest.ledger.support.LedgerIntegrationTest;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -157,6 +160,83 @@ class OutboxRelayIT extends LedgerIntegrationTest {
             }
         }
         throw new AssertionError("could not take the advisory lock from the relay");
+    }
+
+    /** Backend pid of this context's relay connection (whichever Connection field the relay has), or -1 while it has none. */
+    private static int relayPid(OutboxRelay relay) throws Exception {
+        for (var f : OutboxRelay.class.getDeclaredFields()) {
+            if (f.getType() == Connection.class) {
+                f.setAccessible(true);
+                var c = (Connection) f.get(relay);
+                return c == null ? -1 : c.unwrap(org.postgresql.PGConnection.class).getBackendPID();
+            }
+        }
+        throw new AssertionError("OutboxRelay has no Connection field");
+    }
+
+    /**
+     * The cached contexts all share this database and each has a relay; only the lock holder publishes. Ends the session
+     * of a holder that is not this context's relay until this context's own relay holds the lock (they race, so it may take a few rounds).
+     */
+    private void makeOwnRelayLeader(OutboxRelay relay) throws Exception {
+        long end = System.nanoTime() + WAIT.toNanos();
+        while (System.nanoTime() < end) {
+            Integer holder = jdbc.sql("""
+                    SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
+                      AND objid::bigint = (%s)::bigint & 4294967295""".formatted(LOCK)).query(Integer.class).optional().orElse(null);
+            if (holder != null && holder == relayPid(relay)) {
+                return;
+            }
+            if (holder != null) {
+                jdbc.sql("SELECT pg_terminate_backend(:pid)").param("pid", holder).query(Boolean.class).single();
+            }
+            Thread.sleep(250);
+        }
+        throw new AssertionError("this context's relay never became the leader");
+    }
+
+    @Test
+    void publishesWhileEveryPoolConnectionIsTaken(@Autowired DataSource dataSource, @Autowired OutboxRelay relay) throws Exception {
+        makeOwnRelayLeader(relay);
+        // warm-up: the relay creates its Kafka producer on the first send, which must not eat into the 5 s below
+        insert("HexCaptured", "warm-" + UUID.randomUUID(), "agg-warm", 1, "{}");
+        await(WAIT, "warm-up row published", () -> unpublished() == 0);
+
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        List<Connection> held = new ArrayList<>();
+        try (Connection own = DriverManager.getConnection(url, user, password)) {
+            // stop at the pool's maximum instead of waiting for a refusal: the connection timeout (30 s) cannot be lowered on a running pool
+            while (pool.getHikariPoolMXBean().getActiveConnections() < pool.getMaximumPoolSize()) {
+                held.add(pool.getConnection());
+            }
+
+            String eventId = UUID.randomUUID().toString();
+            try (var st = own.prepareStatement("""
+                    INSERT INTO domain_event (event_id, aggregate_id, aggregate_version, type, key, payload)
+                    VALUES (?, 'agg-full-pool', 1, 'HexCaptured', ?, '{}'::jsonb)""")) {
+                st.setString(1, eventId);
+                st.setString(2, "full-pool-" + eventId);
+                st.executeUpdate();
+            }
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            boolean published = false;
+            while (!published && System.nanoTime() < deadline) {
+                try (var st = own.prepareStatement("SELECT published_at IS NOT NULL FROM domain_event WHERE event_id = ?")) {
+                    st.setString(1, eventId);
+                    try (ResultSet rs = st.executeQuery()) {
+                        published = rs.next() && rs.getBoolean(1);
+                    }
+                }
+                if (!published) {
+                    Thread.sleep(100);
+                }
+            }
+            assertThat(published).as("event published within 5 s while the pool is full").isTrue();
+        } finally {
+            for (Connection c : held) {
+                c.close();
+            }
+        }
     }
 
     @Test
