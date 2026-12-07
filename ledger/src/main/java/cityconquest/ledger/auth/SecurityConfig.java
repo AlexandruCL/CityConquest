@@ -78,6 +78,7 @@ class SecurityConfig {
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/players").hasRole("PLAYER")
                         .requestMatchers(HttpMethod.GET, "/v1/players/me").hasRole("PLAYER")
+                        .requestMatchers(HttpMethod.DELETE, "/v1/players/me").hasRole("PLAYER")
                         .requestMatchers(HttpMethod.POST, "/v1/proposals").hasAuthority("SCOPE_mcp:propose")
                         .requestMatchers(HttpMethod.POST, "/v1/proposals/*/approve", "/v1/proposals/*/reject")
                         .hasAnyRole("MODERATOR", "ADMIN")

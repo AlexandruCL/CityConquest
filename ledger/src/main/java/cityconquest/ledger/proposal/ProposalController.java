@@ -98,7 +98,7 @@ class ProposalController {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         if (hold) {
             // The lock serializes holds of one player; the dedupeKey is read again because a racing twin has committed by now.
-            boolean player = jdbc.sql("SELECT id FROM player WHERE id = :id FOR UPDATE").param("id", body.playerId())
+            boolean player = jdbc.sql("SELECT id FROM player WHERE id = :id AND status = 'ACTIVE' FOR UPDATE").param("id", body.playerId())
                     .query(String.class).optional().isPresent();
             if (!player) {
                 throw bad("unknown player " + body.playerId());
@@ -424,7 +424,7 @@ class ProposalController {
                 if (rationale == null || rationale.isBlank()) {
                     throw bad("rationale must not be blank");
                 }
-                long known = jdbc.sql("SELECT count(*) FROM player WHERE id IN (:ids)").param("ids", ids)
+                long known = jdbc.sql("SELECT count(*) FROM player WHERE id IN (:ids) AND status = 'ACTIVE'").param("ids", ids)
                         .query(Long.class).single();
                 if (known != ids.size()) {
                     throw bad("playerIds name a player that does not exist");

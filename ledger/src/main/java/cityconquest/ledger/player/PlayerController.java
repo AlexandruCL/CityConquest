@@ -3,6 +3,9 @@ package cityconquest.ledger.player;
 import java.security.Principal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,9 +13,12 @@ import cityconquest.ledger.outbox.OutboxWriter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +36,8 @@ class PlayerController {
     record JoinRequest(@NotBlank @Size(min = 3, max = 20) String handle, @NotBlank String teamId) {}
 
     record Player(String id, String handle, String teamId, String status, long sanctionVersion, Instant joinedAt) {}
+
+    private static final Logger log = LoggerFactory.getLogger(PlayerController.class);
 
     private final JdbcClient jdbc;
     private final OutboxWriter outbox;
@@ -63,6 +71,10 @@ class PlayerController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "handle " + body.handle() + " is already taken");
         }
         if (created == 0) {
+            if (jdbc.sql("SELECT status FROM player WHERE id = :id").param("id", caller).query(String.class).single()
+                    .equals("DELETED")) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the account of player " + caller + " was deleted");
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "player " + caller + " has already joined");
         }
         Player player = find(caller);
@@ -87,6 +99,9 @@ class PlayerController {
     @GetMapping("/me")
     Me me(Principal principal) {
         Player p = find(principal.getName());
+        if (p.status().equals("DELETED")) {
+            throw notFound(p.id());
+        }
         // A WARN has no ends_at: it stays listed for 30 days after starts_at. SHADOW_FLAG is never shown.
         List<SanctionView> sanctions = jdbc.sql("""
                 SELECT level, starts_at, ends_at, proposal_id FROM sanction
@@ -108,6 +123,43 @@ class PlayerController {
                 p.joinedAt(), sanctions);
     }
 
+    /** Anonymises in one transaction; the player row is locked first, the order captures and sanctions use. */
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void delete(Principal principal) {
+        String id = principal.getName();
+        String status = jdbc.sql("SELECT status FROM player WHERE id = :id FOR UPDATE").param("id", id)
+                .query(String.class).optional().orElse("DELETED");
+        if (status.equals("DELETED")) {
+            throw notFound(id);
+        }
+        byte[] random = new byte[6];
+        new SecureRandom().nextBytes(random);
+        String handle = "deleted_" + HexFormat.of().formatHex(random);
+        long version = jdbc.sql("""
+                UPDATE player SET handle = :handle, status = 'DELETED', sanction_version = sanction_version + 1
+                WHERE id = :id RETURNING sanction_version""")
+                .param("handle", handle).param("id", id).query(Long.class).single();
+        // The literal type = 'PlayerJoined' lets the planner use the partial index domain_event_player_joined.
+        jdbc.sql("""
+                UPDATE domain_event SET payload = jsonb_set(payload, '{handle}', to_jsonb(CAST(:handle AS text)))
+                WHERE type = 'PlayerJoined' AND aggregate_id = :id""")
+                .param("handle", handle).param("id", id).update();
+        ObjectNode deleted = json.createObjectNode();
+        deleted.put("type", "PlayerDeleted");
+        deleted.put("aggregateId", id);
+        deleted.put("aggregateVersion", version);
+        deleted.put("playerId", id);
+        deleted.put("deletedAt", Instant.now().truncatedTo(ChronoUnit.MILLIS).toString());
+        outbox.append("PlayerDeleted", id, id, version, deleted);
+        log.info("player {} deleted their account", id);
+    }
+
+    private static ResponseStatusException notFound(String id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "no player " + id);
+    }
+
     private Player find(String id) {
         return jdbc.sql("SELECT id, handle, team_id, status, sanction_version, joined_at FROM player WHERE id = :id")
                 .param("id", id)
@@ -115,6 +167,6 @@ class PlayerController {
                         rs.getString("status"), rs.getLong("sanction_version"),
                         rs.getObject("joined_at", OffsetDateTime.class).toInstant()))
                 .optional()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no player " + id));
+                .orElseThrow(() -> notFound(id));
     }
 }

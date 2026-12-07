@@ -44,9 +44,15 @@ public class CaptureService {
         // Fencing: lock the contributors' player rows (FOR SHARE) before touching hex; sanction approve uses the same order.
         String[] ids = cmd.contributors().stream().map(CaptureCommand.Contributor::playerId).toArray(String[]::new);
         Map<String, Long> sanctionVersions = new HashMap<>();
-        jdbc.sql("SELECT id, sanction_version FROM player WHERE id = ANY(:ids) ORDER BY id FOR SHARE")
+        Set<String> deleted = new HashSet<>();
+        jdbc.sql("SELECT id, sanction_version, status FROM player WHERE id = ANY(:ids) ORDER BY id FOR SHARE")
                 .param("ids", ids)
-                .query((rs, n) -> sanctionVersions.put(rs.getString(1), rs.getLong(2))).list();
+                .query((rs, n) -> {
+                    if (rs.getString(3).equals("DELETED")) {
+                        deleted.add(rs.getString(1));
+                    }
+                    return sanctionVersions.put(rs.getString(1), rs.getLong(2));
+                }).list();
         Set<String> held = new HashSet<>(jdbc.sql("""
                 SELECT DISTINCT player_id FROM capture_hold
                 WHERE player_id = ANY(:ids) AND starts_at <= :ts AND until > :ts""")
@@ -59,7 +65,8 @@ public class CaptureService {
                 .param("ids", ids).param("ts", engineTs).query(String.class).list());
         var fenced = new TreeSet<String>();
         List<CaptureCommand.Contributor> remaining = cmd.contributors().stream().filter(c -> {
-            boolean f = sanctionVersions.getOrDefault(c.playerId(), 0L) > c.sanctionVersion() || held.contains(c.playerId());
+            boolean f = sanctionVersions.getOrDefault(c.playerId(), 0L) > c.sanctionVersion() || held.contains(c.playerId())
+                    || deleted.contains(c.playerId());
             if (f) {
                 fenced.add(c.playerId());
             }
