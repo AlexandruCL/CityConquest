@@ -58,6 +58,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > From W3 (Week 3): bots send `steps` since the previous position (W2's Week 2 ask) and a `traceparent` on the `/play` handshake. On `/play` they reconnect with W2's client policy, uniform(1, min(30, 2 + n/2)) s reset by a welcome, so H7 can run with real bots: on the stack, 2,000 bots were all back 14 s after a stopped gateway started again. `--chaos v2` sends 10% duplicates, 60 s replays after a reconnect and one malformed frame a minute from the player `<prefix>_chaos`, for H14 through `/play` (`bots/README.md`).
 
+> From W1 (Week 4), on `main` since PR #43: the gateway also sends the `SANCTIONED` alert for `SHADOW_FLAG`. The app shows nothing, but the frame reaches the phone, so please do not send it. `PlayerDeleted` on `game.events.v1` (from `DELETE /v1/players/me`) is new: close that player's socket. Raw positions stay 6 h on the broker: `presence.pings.dlt` and `presence.pings.v1.cc-fairplay.dlt` go from 14 days to 6 h. To check: whether the compacted changelog of `player-windows` keeps old positions for longer. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.

@@ -49,6 +49,8 @@ H1, H5, H6 (Week 3).
 | Labelled cheater bots and ground-truth labels file | W2 detector, W4 `detector_quality` | Week 2 (W2 uses fixture traces until then) |
 | Demo seed data (the "seeded night") | W5 agent, demo | Week 4 |
 
+> From W1 (Week 4), on `main` since PR #43: 2,000 joins in the same second no longer run the ledger out of memory (peak 353 of 450 MB, every event published), but only 601 of the 2,000 bots joined. A join that waited 4 s gets a 503 with `Retry-After: 1`, and at most 500 connections are open. Please make `LedgerJoin` try again on a 503, a timeout or a failed connection; today such a bot plays on without a player row. Keep `--ramp-s 60` in the docs and the demo until it does. Positions of suspended and deleted players still count as presence in zone-engine, so a hex can look contested; the engine can ignore the player until `endsAt` of `PlayerSanctioned`, and for good after `PlayerDeleted`. A capture by suspended players alone is refused and raises `owner_version`. `presence.pings.v1.cc-zone-engine.dlt` goes from 14 days to 6 h. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
+
 ## Shared duties
 
 - Structured JSON logs with `traceparent` in the engine: Week 3.

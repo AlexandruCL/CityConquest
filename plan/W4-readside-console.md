@@ -50,6 +50,8 @@ H10 (Week 3).
 
 > From W3 (Week 3): `contracts/openapi/engine.yaml` 0.4.0 adds the hex's own `tickP99Ms` and `ticks` to `GET :8083/v1/hexes/{h3}/live`, the design's "tick duration p99 of the hot hex" for the console and the Week 4 dashboard. Gatling's `PlayerHttpSimulation` (`bots/`, `-Pgatling`) loads arena-query's `GET /v1/hexes` and both leaderboards with 2,000 arriving players.
 
+> From W1 (Week 4), on `main` since PR #43: new for the console are `POST /v1/proposals/{id}/release` (ends a capture hold early; needs a button), `ProposalExpired` on `proposal.events.v1` and the player `status` `SUSPENDED` (`contracts/openapi/ledger.yaml`). Privacy: `arena_read.fact` keeps one res-9 cell per position for 8 days and up to 8 KB of every dead letter for 14 days, raw position frames included; the design says raw positions 6 h and daily aggregates 30 days. `presence.pings.v1.cc-query.dlt` goes from 14 days to 6 h. With `AUTH=oidc`, arena-query and arena-mcp still need a JWKS URI apart from the issuer (`OIDC_JWK_SET_URI`, as in the ledger and the gateway), because `localhost:8180` is not Keycloak inside a container. In the root README, the lines on `LEDGER_PROPOSAL_TYPES` and match control are out of date. The final report can gain rows for privacy and secrets. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
+
 ## Shared duties
 
 - Review everyone's OpenAPI / AsyncAPI docs: Weeks 1-4, final check Week 4.
