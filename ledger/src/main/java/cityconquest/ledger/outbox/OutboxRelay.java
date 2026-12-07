@@ -1,14 +1,14 @@
 package cityconquest.ledger.outbox;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
-
-import javax.sql.DataSource;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -18,14 +18,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
  * Publishes domain_event rows in seq order. One instance publishes at a time: the leader holds a session-level
- * advisory lock on a connection it keeps open. At-least-once: a crash between send and the published_at update
+ * advisory lock on the relay's own database connection (outside the Hikari pool, so a request burst cannot starve
+ * it), which it keeps open and uses for all its queries and updates. At-least-once: a crash between send and the published_at update
  * re-sends that row.
  */
 @Component
@@ -35,8 +35,9 @@ public class OutboxRelay implements SmartLifecycle {
 
     private record Row(long seq, String type, String key, String payload, String traceparent) {}
 
-    private final DataSource dataSource;
-    private final JdbcClient jdbc;
+    private final String url;
+    private final String user;
+    private final String password;
     private final KafkaProperties kafkaProperties;
     private final long pollMs;
     private final int batchSize;
@@ -44,17 +45,20 @@ public class OutboxRelay implements SmartLifecycle {
 
     private volatile boolean running;
     private Thread thread;
-    private Connection lockConnection;
+    private Connection conn; // the relay's own, outside the pool; touched only by the relay thread and stop()
+    private boolean leader;
     private DefaultKafkaProducerFactory<String, String> producers;
     private KafkaTemplate<String, String> kafka;
 
-    OutboxRelay(DataSource dataSource, JdbcClient jdbc, KafkaProperties kafkaProperties,
+    OutboxRelay(@Value("${spring.datasource.url}") String url, @Value("${spring.datasource.username}") String user,
+                @Value("${spring.datasource.password}") String password, KafkaProperties kafkaProperties,
                 @Value("${ledger.relay.poll-interval-ms}") long pollMs,
                 @Value("${ledger.relay.batch-size}") int batchSize,
                 @Value("${ledger.relay.enabled}") boolean enabled) {
         this.enabled = enabled;
-        this.dataSource = dataSource;
-        this.jdbc = jdbc;
+        this.url = url;
+        this.user = user;
+        this.password = password;
         this.kafkaProperties = kafkaProperties;
         this.pollMs = pollMs;
         this.batchSize = batchSize;
@@ -82,7 +86,7 @@ public class OutboxRelay implements SmartLifecycle {
                 Thread.currentThread().interrupt();
             }
         }
-        releaseLock();
+        dropConnection();
         if (producers != null) {
             producers.destroy();
         }
@@ -104,6 +108,9 @@ public class OutboxRelay implements SmartLifecycle {
                 return;
             } catch (Exception e) {
                 log.warn("outbox poll failed, trying again", e);
+                if (e instanceof SQLException) {
+                    dropConnection();
+                }
                 sleepQuietly();
             }
         }
@@ -117,67 +124,46 @@ public class OutboxRelay implements SmartLifecycle {
         }
     }
 
-    /** True while this instance is the leader. A dead lock connection is dropped; a new one is tried on the next poll. */
-    private boolean holdsLock() {
-        if (lockConnection != null) {
-            try (var st = lockConnection.createStatement()) {
-                st.execute("SELECT 1");
-                return true;
-            } catch (SQLException e) {
-                log.warn("outbox lock connection lost, will take a new one", e);
-                closeQuietly(lockConnection);
-                lockConnection = null;
-                return false;
-            }
+    /** True while this instance is the leader. Any failure drops the connection; a new one is opened on a later poll. */
+    private boolean holdsLock() throws SQLException {
+        if (conn == null) {
+            conn = DriverManager.getConnection(url, user, password);
+            leader = false;
         }
-        try {
-            Connection c = dataSource.getConnection();
-            try (var st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT pg_try_advisory_lock(" + LOCK + ")")) {
+        if (!leader) { // another instance leads: ask again over the same connection instead of opening a new one
+            try (var st = conn.createStatement(); ResultSet rs = st.executeQuery("SELECT pg_try_advisory_lock(" + LOCK + ")")) {
                 rs.next();
-                if (rs.getBoolean(1)) {
-                    lockConnection = c;
-                    return true;
-                }
-            } catch (SQLException e) {
-                closeQuietly(c);
-                throw e;
+                leader = rs.getBoolean(1);
             }
-            closeQuietly(c); // another instance leads; this connection holds no lock
-        } catch (SQLException e) {
-            log.warn("outbox lock attempt failed", e);
         }
-        return false;
+        return leader;
     }
 
-    private void releaseLock() {
-        if (lockConnection == null) {
-            return;
-        }
-        // the connection goes back to the pool, so the session-level lock must be released explicitly
-        try (var st = lockConnection.createStatement()) {
-            st.execute("SELECT pg_advisory_unlock(" + LOCK + ")");
-        } catch (SQLException e) {
-            log.warn("outbox advisory unlock failed", e);
-        }
-        closeQuietly(lockConnection);
-        lockConnection = null;
-    }
-
-    private static void closeQuietly(Connection c) {
-        try {
-            c.close();
-        } catch (SQLException ignored) {
-            // nothing to do
+    /** Closing the session releases the advisory lock. */
+    private void dropConnection() {
+        if (conn != null) {
+            try {
+                conn.close();
+            } catch (SQLException ignored) {
+                // nothing to do
+            }
+            conn = null;
+            leader = false;
         }
     }
 
-    private void publishBatch() throws InterruptedException {
-        List<Row> rows = jdbc.sql("""
+    private void publishBatch() throws InterruptedException, SQLException {
+        List<Row> rows = new ArrayList<>();
+        try (var st = conn.prepareStatement("""
                 SELECT seq, type, key, payload::text, traceparent FROM domain_event
-                WHERE published_at IS NULL ORDER BY seq LIMIT :n""")
-                .param("n", batchSize)
-                .query((ResultSet rs, int n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)))
-                .list();
+                WHERE published_at IS NULL ORDER BY seq LIMIT ?""")) {
+            st.setInt(1, batchSize);
+            try (ResultSet rs = st.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)));
+                }
+            }
+        }
         for (Row row : rows) {
             String topic = "HexOwner".equals(row.type()) ? "hex.owners.v1"
                     : row.type().startsWith("Proposal") ? "proposal.events.v1" : "game.events.v1";
@@ -189,7 +175,10 @@ public class OutboxRelay implements SmartLifecycle {
                 log.warn("outbox send of seq {} failed, stopping this pass", row.seq(), e);
                 return; // later rows must not overtake this one
             }
-            jdbc.sql("UPDATE domain_event SET published_at = now() WHERE seq = :seq").param("seq", row.seq()).update();
+            try (var st = conn.prepareStatement("UPDATE domain_event SET published_at = now() WHERE seq = ?")) {
+                st.setLong(1, row.seq());
+                st.executeUpdate();
+            }
         }
     }
 
