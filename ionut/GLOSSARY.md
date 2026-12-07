@@ -199,7 +199,7 @@ The owner's answers only.
 | Since day | ID | Question | Recommendation | Waiting on |
 |---|---|---|---|---|
 | 0 | WK1-2.c | The contracts workshop and the v1 freeze (Ionut's own; not an agent task) | Take the points listed in the prompt's WK1-2.c to the team; the session then sets `contracts/README.md` to "v1 frozen on <date>" | Ionut, workshop |
-| W2 D1 | WK2-1.a | Resource servers in other lanes: `iss` is `http://localhost:8180/...` while containers fetch keys from `http://keycloak:8080/...` | W4 and W2 set the JWKS URI apart from the issuer, as the ledger does | W2, W4 |
+| W2 D1 | WK2-1.a | Resource servers in other lanes: `iss` is `http://localhost:8180/...` while containers fetch keys from `http://keycloak:8080/...` | W4 sets the JWKS URI apart from the issuer, as the ledger and W2's gateway do | W4 |
 | W3 D1 | WK3-1.a | The fixtures' region `861ec2a17ffffff` is not the true res-6 parent of `891ec2a1d23ffff` (`861ec2a1fffffff`, by `Region.of` and W3) | Fix the old fixtures at the workshop; the ledger-made keys already use the true parent | Workshop, with W3 |
 | W4 D1 | WK4-last | With the cap, finished connections seem to keep their slots until the keep-alive time ends: after the first 500 joins no new client got in for 27 s | Set `server.tomcat.keep-alive-timeout` to about 1 s, run the full build and repeat the burst; not tested yet | Ionut |
 

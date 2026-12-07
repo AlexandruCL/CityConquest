@@ -121,6 +121,8 @@ Each week ends with a **demo checkpoint**: one thing runs end to end on `make up
 | **W5 Mobile + Agent** | **Cut line item:** match recap from computed stats. Live capture-hold trigger from `SuspicionRaised`. Agent dry-run endpoint; recorded agent run as demo fallback; mobile polish; build a demo APK/Expo link; write demo script slides. | Live demo with phones works on campus Wi-Fi and mobile data. |
 | **Everyone** | Day 4: freeze features. Day 5: two full rehearsals, compliance matrix check (§5 of the PDF), fix list. | Demo ran twice without intervention. |
 
+> From W1 (Week 4), for everyone: W1's Week 4 is on `main` since PR #43. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container. What changes for your lane is in your plan, under "From W1 (Week 4)": [W2](plan/W2-edge-fairplay.md), [W3](plan/W3-engine-bots.md), [W4](plan/W4-readside-console.md), [W5](plan/W5-mobile-agent.md).
+
 ---
 
 ## 4. Shared responsibilities (rotate or split)
