@@ -52,7 +52,8 @@ services:
     environment:
       POSTGRES_DB: gamedb
       POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ${GAMEDB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/GAMEDB_PASSWORD
+    secrets: [GAMEDB_PASSWORD]
     volumes: ["gamedb-data:/var/lib/postgresql/data"]
     mem_limit: 300m
     networks: [ledger-net]
@@ -67,12 +68,14 @@ services:
     environment:
       GAMEDB_URL: jdbc:postgresql://gamedb:5432/gamedb
       GAMEDB_USER: ledger
-      GAMEDB_PASSWORD: ${GAMEDB_PASSWORD}
+      # GAMEDB_PASSWORD comes from /run/secrets as a Spring property
+      SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
       KAFKA_BOOTSTRAP: redpanda:9092
       AUTH: ${AUTH}
       OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8180/realms/cityconquest}
       OIDC_JWK_SET_URI: ${OIDC_JWK_SET_URI:-http://keycloak:8080/realms/cityconquest/protocol/openid-connect/certs}
       POINTS_ENABLED: ${POINTS_ENABLED:-true}
+    secrets: [GAMEDB_PASSWORD]
     mem_limit: 450m
     ports: ["127.0.0.1:8081:8081"]
     networks: [ledger-net, internal, public]
@@ -97,7 +100,8 @@ services:
     environment:
       POSTGRES_DB: readdb
       POSTGRES_USER: cc
-      POSTGRES_PASSWORD: ${READDB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/READDB_PASSWORD
+    secrets: [READDB_PASSWORD]
     volumes:
       - readdb-data:/var/lib/postgresql/data
       - ./infra/readdb/init:/docker-entrypoint-initdb.d:ro
@@ -124,17 +128,23 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     profiles: ["auth"]
-    command: ["start-dev", "--import-realm"]
+    # Keycloak 26 has no *_FILE options: the bootstrap password is env-only, realm-import placeholders resolve from env
+    # only, and its vault covers SMTP, LDAP and IdP secrets. So the entrypoint exports the three secrets, then execs.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/KEYCLOAK_ADMIN_PASSWORD)"
+        export KEYCLOAK_DEV_PASSWORD="$$(cat /run/secrets/KEYCLOAK_DEV_PASSWORD)"
+        export CC_AGENT_CLIENT_SECRET="$$(cat /run/secrets/CC_AGENT_CLIENT_SECRET)"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    secrets: [KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_DEV_PASSWORD, CC_AGENT_CLIENT_SECRET]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev}
       # fixed issuer for every token; containers still reach http://keycloak:8080 (back-channel URLs follow the request)
       KC_HOSTNAME: http://localhost:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
-      # realm import resolves ${...} placeholders in the realm file from these
-      KEYCLOAK_DEV_PASSWORD: ${KEYCLOAK_DEV_PASSWORD:-dev}
-      CC_AGENT_CLIENT_SECRET: ${CC_AGENT_CLIENT_SECRET:-dev}
     volumes: ["./infra/keycloak/cityconquest-realm.json:/opt/keycloak/data/import/cityconquest-realm.json:ro"]
     mem_limit: 600m
     ports: ["127.0.0.1:8180:8080"]
@@ -156,11 +166,13 @@ services:
     profiles: ["w4"]
     environment:
       READDB_URL: r2dbc:postgresql://readdb:5432/readdb
-      READDB_PASSWORD: ${READDB_PASSWORD}
+      # READDB_PASSWORD comes from /run/secrets as a Spring property
+      SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
       REDIS_URL: redis://redis:6379
       KAFKA_BOOTSTRAP: redpanda:9092
       AUTH: ${AUTH:-dev}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
+    secrets: [READDB_PASSWORD]
     ports: ["127.0.0.1:8085:8085"]
     mem_limit: 380m
     networks: [internal]
@@ -330,19 +342,18 @@ services:
       MCP_URL: ${STEWARD_MCP_URL:-http://agent-mock-mcp:8090}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       LLM_MODE: ${LLM_MODE:-recorded}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-}
-      GITHUB_MODELS_TOKEN: ${GITHUB_MODELS_TOKEN:-}
       GITHUB_MODELS_MODEL: ${GITHUB_MODELS_MODEL:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       AGENTDB_URL: jdbc:postgresql://readdb:5432/agentdb
-      READDB_PASSWORD: ${READDB_PASSWORD}
+      # READDB_PASSWORD and the three LLM keys come from /run/secrets as Spring properties
+      SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
       # the live capture-hold trigger on fairplay.signals.v1 (Week 4)
       AGENT_TRIGGER_ENABLED: ${AGENT_TRIGGER_ENABLED:-false}
       KAFKA_BOOTSTRAP: redpanda:9092
+    secrets: [READDB_PASSWORD, GEMINI_API_KEY, GROQ_API_KEY, GITHUB_MODELS_TOKEN]
     mem_limit: 300m
     ports: ["127.0.0.1:8091:8091"]
     networks: [internal]
@@ -359,6 +370,17 @@ services:
       timeout: 5s
       retries: 20
       start_period: 20s
+
+# each secret reads the .env key of the same name; make up adds the missing keys first
+secrets:
+  GAMEDB_PASSWORD: { environment: GAMEDB_PASSWORD }
+  READDB_PASSWORD: { environment: READDB_PASSWORD }
+  KEYCLOAK_ADMIN_PASSWORD: { environment: KEYCLOAK_ADMIN_PASSWORD }
+  KEYCLOAK_DEV_PASSWORD: { environment: KEYCLOAK_DEV_PASSWORD }
+  CC_AGENT_CLIENT_SECRET: { environment: CC_AGENT_CLIENT_SECRET }
+  GEMINI_API_KEY: { environment: GEMINI_API_KEY }
+  GROQ_API_KEY: { environment: GROQ_API_KEY }
+  GITHUB_MODELS_TOKEN: { environment: GITHUB_MODELS_TOKEN }
 
 volumes:
   redpanda-data: {}
