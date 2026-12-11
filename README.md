@@ -53,7 +53,8 @@ Local logins use `AUTH=dev`: the bearer token `dev-<id>` acts as that user. `dev
 | Task | How |
 |---|---|
 | Seed a night of bots with labelled cheaters | `make up-bots N=100 BOTS_SCENARIO=night`, wait, `make down-bots`, then `make load-labels` |
-| Load the city with bots | `make up-bots N=2000 BOTS_ARGS="--ramp-s 60"` (bots arrive over 60 s; all at once overloads the ledger), `BOTS_ARGS="--ramp-s 60 --chaos v2"` for the design's chaos scenario; `make down-bots` |
+| Load the city with bots | `make up-bots N=2000` straight to Kafka (bots retry a join the ledger answers with 503, so they may all arrive at once), `BOTS_ARGS="--chaos v2"` for the design's chaos scenario; through presence-gateway as in the demo, `make up-city` (1,600 walkers) and `make up-race` (400 bots converge on Piața Victoriei); `make down-bots` stops all of them |
+| Watch the capture dashboard | `make up-obs`, then Grafana on http://localhost:3000 ("CityConquest capture": positions/s, lag per group, captures accepted / rejected / reverted, `double_capture_total`, hot hex tick p99, container memory) and Prometheus on http://localhost:9090; `make down-obs`. Results of the final load tests: [fabi/load-report.md](fabi/load-report.md) |
 | Load-test HTTP with Gatling | `cd bots && ./mvnw -B -Pgatling test-compile gatling:test -Dgatling.simulationClass=cityconquest.load.EngineHttpSimulation` (or `PlayerHttpSimulation`); see [bots/README.md](bots/README.md) |
 | Load the known false-positive zones (`old_town`, `tram_corridor`) | `make load-zones` (after `arena-query` has started once) |
 | Replay a topic's contract fixtures | `make replay-fixtures TOPIC=<topic>` |

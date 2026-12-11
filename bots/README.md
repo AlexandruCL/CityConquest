@@ -2,7 +2,7 @@
 
 Simulated players, one virtual thread per bot (design §3.2), each sending a position every 2 s like the app (§3.12).
 
-Each bot first joins its team through the ledger, with `POST /v1/players` and the dev token `Bearer dev-<playerId>` (§3.3: "join team, profile"). A rerun counts as already joined; the ledger keeps the team of the first join. `--join false` skips this.
+Each bot first joins its team through the ledger, with `POST /v1/players` and the dev token `Bearer dev-<playerId>` (§3.3: "join team, profile"). A rerun counts as already joined; the ledger keeps the team of the first join. `--join false` skips this. A join the ledger cannot take now is tried again (Week 4): a 503 (the ledger's bulkhead answers it, with `Retry-After: 1`, to a join that waited 4 s), a 429, 500, 502 or 504, a timeout or a failed connection, after the reconnect policy's wait below and at least `Retry-After`, for up to 5 minutes (or the run's end); the end counters show `joinRetries`, and `joinFailures` only for bots that never got in. Any other answer is final.
 
 - `--sink ws` (default): the `/play` WebSocket. Each bot sends `hello`, waits for `welcome`, then sends `position` frames (`contracts/play-draft.md`). It works against W2's gateway and W5's mock (`cd mobile; npm run mock`).
 - `--sink kafka`: writes `presence.pings.v1` directly, as the gateway does (`contracts/schemas/PlayerPosition.schema.json`).
@@ -24,6 +24,11 @@ make up-bots N=500
 
 # 50 bots of team BLUE in one hex, straight to Kafka, for 30 s
 docker compose --env-file .env.example --profile bots run --rm bot-swarm --bots 50 --sink kafka --duration-s 30
+
+# the demo's 2,000 (Week 4): 1,600 walkers, then 400 converging on Piata Victoriei, all through presence-gateway
+make up-city
+make up-race
+make down-bots
 
 # 20 bots walking, against a /play server on the host's port 8082
 docker compose --env-file .env.example --profile bots run --rm bot-swarm --bots 20 --scenario walk --team all
