@@ -31,6 +31,8 @@ H1, H5, H6 (Week 3).
 > Timing conflict in the source plan: W5 needs the "seeded night" for its Week 3 agent run, but your seeding task is in Week 4. Resolved by the design (§3.10, §4.3): the night is bot play with set patterns, and M5 runs the agent on it. W3 delivers the seeded-night bot scenario by the end of Week 2, with the labelled cheaters, and W5 runs it in Week 3. Week 4 keeps only the demo-machine tuning. Delivered in Week 2: `bot-swarm --scenario night` (`bots/README.md`), with its labels file.
 >
 > Week 3 delivered on 6 December 2026 (branch `w3/week-3`): H1, H5, H6 and the jqwik properties as engine unit tests, the hot hex's own tick p99 on `/live`, chaos mode v2, 2,000 bots connected through the gateway with W2's reconnect policy, Gatling for HTTP (`bots/`, profile `gatling`) and JSON logs with `traceparent` in the engine. Evidence and numbers: `fabi/GLOSSARY.md`.
+>
+> Week 4 delivered on 11 December 2026 (branch `w3/week-4`): the load report `fabi/load-report.md` with dashboard screenshots. City load, hot hex, reconnect storm and chaos pass with 2,000 bots on the full demo stack, except arena-query's `cc-query-live` lag (W4's, reported). Also: profile `obs` (`make up-obs`: Prometheus, Grafana dashboard "CityConquest capture", json-exporter for the gateway, cAdvisor); zone-engine `GET /metrics` with `double_capture_total`, captures accepted / rejected / reverted, the hot hex's tick p99 and the ping lag; the demo's bot counts (`make up-city`, `make up-race`). The seeded night was delivered in Week 2.
 
 ## Dependencies
 
@@ -50,6 +52,8 @@ H1, H5, H6 (Week 3).
 | Demo seed data (the "seeded night") | W5 agent, demo | Week 4 |
 
 > From W1 (Week 4), on `main` since PR #43: 2,000 joins in the same second no longer run the ledger out of memory (peak 353 of 450 MB, every event published), but only 601 of the 2,000 bots joined. A join that waited 4 s gets a 503 with `Retry-After: 1`, and at most 500 connections are open. Please make `LedgerJoin` try again on a 503, a timeout or a failed connection; today such a bot plays on without a player row. Keep `--ramp-s 60` in the docs and the demo until it does. Positions of suspended and deleted players still count as presence in zone-engine, so a hex can look contested; the engine can ignore the player until `endsAt` of `PlayerSanctioned`, and for good after `PlayerDeleted`. A capture by suspended players alone is refused and raises `owner_version`. `presence.pings.v1.cc-zone-engine.dlt` goes from 14 days to 6 h. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
+>
+> Answered by W3 in Week 4: `LedgerJoin` retries a 503, 429, 500, 502, 504, a timeout or a failed connection (2,000 joins in one second: all in, 1,982 retries); zone-engine ignores suspended players until `endsAt`, held players until `until` or the release, and deleted players for good. `--ramp-s 60` stays in the demo targets only to make the arrival smooth. The DLT retention and `make up` need nothing from W3.
 
 ## Shared duties
 

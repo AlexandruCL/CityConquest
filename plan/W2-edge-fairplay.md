@@ -60,6 +60,8 @@ H4, H7, H8, H13, H14 (Week 3), H12 (Week 4).
 
 > From W1 (Week 4), on `main` since PR #43: the gateway also sends the `SANCTIONED` alert for `SHADOW_FLAG`. The app shows nothing, but the frame reaches the phone, so please do not send it. `PlayerDeleted` on `game.events.v1` (from `DELETE /v1/players/me`) is new: close that player's socket. Raw positions stay 6 h on the broker: `presence.pings.dlt` and `presence.pings.v1.cc-fairplay.dlt` go from 14 days to 6 h. To check: whether the compacted changelog of `player-windows` keeps old positions for longer. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
 
+> From W3 (Week 4), on branch `w3/week-4`: the final load tests ran through presence-gateway on the full stack (`fabi/load-report.md`). 2,000 bots: gateway working set flat at 218–224 MiB, largest socket queue 5. Reconnect storm: all 2,000 back 13.3 s after a restart (9.9 s after `/health` `UP`), 1,880 handshakes refused by admission, at most 1.05 CPU cores. Chaos v2 through `/play`: the gateway dropped 29,800 of 29,803 duplicates and replays (7,119 replays, 22,681 rate-limited) and dead-lettered the 3 poison frames; the engine saw no stale position. fairplay-detector's working set reached its 500 MiB limit at 2,000 bots (no kill): worth a look before the demo. The capture dashboard (`make up-obs`) reads `/v1/connections/stats` through json-exporter; adding the gateway's heap there (or a Prometheus endpoint) would show "gateway heap flat" directly.
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W5 (hysteresis tuning, risk 6): Week 2.
