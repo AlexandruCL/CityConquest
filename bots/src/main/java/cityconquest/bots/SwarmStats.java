@@ -11,6 +11,7 @@ public final class SwarmStats {
     public final AtomicLong joined = new AtomicLong();
     public final AtomicLong alreadyJoined = new AtomicLong();
     public final AtomicLong joinFailures = new AtomicLong();
+    public final AtomicLong joinRetries = new AtomicLong();
     public final AtomicLong connected = new AtomicLong();
     public final AtomicLong connectFailures = new AtomicLong();
     public final AtomicLong positionsSent = new AtomicLong();
@@ -29,6 +30,7 @@ public final class SwarmStats {
         m.put("joined", joined.get());
         m.put("alreadyJoined", alreadyJoined.get());
         m.put("joinFailures", joinFailures.get());
+        m.put("joinRetries", joinRetries.get());
         m.put("connected", connected.get());
         m.put("connectFailures", connectFailures.get());
         m.put("positionsSent", positionsSent.get());
