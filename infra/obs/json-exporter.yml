@@ -1,0 +1,25 @@
+# presence-gateway GET /v1/connections/stats → presence_gateway_<field> (W2's counters; connections and maxPending
+# are levels, the rest only rise)
+modules:
+  gateway:
+    metrics:
+      - name: presence_gateway
+        type: object
+        help: presence-gateway GET /v1/connections/stats
+        path: "{ $ }"
+        values:
+          connections: "{.connections}"
+          hellos: "{.hellos}"
+          replaced: "{.replaced}"
+          frames: "{.frames}"
+          published: "{.published}"
+          publish_failures: "{.publishFailures}"
+          dead_lettered: "{.deadLettered}"
+          rate_limited: "{.rateLimited}"
+          replayed: "{.replayed}"
+          admission_rejected: "{.admissionRejected}"
+          fanout_in: "{.fanoutIn}"
+          frames_out: "{.framesOut}"
+          conflated: "{.conflated}"
+          slow_waits: "{.slowWaits}"
+          max_pending: "{.maxPending}"

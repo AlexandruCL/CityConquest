@@ -37,10 +37,30 @@ up-bots: env
 	docker compose --profile bots run -d --build --name cc-bot-swarm bot-swarm --bots $(N) --sink $(BOTS_SINK) --scenario $(BOTS_SCENARIO) --team all --duration-s 0 $(BOTS_ARGS)
 
 down-bots:
-	docker rm -f cc-bot-swarm
+	-docker rm -f cc-bot-swarm cc-bot-city cc-bot-race
+
+# The demo's bot race (design 4.6, 1:30 to 2:00; counts set for a 32 GB demo machine in fabi/load-report.md): with the
+# stack up (w2, w3), make up-city starts 1,600 walkers through presence-gateway, make up-race sends 400 bots of all
+# three teams to Piata Victoriei. Two containers, each inside bot-swarm's 700 MB. make down-bots stops both.
+.PHONY: up-city up-race
+up-city: env
+	docker compose --profile bots run -d --name cc-bot-city bot-swarm --prefix city --bots 1600 --scenario walk --team all --sink ws --ws-url ws://presence-gateway:8082/play --ramp-s 60 --duration-s 0 $(BOTS_ARGS)
+
+up-race: env
+	docker compose --profile bots run -d --name cc-bot-race bot-swarm --prefix race --bots 400 --scenario hex --team all --sink ws --ws-url ws://presence-gateway:8082/play --ramp-s 10 --duration-s 0 $(BOTS_ARGS)
 
 load-labels:
 	sh bots/load-labels.sh $(LABELS)
+
+# design 3.13: make up-obs. Prometheus (http://localhost:9090) and Grafana (http://localhost:3000, dashboard
+# "CityConquest capture": positions/s, lag per group, captures accepted / rejected / reverted, double_capture_total,
+# tick p99 of the hot hex, gateway sockets and queues, container memory and CPU). Start it next to make up / up-bots.
+.PHONY: up-obs down-obs
+up-obs: env
+	docker compose --profile obs up -d --wait json-exporter cadvisor prometheus grafana
+
+down-obs:
+	docker compose --profile obs rm -sf redpanda-obs-init json-exporter cadvisor prometheus grafana
 
 # Known false-positive zones for get_known_false_positive_zones (W5, agreed with W1 and W4).
 load-zones:
