@@ -32,7 +32,7 @@ public final class BotSwarm {
     public BotSwarm(SwarmOptions options) throws IOException {
         this.options = options;
         this.h3 = H3Core.newInstance();
-        this.join = options.join() ? new LedgerJoin(options.ledgerUrl()) : null;
+        this.join = options.join() ? new LedgerJoin(options.ledgerUrl(), stats.joinRetries) : null;
     }
 
     public static void main(String[] args) throws Exception {
@@ -165,7 +165,7 @@ public final class BotSwarm {
                 Thread.currentThread().interrupt();
                 return;
             }
-            if (join != null) join(m.playerId(), m.team());
+            if (join != null) join(m.playerId(), m.team(), end, random);
             Reconnect policy = new Reconnect(random);
             PositionSink.Link link = null;
             try {
@@ -221,8 +221,14 @@ public final class BotSwarm {
         };
     }
 
-    private void join(String playerId, String team) {
-        switch (join.join(playerId, team)) {
+    /** How long a bot keeps trying to join before it plays on without a player row (counted in joinFailures). */
+    static final Duration JOIN_FOR = Duration.ofMinutes(5);
+
+    /** Joins, trying again while the ledger is busy or away (its 503 bulkhead), for {@link #JOIN_FOR} at most. */
+    private void join(String playerId, String team, Instant end, Random random) {
+        Instant giveUp = Instant.now().plus(JOIN_FOR);
+        if (end.isBefore(giveUp)) giveUp = end;
+        switch (join.join(playerId, team, giveUp, random)) {
             case JOINED -> stats.joined.incrementAndGet();
             case ALREADY -> stats.alreadyJoined.incrementAndGet();
             case FAILED -> stats.joinFailures.incrementAndGet();
@@ -307,7 +313,7 @@ public final class BotSwarm {
                 "[\"not\",\"an\",\"object\"]"};
         String[] kinds = options.sink() == SwarmOptions.Sink.KAFKA ? kafka : ws;
         return () -> {
-            if (join != null) join(playerId, team);
+            if (join != null) join(playerId, team, end, new Random(options.seed()));
             Reconnect policy = new Reconnect(new Random(options.seed()));
             PositionSink.Link link = null;
             try {

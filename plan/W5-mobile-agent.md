@@ -53,6 +53,8 @@ H15 (Week 3).
 
 > From W1 (Week 4), on `main` since PR #43: new for the app are `DELETE /v1/players/me` (for a "Delete account" button), `status` `SUSPENDED` on `GET /v1/players/me`, and a 503 with `Retry-After` on join, which means try again. For the demo's 2,000 bots keep `--ramp-s 60`: the ledger now survives a burst, but most of the bots do not get in. The agent's LLM keys stay in `.env` and reach its container as files in `/run/secrets`; this was not tested with real keys, so try one run before the rehearsal. Start the stack with `make up` once after you pull: passwords and LLM keys now reach the containers as Docker secrets, and `make up` adds the keys missing from your `.env`. With a plain `docker compose up`, a missing key stops its container.
 
+> From W3 (Week 4), on branch `w3/week-4`: the bot race of the demo script (1:30–2:00) is `make up-city` (1,600 walkers through the gateway, `--ramp-s 60`) then `make up-race` (400 bots of all teams converge on Piața Victoriei), `make down-bots` to stop. Tuned for a 32 GB demo machine: the whole stack with 2,000 bots and the dashboard peaked at 5.2 GB and 4.8 of 8 cores; Docker Desktop needs at least 8 GB. `--ramp-s 60` is no longer needed for the ledger (bots retry their join). A gateway kill brings all 2,000 back in about 13 s. `make up-obs` opens the capture dashboard (Grafana, http://localhost:3000) for the "tick p99 stays low; double-capture counter 0" moment. When the agent's capture hold or a suspension lands, zone-engine stops counting that player at once. Details: `fabi/load-report.md`.
+
 ## Shared duties
 
 - Outdoor GPS test on campus with W2 (hysteresis tuning, risk 6): Week 2.

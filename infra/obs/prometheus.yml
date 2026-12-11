@@ -1,0 +1,31 @@
+# Profile obs (design 3.13, 3.15): what the capture dashboard reads. make up-obs starts it.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # zone-engine GET /metrics: positions, ping lag, captures accepted / rejected / reverted, double_capture_total,
+  # tick p99 of all hexes and of the hot hex, JVM
+  - job_name: zone-engine
+    static_configs: [{ targets: ["zone-engine:8083"] }]
+
+  # Redpanda: records produced per topic (positions/s, signals/min) and consumer lag per group
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{ targets: ["redpanda:9644"] }]
+
+  # presence-gateway's GET /v1/connections/stats is JSON; json-exporter turns it into gauges
+  - job_name: presence-gateway
+    metrics_path: /probe
+    params:
+      module: [gateway]
+      target: ["http://presence-gateway:8082/v1/connections/stats"]
+    static_configs: [{ targets: ["json-exporter:7979"] }]
+
+  # memory and CPU of every container (gateway heap flat under load, no CPU saturation in the reconnect storm)
+  - job_name: cadvisor
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "container_(memory_working_set_bytes|cpu_usage_seconds_total|spec_memory_limit_bytes)"
+        action: keep

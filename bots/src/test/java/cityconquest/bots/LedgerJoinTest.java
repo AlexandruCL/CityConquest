@@ -10,6 +10,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Random;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -63,6 +70,81 @@ class LedgerJoinTest {
             assertThat(requests).anySatisfy(r -> assertThat(r).contains("dev-bot_0002").contains("\"teamId\":\"BLUE\""));
         } finally {
             ledger.stop(0);
+        }
+    }
+
+    /** W1's bulkhead: a join that waited 4 s gets 503 with Retry-After: 1. The bot waits and tries again. */
+    @Test
+    void aBusyLedgerIsTriedAgainAfterItsRetryAfter() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/players", ex -> {
+            ex.getRequestBody().readAllBytes();
+            int n = calls.incrementAndGet();
+            if (n <= 2) ex.getResponseHeaders().set("Retry-After", n == 1 ? "1" : "4");
+            ex.sendResponseHeaders(n <= 2 ? 503 : 201, -1);
+            ex.close();
+        });
+        server.start();
+        try {
+            List<Duration> waits = new CopyOnWriteArrayList<>();
+            AtomicLong retries = new AtomicLong();
+            Clock clock = Clock.fixed(Instant.parse("2026-12-11T10:00:00Z"), ZoneOffset.UTC);
+            LedgerJoin join = new LedgerJoin(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), retries,
+                    waits::add, clock);
+            assertThat(join.join("bot_0001", "RED", clock.instant().plusSeconds(60), new Random(1)))
+                    .isEqualTo(LedgerJoin.Result.JOINED);
+            assertThat(calls.get()).isEqualTo(3);
+            assertThat(retries.get()).isEqualTo(2);
+            // the policy's uniform(1, 2) s first, then at least the 4 s the ledger asked for
+            assertThat(waits.get(0)).isBetween(Duration.ofSeconds(1), Duration.ofSeconds(2));
+            assertThat(waits.get(1)).isGreaterThanOrEqualTo(Duration.ofSeconds(4));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aLedgerThatIsAwayIsTriedUntilTheBotGivesUp() {
+        List<Duration> waits = new CopyOnWriteArrayList<>();
+        AtomicLong retries = new AtomicLong();
+        Instant[] now = {Instant.parse("2026-12-11T10:00:00Z")};
+        Clock clock = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return now[0]; }
+        };
+        LedgerJoin join = new LedgerJoin(URI.create("http://127.0.0.1:1"), retries, d -> {
+            waits.add(d);
+            now[0] = now[0].plus(d);
+        }, clock);
+        assertThat(join.join("bot_0001", "RED", now[0].plusSeconds(30), new Random(2)))
+                .isEqualTo(LedgerJoin.Result.FAILED);
+        assertThat(retries.get()).isEqualTo(waits.size()).isGreaterThanOrEqualTo(5);
+        assertThat(waits.stream().mapToLong(Duration::toMillis).sum()).isLessThan(30_000);
+    }
+
+    @Test
+    void aRefusedJoinIsNotTriedAgain() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/players", ex -> {
+            ex.getRequestBody().readAllBytes();
+            calls.incrementAndGet();
+            ex.sendResponseHeaders(400, -1);
+            ex.close();
+        });
+        server.start();
+        try {
+            AtomicLong retries = new AtomicLong();
+            LedgerJoin join = new LedgerJoin(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), retries,
+                    d -> {}, Clock.systemUTC());
+            assertThat(join.join("bot_0001", "RED", Instant.now().plusSeconds(60), new Random(3)))
+                    .isEqualTo(LedgerJoin.Result.FAILED);
+            assertThat(calls.get()).isEqualTo(1);
+            assertThat(retries.get()).isZero();
+        } finally {
+            server.stop(0);
         }
     }
 }

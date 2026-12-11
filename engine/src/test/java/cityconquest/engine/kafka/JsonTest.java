@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -61,15 +62,25 @@ class JsonTest {
     @Test
     void readsTheLedgerEventFixtures() throws Exception {
         try (var files = Files.list(CONTRACTS.resolve("fixtures/game.events.v1"))) {
-            // the player fixtures (W1 Week 2), the rejected and reverted captures are the ledger events the engine uses; it skips the rest
+            // the player fixtures (W1 Weeks 2 and 4), the holds, and the accepted, rejected and reverted captures are
+            // the ledger events the engine uses; it skips the rest
             Map<String, HexManager.Command> used = Map.of(
                     "pl_0417__player-joined.json", new HexManager.PlayerJoined("pl_0417", BLUE),
-                    "pl_0417__player-sanctioned.json", new HexManager.PlayerSanctioned("pl_0417", 1),
+                    "pl_0417__player-sanctioned.json", new HexManager.PlayerSanctioned("pl_0417", 1,
+                            Instant.parse("2026-12-11T09:00:00Z")),
+                    "pl_0555__player-deleted.json", new HexManager.PlayerDeleted("pl_0555", 1),
+                    "pl_1102__capture-hold-applied.json", new HexManager.CaptureHold("pl_1102",
+                            "prop_a2f4c8e6-1b3d-4a57-9c80-4e6f2b8d0a13", Instant.parse("2026-12-09T18:20:00Z")),
+                    "pl_1102__capture-hold-released.json", new HexManager.CaptureHoldReleased("pl_1102",
+                            "prop_a2f4c8e6-1b3d-4a57-9c80-4e6f2b8d0a13"),
+                    "861ec2a17ffffff__hex-captured.json",
+                    new HexManager.HexCaptured("891ec2a1d23ffff", 1, "cap-891ec2a1d23ffff-000001"),
                     "861ec2a17ffffff__capture-rejected.json",
                     new HexManager.CaptureRejected("891ec2a1d23ffff", "cap-891ec2a1d23ffff-000002", 1),
                     "861ec2a17ffffff__capture-rejected-sanctioned.json",
                     new HexManager.CaptureRejected("891ec2a1d23ffff", "cap-891ec2a1d23ffff-1-RED", 2),
-                    "861ec2a1fffffff__capture-reverted.json", new HexManager.CaptureReverted("891ec2a1d23ffff"));
+                    "861ec2a1fffffff__capture-reverted.json",
+                    new HexManager.CaptureReverted("891ec2a1d23ffff", "cap-891ec2a1d23ffff-0-BLUE"));
             for (Path f : files.toList()) {
                 var event = json.event(Files.readString(f));
                 HexManager.Command expected = used.get(f.getFileName().toString());
@@ -80,6 +91,26 @@ class JsonTest {
     }
 
     @Test
+    void readsSuspensionsHoldsAndDeletes() {
+        // WARN and SHADOW_FLAG only raise the version; a suspension also bars the player until endsAt
+        assertThat(json.event("""
+                {"type":"PlayerSanctioned","playerId":"pl_1","sanctionVersion":2,"level":"WARN","endsAt":null}"""))
+                .contains(new HexManager.PlayerSanctioned("pl_1", 2, null));
+        assertThat(json.event("""
+                {"type":"PlayerSanctioned","playerId":"pl_1","sanctionVersion":3,"level":"SUSPEND_7D",
+                 "endsAt":"2026-12-18T10:00:00.000Z"}"""))
+                .contains(new HexManager.PlayerSanctioned("pl_1", 3, Instant.parse("2026-12-18T10:00:00Z")));
+        assertThatThrownBy(() -> json.event("""
+                {"type":"PlayerSanctioned","playerId":"pl_1","sanctionVersion":3,"level":"SUSPEND_24H","endsAt":null}"""))
+                .isInstanceOf(Json.InvalidRecord.class);
+        assertThatThrownBy(() -> json.event("""
+                {"type":"CaptureHoldApplied","playerId":"pl_1","proposalId":"p","until":"soon"}"""))
+                .isInstanceOf(Json.InvalidRecord.class);
+        assertThat(json.event("{\"type\":\"PlayerDeleted\",\"aggregateId\":\"pl_2\",\"aggregateVersion\":4}"))
+                .contains(new HexManager.PlayerDeleted("pl_2", 4));
+    }
+
+    @Test
     void readsRejectedAndRevertedCaptures() {
         assertThat(json.event("""
                 {"type":"CaptureRejected","aggregateId":"891e1928ecfffff","h3":"891e1928ecfffff",
@@ -87,7 +118,7 @@ class JsonTest {
                 .contains(new HexManager.CaptureRejected("891e1928ecfffff", "cap-891e1928ecfffff-0-BLUE", 3));
         // CaptureReverted (W1 Week 3 draft): the hex is h3, else aggregateId, as on every hex event
         assertThat(json.event("{\"type\":\"CaptureReverted\",\"h3\":\"891e1928ecfffff\",\"captureId\":\"x\"}"))
-                .contains(new HexManager.CaptureReverted("891e1928ecfffff"));
+                .contains(new HexManager.CaptureReverted("891e1928ecfffff", "x"));
         assertThat(json.event("{\"type\":\"CaptureReverted\",\"aggregateId\":\"891e1928ecfffff\"}"))
                 .contains(new HexManager.CaptureReverted("891e1928ecfffff"));
 

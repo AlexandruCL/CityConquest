@@ -1,13 +1,15 @@
 openapi: 3.1.0
 info:
   title: zone-engine
-  version: 0.4.0
+  version: 0.5.0
   description: >-
     DRAFT by W3, following design section 3.8 ("zone-engine (:8083): GET /v1/hexes/{h3}/live (presence and
     progress); GET /v1/stats (active hexes, tick p99)") and the /health check of section 3.13. The engine works on
     Kafka (presence.pings.v1, hex.owners.v1 and game.events.v1 in; hex.progress.v1 and game.commands.v1 out; see
     contracts/topics.md). 0.4.0 (Week 3): /v1/hexes/{h3}/live adds the hex's own tick p99 and tick count (H6,
-    "tick duration p99 of the hot hex").
+    "tick duration p99 of the hot hex"). 0.5.0 (Week 4): GET /metrics for Prometheus (profile obs, design 3.13 and
+    3.15) and five new counters in /v1/stats: pingsBarred, pingLagP95Ms, capturesAccepted, capturesRejected,
+    capturesReverted and doubleCaptures (design 3.6 headline test: double_capture_total = 0).
 servers:
   - url: http://127.0.0.1:8083
 paths:
@@ -46,6 +48,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /metrics:
+    get:
+      summary: >-
+        The same numbers for Prometheus (text format 0.0.4): zone_engine_pings_*_total, zone_engine_ping_lag_seconds
+        (histogram), zone_engine_captures_total{outcome=accepted|rejected|reverted}, double_capture_total,
+        zone_engine_tick_p99_seconds, zone_engine_hot_hex_tick_p99_seconds{h3} and zone_engine_hot_hex_present{h3}
+        (the hex with the most players present), zone_engine_active_hexes, and jvm_* (heap, GC, threads)
+      responses:
+        '200':
+          description: Prometheus text exposition format
+          content:
+            text/plain:
+              schema: { type: string }
+              example: |
+                # HELP double_capture_total HexCaptured giving a hex an owner version twice, or a capture twice (must be 0)
+                # TYPE double_capture_total counter
+                double_capture_total 0
+                # HELP zone_engine_hot_hex_tick_p99_seconds p99 of that hex's last 512 ticks (H6: under 20 ms)
+                # TYPE zone_engine_hot_hex_tick_p99_seconds gauge
+                zone_engine_hot_hex_tick_p99_seconds{h3="891e1928ecfffff"} 0.0061
   /v1/stats:
     get:
       summary: Active hexes, tick p99 and counters since start
@@ -95,8 +117,8 @@ components:
       type: object
       required: [activeHexes, tickP99Ms, ticks, trackedPlayers, bootstrapMs, hexesPassivated, hexesStoppedUnexpectedly,
                  capturesResynced, progressResets, pingsConsumed, pingsDeadLettered, pingsStale, pingsWithoutTeam,
-                 pingsTooFast, ownersConsumed, eventsConsumed, stateDeadLettered, progressPublished, capturesPublished,
-                 publishFailures, mailboxDropped]
+                 pingsTooFast, pingsBarred, pingLagP95Ms, ownersConsumed, eventsConsumed, stateDeadLettered, progressPublished, capturesPublished,
+                 publishFailures, capturesAccepted, capturesRejected, capturesReverted, doubleCaptures, mailboxDropped]
       properties:
         activeHexes: { type: integer, minimum: 0, description: 'hex actors alive; idle ones stop after 5 minutes' }
         tickP99Ms: { type: number, minimum: 0, description: 'p99 of the last 8,192 hex ticks; H6 needs < 20' }
@@ -112,10 +134,16 @@ components:
         pingsStale: { type: integer, minimum: 0, description: 'deviceSeq not newer than the last (H5)' }
         pingsWithoutTeam: { type: integer, minimum: 0, description: 'no PlayerJoined and no interim team' }
         pingsTooFast: { type: integer, minimum: 0, description: 'faster than 20 km/h' }
+        pingsBarred: { type: integer, minimum: 0, description: 'positions of players suspended (until endsAt), held (CaptureHoldApplied until until) or deleted' }
+        pingLagP95Ms: { type: integer, minimum: 0, description: "p95 over the last 8,192 positions of the time from the record's write to presence.pings.v1 to the engine reading it; design 3.15 needs < 3000" }
         ownersConsumed: { type: integer, minimum: 0 }
         eventsConsumed: { type: integer, minimum: 0 }
         stateDeadLettered: { type: integer, minimum: 0 }
         progressPublished: { type: integer, minimum: 0 }
         capturesPublished: { type: integer, minimum: 0, description: 'CaptureCompleted sends, re-sends included' }
         publishFailures: { type: integer, minimum: 0 }
+        capturesAccepted: { type: integer, minimum: 0, description: 'HexCaptured on game.events.v1 (read from the start at boot), each capture once' }
+        capturesRejected: { type: integer, minimum: 0, description: 'CaptureRejected, each capture once' }
+        capturesReverted: { type: integer, minimum: 0, description: 'CaptureReverted, each capture once' }
+        doubleCaptures: { type: integer, minimum: 0, description: 'HexCaptured that gave a hex an owner version another capture gave it, or a capture ID accepted for two versions; must be 0' }
         mailboxDropped: { type: integer, minimum: 0, description: 'positions dropped by full hex mailboxes' }

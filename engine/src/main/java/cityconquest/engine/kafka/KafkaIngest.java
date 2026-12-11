@@ -94,6 +94,8 @@ public final class KafkaIngest implements AutoCloseable {
 
         RestartSource.onFailuresWithBackoff(restart, () -> Consumer.plainSource(pings, Subscriptions.topics(PINGS_TOPIC)))
                 .runWith(Sink.foreach((ConsumerRecord<String, String> r) -> {
+                    // the record's timestamp is the producer's write time: the lag of §3.15 in seconds, not offsets
+                    if (r.timestamp() > 0) metrics.pingLag(System.currentTimeMillis() - r.timestamp());
                     try {
                         manager.tell(json.ping(r.value()).withTraceparent(KafkaOutbound.header(r, Trace.HEADER)));
                         metrics.pingsConsumed.incrementAndGet();
