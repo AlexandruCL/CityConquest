@@ -2,6 +2,7 @@ package cityconquest.engine.hex;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,8 @@ import org.apache.pekko.actor.typed.javadsl.AbstractBehavior;
 import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
 import org.apache.pekko.actor.typed.javadsl.Receive;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Routes positions and ledger facts to the hex actors (design §3.7: the engine is fed by pings, owners and events).
@@ -28,6 +31,12 @@ import org.apache.pekko.actor.typed.javadsl.Receive;
  *       A position with neither is dropped.</li>
  *   <li>A position faster than the speed lock does not count (§1: no captures above 20 km/h).</li>
  *   <li>{@code PlayerSanctioned} raises the player's sanction version and drops their presence (§3.4).</li>
+ *   <li>A barred player's positions do not count: suspended ({@code SUSPEND_24H}, {@code SUSPEND_7D}) until
+ *       {@code endsAt}, held ({@code CaptureHoldApplied}, §3.4: "contributions are ignored for 10 minutes") until
+ *       {@code until} or {@code CaptureHoldReleased}, and deleted ({@code PlayerDeleted}) for good. The ledger would
+ *       fence them anyway; ignoring them here keeps a hex from looking contested by players who cannot capture.</li>
+ *   <li>{@code HexCaptured}, {@code CaptureRejected} and {@code CaptureReverted} are counted in a
+ *       {@link CaptureAudit}, which finds double captures (§3.6: {@code double_capture_total = 0}).</li>
  *   <li>A move to another hex sends {@link HexActor.Leave} to the old one.</li>
  *   <li>The newest owner record per hex is kept, so a new hex actor starts from it.</li>
  *   <li>{@code CaptureRejected} and {@code CaptureReverted} go to the hex they name, if it is active (§3.4 steps 3, 4).</li>
@@ -40,8 +49,8 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
     public static final String HEX_MAILBOX = "engine.hex-mailbox";
 
     public sealed interface Command
-            permits Ping, Owner, PlayerJoined, PlayerSanctioned, CaptureRejected, CaptureReverted, GetLive, Idle,
-            StillActive, HexStopped {}
+            permits Ping, Owner, PlayerJoined, PlayerSanctioned, PlayerDeleted, CaptureHold, CaptureHoldReleased,
+            HexCaptured, CaptureRejected, CaptureReverted, GetLive, Idle, StillActive, HexStopped {}
 
     /**
      * A position from presence.pings.v1 with a resolution-9 cell. {@code team}, {@code sanctionVersion},
@@ -73,14 +82,37 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
     /** PlayerJoined on game.events.v1. */
     public record PlayerJoined(String playerId, Team team) implements Command {}
 
-    /** PlayerSanctioned on game.events.v1. */
-    public record PlayerSanctioned(String playerId, long sanctionVersion) implements Command {}
+    /**
+     * PlayerSanctioned on game.events.v1. {@code suspendedUntil} is the sanction's {@code endsAt} for
+     * {@code SUSPEND_24H} and {@code SUSPEND_7D}, null for {@code WARN} and {@code SHADOW_FLAG}.
+     */
+    public record PlayerSanctioned(String playerId, long sanctionVersion, Instant suspendedUntil) implements Command {
+        public PlayerSanctioned(String playerId, long sanctionVersion) {
+            this(playerId, sanctionVersion, null);
+        }
+    }
+
+    /** PlayerDeleted on game.events.v1: the player never counts again. */
+    public record PlayerDeleted(String playerId, long sanctionVersion) implements Command {}
+
+    /** CaptureHoldApplied on game.events.v1: the player does not count until {@code until}. */
+    public record CaptureHold(String playerId, String proposalId, Instant until) implements Command {}
+
+    /** CaptureHoldReleased on game.events.v1: the hold of {@code proposalId} ends now. */
+    public record CaptureHoldReleased(String playerId, String proposalId) implements Command {}
+
+    /** HexCaptured on game.events.v1: the ledger accepted a capture. Only counted. */
+    public record HexCaptured(String h3, long ownerVersion, String captureId) implements Command {}
 
     /** CaptureRejected on game.events.v1. */
     public record CaptureRejected(String h3, String captureId, long currentOwnerVersion) implements Command {}
 
-    /** CaptureReverted on game.events.v1. */
-    public record CaptureReverted(String h3) implements Command {}
+    /** CaptureReverted on game.events.v1; {@code captureId} is null when the event has none. */
+    public record CaptureReverted(String h3, String captureId) implements Command {
+        public CaptureReverted(String h3) {
+            this(h3, null);
+        }
+    }
 
     /** The live state of a hex; empty when it has no actor. */
     public record GetLive(String h3, ActorRef<Optional<HexActor.Live>> replyTo) implements Command {}
@@ -99,7 +131,13 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
         long sanctionVersion;
         Long lastDeviceSeq;
         String hex;
+        Instant suspendedUntil;
+        boolean deleted;
+        /** Capture holds by proposal ID: their ends. */
+        Map<String, Instant> holds;
     }
+
+    private static final Logger log = LoggerFactory.getLogger(HexManager.class);
 
     private record Known(Team owner, long version, boolean masked) {}
 
@@ -114,6 +152,7 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
     private final Map<String, List<HexActor.Command>> passivating = new HashMap<>();
     private final Map<String, Player> players = new HashMap<>();
     private final Map<String, Known> owners = new HashMap<>();
+    private final CaptureAudit audit = new CaptureAudit();
     private long incarnation;
 
     /** @param passivateAfter idle time before a hex actor stops (§3.2: 5 minutes); zero or less never */
@@ -150,11 +189,34 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
                     return this;
                 })
                 .onMessage(PlayerSanctioned.class, this::onSanctioned)
+                .onMessage(PlayerDeleted.class, d -> {
+                    Player player = player(d.playerId());
+                    player.deleted = true;
+                    player.sanctionVersion = Math.max(player.sanctionVersion, d.sanctionVersion());
+                    dropPresence(d.playerId(), player);
+                    return this;
+                })
+                .onMessage(CaptureHold.class, h -> {
+                    Player player = player(h.playerId());
+                    if (player.holds == null) player.holds = new HashMap<>();
+                    player.holds.put(h.proposalId(), h.until());
+                    if (barred(player)) dropPresence(h.playerId(), player);
+                    return this;
+                })
+                .onMessage(CaptureHoldReleased.class, r -> {
+                    Player player = player(r.playerId());
+                    // both are keyed by playerId, so the release always comes after its hold
+                    if (player.holds != null) player.holds.remove(r.proposalId());
+                    return this;
+                })
+                .onMessage(HexCaptured.class, this::onCaptured)
                 .onMessage(CaptureRejected.class, r -> {
+                    if (audit.rejected(r.captureId())) metrics.capturesRejected.incrementAndGet();
                     routeIfActive(r.h3(), new HexActor.CaptureRejected(r.captureId(), r.currentOwnerVersion()));
                     return this;
                 })
                 .onMessage(CaptureReverted.class, r -> {
+                    if (audit.reverted(r.captureId())) metrics.capturesReverted.incrementAndGet();
                     routeIfActive(r.h3(), HexActor.CaptureReverted.INSTANCE);
                     return this;
                 })
@@ -177,6 +239,11 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
             }
             player.lastDeviceSeq = p.deviceSeq();
         }
+        if (barred(player)) {
+            metrics.pingsBarred.incrementAndGet();
+            dropPresence(p.playerId(), player);
+            return this;
+        }
         Team team = player.joinedTeam != null ? player.joinedTeam : p.team();
         if (team == null) {
             metrics.pingsWithoutTeam.incrementAndGet();
@@ -198,10 +265,46 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
 
     private Behavior<Command> onSanctioned(PlayerSanctioned s) {
         Player player = player(s.playerId());
-        if (s.sanctionVersion() <= player.sanctionVersion) return this;
-        player.sanctionVersion = s.sanctionVersion();
-        if (player.hex != null) routeIfActive(player.hex, new HexActor.Leave(s.playerId()));
+        boolean newer = s.sanctionVersion() > player.sanctionVersion;
+        if (newer) player.sanctionVersion = s.sanctionVersion();
+        // a ping's interim sanctionVersion may have raised the version first: the suspension still applies
+        if (s.suspendedUntil() != null
+                && (player.suspendedUntil == null || s.suspendedUntil().isAfter(player.suspendedUntil))) {
+            player.suspendedUntil = s.suspendedUntil();
+        }
+        if (newer || barred(player)) dropPresence(s.playerId(), player);
         return this;
+    }
+
+    private Behavior<Command> onCaptured(HexCaptured c) {
+        switch (audit.captured(c.h3(), c.ownerVersion(), c.captureId())) {
+            case ACCEPTED -> metrics.capturesAccepted.incrementAndGet();
+            case DOUBLE -> {
+                metrics.capturesAccepted.incrementAndGet();
+                metrics.doubleCaptures.incrementAndGet();
+                log.error("double capture: {} gave {} owner version {}, which another capture already gave it, or "
+                        + "the capture was already accepted for another version", c.captureId(), c.h3(), c.ownerVersion());
+            }
+            case REDELIVERED -> { }
+        }
+        return this;
+    }
+
+    /** Suspended now, held now, or deleted. Drops holds that have ended. */
+    private boolean barred(Player player) {
+        if (player.deleted) return true;
+        Instant now = clock.instant();
+        if (player.suspendedUntil != null && now.isBefore(player.suspendedUntil)) return true;
+        if (player.holds == null) return false;
+        player.holds.values().removeIf(until -> !now.isBefore(until));
+        return !player.holds.isEmpty();
+    }
+
+    /** The player no longer counts in the hex of their last position. */
+    private void dropPresence(String playerId, Player player) {
+        if (player.hex == null) return;
+        routeIfActive(player.hex, new HexActor.Leave(playerId));
+        player.hex = null;
     }
 
     private Behavior<Command> onOwner(Owner o) {
@@ -235,6 +338,7 @@ public final class HexManager extends AbstractBehavior<HexManager.Command> {
         if (!t.hex().equals(hexes.get(t.h3()))) return this;
         hexes.remove(t.h3());
         metrics.activeHexes.set(hexes.size());
+        metrics.forgetHex(t.h3());
         List<HexActor.Command> waiting = passivating.remove(t.h3());
         if (waiting == null) {
             metrics.hexesStoppedUnexpectedly.incrementAndGet(); // a crash, not a passivation

@@ -81,6 +81,11 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
         /** One tick took this long. */
         void onTick(long nanos);
 
+        /** One tick of hex {@code h3}, with {@code present} players in it, took this long. */
+        default void onTick(String h3, int present, long nanos) {
+            onTick(nanos);
+        }
+
         /** A CaptureRejected matched the pending capture; the hex waits for the ledger's owner record. */
         default void onResync() {}
 
@@ -192,7 +197,9 @@ public final class HexActor extends AbstractBehavior<HexActor.Command> {
         }
         long took = System.nanoTime() - started;
         tickNanos[(int) (ticks++ % TICK_WINDOW)] = took;
-        listener.onTick(took);
+        int present = 0;
+        for (int n : snapshot.presence().values()) present += n;
+        listener.onTick(h3, present, took);
 
         if (passivateAfterTicks > 0) {
             idleTicks = state.idle() ? idleTicks + 1 : 0;

@@ -1,5 +1,7 @@
 package cityconquest.engine.kafka;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Optional;
 
@@ -79,11 +81,17 @@ public final class Json {
      * <ul>
      *   <li>PlayerJoined: the player ({@code playerId}, else {@code aggregateId}) and the team ({@code teamId}, else
      *       {@code team});</li>
-     *   <li>PlayerSanctioned: the player and {@code sanctionVersion};</li>
+     *   <li>PlayerSanctioned: the player and {@code sanctionVersion}; for {@code level} SUSPEND_24H or SUSPEND_7D
+     *       also {@code endsAt}, until which the player does not count;</li>
+     *   <li>PlayerDeleted (W1 Week 4): the player, and {@code aggregateVersion} as the new sanction version;</li>
+     *   <li>CaptureHoldApplied and CaptureHoldReleased (W1 Week 4): the player, {@code proposalId}, and the hold's
+     *       {@code until};</li>
+     *   <li>HexCaptured: {@code h3}, {@code ownerVersion} and {@code captureId}, only to count it;</li>
      *   <li>CaptureRejected, reason STALE or SANCTIONED: {@code h3}, {@code captureId} and
      *       {@code currentOwnerVersion} (§3.4 step 3);</li>
-     *   <li>CaptureReverted (contracts/schemas/CaptureReverted.schema.json): only the hex, {@code h3} else
-     *       {@code aggregateId}, as on every hex event (§3.4 step 4); the restored owner comes on hex.owners.v1.</li>
+     *   <li>CaptureReverted (contracts/schemas/CaptureReverted.schema.json): the hex, {@code h3} else
+     *       {@code aggregateId}, as on every hex event (§3.4 step 4), and {@code captureId} when present, to count
+     *       it once; the restored owner comes on hex.owners.v1.</li>
      * </ul>
      * Every other type is empty.
      */
@@ -97,11 +105,25 @@ public final class Json {
                 if (team == null) throw new InvalidRecord("teamId must be RED, BLUE or GREEN");
                 yield Optional.of(new HexManager.PlayerJoined(player(body), team));
             }
-            case "PlayerSanctioned" ->
-                    Optional.of(new HexManager.PlayerSanctioned(player(body), nonNegative(body, "sanctionVersion")));
+            case "PlayerSanctioned" -> {
+                boolean suspends = present(body, "level")
+                        && text(body, "level").startsWith("SUSPEND_");
+                Instant until = suspends ? instant(body, "endsAt") : null;
+                yield Optional.of(new HexManager.PlayerSanctioned(player(body), nonNegative(body, "sanctionVersion"),
+                        until));
+            }
+            case "PlayerDeleted" -> Optional.of(new HexManager.PlayerDeleted(player(body),
+                    present(body, "aggregateVersion") ? nonNegative(body, "aggregateVersion") : 0));
+            case "CaptureHoldApplied" -> Optional.of(new HexManager.CaptureHold(player(body), text(body, "proposalId"),
+                    instant(body, "until")));
+            case "CaptureHoldReleased" ->
+                    Optional.of(new HexManager.CaptureHoldReleased(player(body), text(body, "proposalId")));
+            case "HexCaptured" -> Optional.of(new HexManager.HexCaptured(hex(body), nonNegative(body, "ownerVersion"),
+                    text(body, "captureId")));
             case "CaptureRejected" -> Optional.of(new HexManager.CaptureRejected(hex(body), text(body, "captureId"),
                     nonNegative(body, "currentOwnerVersion")));
-            case "CaptureReverted" -> Optional.of(new HexManager.CaptureReverted(hex(body)));
+            case "CaptureReverted" -> Optional.of(new HexManager.CaptureReverted(hex(body),
+                    present(body, "captureId") ? text(body, "captureId") : null));
             default -> Optional.empty();
         };
     }
@@ -202,6 +224,14 @@ public final class Json {
         JsonNode v = body.get(field);
         if (v == null || !v.isString() || v.stringValue().isBlank()) throw new InvalidRecord("missing " + field);
         return v.stringValue();
+    }
+
+    private static Instant instant(JsonNode body, String field) {
+        try {
+            return Instant.parse(text(body, field));
+        } catch (DateTimeParseException e) {
+            throw new InvalidRecord(field + " must be a date-time");
+        }
     }
 
     private static long nonNegative(JsonNode body, String field) {
