@@ -1,11 +1,50 @@
 # CityConquest demo run
 
-Run everything below in Git Bash from `D:\CityConquest`. PowerShell handles the quotes in the curl commands differently and they would break. Start Docker Desktop first. The full stack needs about 6 GB of RAM.
+On Windows, run everything below in Git Bash from `D:\CityConquest`. PowerShell handles the quotes in the curl commands differently and they would break. On a MacBook, use Terminal (zsh) from the repository folder and read "On a MacBook" first. Start Docker Desktop first. The full stack needs about 6 GB of RAM.
+
+## On a MacBook
+
+The commands in parts 1 to 5 run unchanged in the macOS Terminal. What differs from the Windows steps:
+
+**Install once** (with [Homebrew](https://brew.sh)):
+
+```bash
+brew install --cask docker   # Docker Desktop; skip if it is already installed
+brew install node@24         # only for the console, the app and the mock (npm)
+brew install --cask temurin@25   # only for ./mvnw verify; the stack builds its Java inside Docker
+```
+
+macOS ships GNU Make 3.81, which runs this Makefile. Git comes with the Xcode command line tools (`xcode-select --install`).
+
+**Docker Desktop memory.** In Docker Desktop, Settings, Resources, give it at least 8 GB of memory, or the full stack plus bots gets killed one container at a time. On a 16 GB MacBook keep bots at `N=100`, as in part 5.
+
+**Folder.** Wherever you cloned the repository replaces `/d/CityConquest`, for example:
+
+```bash
+cd ~/Projects/CityConquest
+```
+
+**Apple Silicon.** All images in `docker-compose.yml` have arm64 builds, so nothing runs under emulation.
+
+**The app (part 6).** The Android emulator from Android Studio runs part 6 as written, `npm run walk` included. If `emulator` or `adb` is not found, add the SDK tools to your PATH (in `~/.zshrc`):
+
+```bash
+export PATH="$HOME/Library/Android/sdk/emulator:$HOME/Library/Android/sdk/platform-tools:$PATH"
+```
+
+**Real phones (part 7).**
+
+- The laptop's Wi-Fi address is `ipconfig getifaddr en0` (not `ipconfig`). The first time a phone connects, macOS may ask whether Docker may accept incoming connections: allow it.
+- Install cloudflared with `brew install cloudflared`, then run `sh alex/demo/tunnels.sh` as on Windows. Stop the tunnels with `pkill cloudflared` instead of `taskkill`. The logs are in `$TMPDIR/cc-tunnels/`, not `/tmp/cc-tunnels/`.
+- The Android APK builds from any folder; the 260-character path limit is a Windows problem. Gradle needs JDK 17, so point it at the one inside Android Studio before `./gradlew assembleRelease`:
+  ```bash
+  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+  ```
 
 ## 0. One-time setup
 
 ```bash
-cd /d/CityConquest
+cd /d/CityConquest      # on a Mac: cd to your clone, e.g. ~/Projects/CityConquest
 cp -n .env.example .env
 echo "ARENA_MCP_PORT=8092" >> .env
 ```
