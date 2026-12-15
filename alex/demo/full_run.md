@@ -74,7 +74,7 @@ make up
 docker compose --profile w2 --profile w3 --profile w4 --profile w5 up -d --build --wait
 make load-zones
 
-make up-bots N=500 BOTS_SINK=ws BOTS_SCENARIO=night     # fallback: N=100
+make up-bots N=500 BOTS_SINK=ws BOTS_SCENARIO=night
 sleep 20
 make load-labels
 ```
@@ -307,11 +307,11 @@ For real phones follow [phone-setup.md](phone-setup.md) before the demo. For the
 
 ```bash
 emulator -list-avds
-emulator -avd Pixel_API_36 &          # use a name from the list
+emulator -avd Pixel_API_36 &
 cd mobile && npx expo start --android --port 8088
 ```
 
-Port 8088 matters: Expo's default, 8081, belongs to the ledger.
+Use an emulator name from the first command's list. Port 8088 matters: Expo's default, 8081, belongs to the ledger.
 
 1. Join with a handle and a team. The map opens on the player.
 2. In another terminal: `cd mobile && npm run walk`. The emulator moves east for about 20 seconds, fast enough to show the safety screen "Captures paused. Look up.", then stands still in hex `891e1928e03ffff` while the capture ring fills.
@@ -425,11 +425,11 @@ After the main demo, with the night bots stopped:
 
 ```bash
 make down-bots
-make up-city      # 1,600 walkers through the gateway
-make up-race      # 400 bots of all teams converge on Piața Victoriei
+make up-city
+make up-race
 ```
 
-Show Piața Victoriei (`891e1928ecfffff`) on the map and "Hot hex tick p99" in Grafana.
+`up-city` starts 1,600 walkers through the gateway; `up-race` sends 400 bots of all teams to Piața Victoriei. Show that square (`891e1928ecfffff`) on the map and "Hot hex tick p99" in Grafana.
 
 ## 10. Stop
 
