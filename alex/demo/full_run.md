@@ -14,7 +14,7 @@ Commands are for the macOS Terminal, run from the repository root. On Windows us
 
 ## 1. Prepare once (the day before)
 
-1. Docker Desktop running, with at least 8 GB of memory (Settings, Resources). On a 16 GB laptop stay at 100 bots and close other programs.
+1. Docker Desktop running, with 8 GB of memory (Settings, Resources). See "On a 16 GB MacBook Pro" below.
 2. Settings in `.env` (git ignores this file). `make env` creates it from `.env.example` if it is missing. These lines must be there:
 
    ```
@@ -36,7 +36,25 @@ Commands are for the macOS Terminal, run from the repository root. On Windows us
    ```bash
    make up
    docker compose --profile w2 --profile w3 --profile w4 --profile w5 --profile bots build
+   docker compose --profile obs pull json-exporter cadvisor prometheus grafana
    ```
+
+### On a 16 GB MacBook Pro (M5)
+
+The default path of this guide is sized for this machine. The sizes are the memory limits in `docker-compose.yml`, added up; they are not a measurement on this laptop.
+
+| Part | Most memory it may take |
+|---|---|
+| The whole stack, profiles `w2` to `w5` | about 5.3 GB, plus Redpanda Console, which has no limit |
+| 100 bots | 0.7 GB |
+| Prometheus and Grafana (`make up-obs`) | about 0.6 GB |
+| **Total** | **about 6.7 GB of Docker's 8 GB** |
+
+- Give Docker 8 GB, not more: macOS and the browser need the other 8.
+- **Show Grafana or the Android emulator, not both.** The emulator runs outside Docker and takes memory from macOS. A real phone costs the laptop nothing.
+- Stay at `N=100` bots. Do not run part 9 (2,000 bots) here.
+- Stop containers of other projects (`docker ps` lists them) and close heavy programs.
+- Plug in the charger, and keep the Mac awake by leaving `caffeinate -d` running in a spare terminal.
 
 The console's map background comes from the internet (OpenFreeMap). The rest of the demo works offline once the images are built.
 
@@ -53,12 +71,13 @@ docker compose --profile w2 --profile w3 --profile w4 --profile w5 --profile obs
 make up
 docker compose --profile w2 --profile w3 --profile w4 --profile w5 up -d --build --wait
 make load-zones
-make up-obs
 
 make up-bots N=100 BOTS_SINK=ws BOTS_SCENARIO=night
 sleep 20
 make load-labels
 ```
+
+For Grafana (part 5.12), also run `make up-obs`. Skip it if you will use the Android emulator. If it fails, go on: nothing else depends on it.
 
 What each line does:
 
@@ -67,7 +86,7 @@ What each line does:
 | `make up` | Redpanda and its topics, the two PostgreSQL databases, Redis, `game-ledger`, Redpanda Console |
 | `docker compose ... up` | Gateway and detector (`w2`), engine (`w3`), query, console and MCP (`w4`), agent (`w5`) |
 | `make load-zones` | Tells the read side which zones are known for false alarms: the old town and the tram corridor |
-| `make up-obs` | Prometheus and Grafana. Skip it if memory is tight |
+| `make up-obs` | Prometheus and Grafana, optional |
 | `make up-bots ...` | 100 bots join through the ledger and connect to the same `/play` WebSocket the phones use |
 | `make load-labels` | Loads the truth about each bot (cheater or not), so the console can score the detector |
 
@@ -107,7 +126,7 @@ Keep this terminal open: `DAY` is used again in part 5. Do **not** run the agent
 |---|---|---|
 | 1 | http://localhost:5173 | **Moderator access**, token `dev-moderator`, **Connect**. The bottom of the sidebar must say "Connected" |
 | 2 | http://localhost:8080 | Redpanda Console, **Topics** |
-| 3 | http://localhost:3000 | Grafana, dashboard "CityConquest capture" (home page, no login) |
+| 3 | http://localhost:3000 | Only after `make up-obs`: Grafana, dashboard "CityConquest capture" (home page, no login) |
 | 4 | http://localhost:8084/v1/rules | The detector's rules |
 | 5 | http://localhost:8085/openapi.yaml | The API contract of the query service (the browser may download it) |
 | Terminal | repository root | `DAY` set |
@@ -282,7 +301,7 @@ Expect about 6 proposals: one sanction, two dismissals, one rule, one mask, one 
 
 ### 5.10 Phone or emulator (optional, the nicest moment)
 
-For real phones follow [phone-setup.md](phone-setup.md) before the demo. For the Android emulator, with the stack running:
+For real phones follow [phone-setup.md](phone-setup.md) before the demo. For the Android emulator, with the stack running (on 16 GB, run `make down-obs` first):
 
 ```bash
 emulator -list-avds
@@ -322,7 +341,7 @@ Approve it in the console with the app open. The phone shows "You received a war
   **Say:** "A bad message is set aside and the next one is processed. It does not block the queue." In Redpanda it is in the topics that start with `presence.pings.v1.` and end in `.dlt`.
 - **Operations, Match control**: sign out, sign in with `dev-admin`, match ID `demo-1`, **Start match**, **Stop match**. As `dev-moderator` the start is refused: the roles are different. A match ID works once.
 
-### 5.12 Numbers: Grafana, http://localhost:3000
+### 5.12 Numbers: Grafana, http://localhost:3000 (only after `make up-obs`)
 
 | Panel | Say |
 |---|---|
@@ -398,7 +417,7 @@ Tokens under `AUTH=dev`: `dev-moderator` (moderate), `dev-admin` (match control)
 | "name cc-bot-swarm is already in use" | `make down-bots`, then start the bots again |
 | Bots cannot connect through the gateway | `make down-bots`, then `make up-bots N=100 BOTS_SCENARIO=night`: straight to Kafka. The gateway steps then have no bots to show |
 
-## 9. More bots (32 GB machine only)
+## 9. More bots (32 GB machine only, not the 16 GB MacBook)
 
 After the main demo, with the night bots stopped:
 
