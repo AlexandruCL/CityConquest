@@ -4,7 +4,7 @@ This is the long version: every command, every page to open, what to click, what
 
 Commands are for the macOS Terminal, run from the repository root. On Windows use Git Bash; they are the same.
 
-**The plan:** start everything, let 100 bots play a "seeded night" with 7 labelled cheaters for at least 12 minutes, then walk the professor through one capture, one failure and one cheater, from the first GPS position to the moderator's decision. The bots keep playing during the whole demo, so every screen moves.
+**The plan:** start everything, let 500 bots play a "seeded night" with 7 labelled cheaters for at least 12 minutes, then walk the professor through one capture, one failure and one cheater, from the first GPS position to the moderator's decision. The bots keep playing during the whole demo, so every screen moves.
 
 | Part | What | Time |
 |---|---|---|
@@ -46,13 +46,15 @@ The default path of this guide is sized for this machine. The sizes are the memo
 | Part | Most memory it may take |
 |---|---|
 | The whole stack, profiles `w2` to `w5` | about 5.3 GB, plus Redpanda Console, which has no limit |
-| 100 bots | 0.7 GB |
+| The bots, 100 or 500 | 0.7 GB |
 | Prometheus and Grafana (`make up-obs`) | about 0.6 GB |
 | **Total** | **about 6.7 GB of Docker's 8 GB** |
 
 - Give Docker 8 GB, not more: macOS and the browser need the other 8.
 - **Show Grafana or the Android emulator, not both.** The emulator runs outside Docker and takes memory from macOS. A real phone costs the laptop nothing.
-- Stay at `N=100` bots. Do not run part 9 (2,000 bots) here.
+- Use `N=500` bots. In our load test the whole stack with 2,000 bots and Grafana peaked at 5.2 GB, on another machine (Windows, 32 GB), so 500 should fit here. Check it in the rehearsal with `docker stats`.
+- **Fall back to `N=100`** if containers restart or the laptop struggles, or if you also run the Android emulator. The 7 cheaters and the story stay the same; only normal walkers are missing.
+- Do not run part 9 (2,000 bots) here.
 - Stop containers of other projects (`docker ps` lists them) and close heavy programs.
 - Plug in the charger, and keep the Mac awake by leaving `caffeinate -d` running in a spare terminal.
 
@@ -72,7 +74,7 @@ make up
 docker compose --profile w2 --profile w3 --profile w4 --profile w5 up -d --build --wait
 make load-zones
 
-make up-bots N=100 BOTS_SINK=ws BOTS_SCENARIO=night
+make up-bots N=500 BOTS_SINK=ws BOTS_SCENARIO=night     # fallback: N=100
 sleep 20
 make load-labels
 ```
@@ -87,12 +89,12 @@ What each line does:
 | `docker compose ... up` | Gateway and detector (`w2`), engine (`w3`), query, console and MCP (`w4`), agent (`w5`) |
 | `make load-zones` | Tells the read side which zones are known for false alarms: the old town and the tram corridor |
 | `make up-obs` | Prometheus and Grafana, optional |
-| `make up-bots ...` | 100 bots join through the ledger and connect to the same `/play` WebSocket the phones use |
+| `make up-bots ...` | 500 bots join through the ledger and connect to the same `/play` WebSocket the phones use |
 | `make load-labels` | Loads the truth about each bot (cheater or not), so the console can score the detector |
 
 **Wait at least 12 minutes** before running the agent. Teleporters need a few minutes before their first jump. Seed and present on the same UTC day: in Timișoara the UTC day changes at 02:00 in winter and 03:00 in summer.
 
-### Who the 100 bots are
+### Who the 500 bots are
 
 | Bots | What they do | Cheating? | What should happen |
 |---|---|---|---|
@@ -101,7 +103,7 @@ What each line does:
 | `night_0031` to `night_0048` | Walk the old town with bad GPS between buildings | No | Case, then dismissed as GPS echo |
 | `night_0049` to `night_0061` | Mixed signals: an odd jump now and then | No | Left to a human if a case appears |
 | `night_0062` to `night_0085` | 24 BLUE bots holding 8 hexes near the student dorms | No | No cheating, but the agent proposes lower points there |
-| `night_0086` to `night_0100` | Normal walkers | No | No case |
+| `night_0086` to `night_0500` | Normal walkers | No | No case |
 
 ## 3. Check before the professor arrives
 
@@ -114,9 +116,9 @@ curl -s "localhost:8085/v1/cases?day=$DAY&limit=200" -H "Authorization: Bearer d
 ```
 
 - Every service is `healthy`.
-- The gateway reports about 100 open connections.
+- The gateway reports about 500 open connections (100 with the fallback).
 - The engine's `capturesAccepted` is above 0 and `doubleCaptures` is 0.
-- After 12 minutes there are about 50 cases. Our 5 December night had 51.
+- After 12 minutes there are about 50 cases. Our 5 December night, with 100 bots, had 51. More bots add only normal walkers, so expect a similar number.
 
 Keep this terminal open: `DAY` is used again in part 5. Do **not** run the agent for real yet, only in front of the professor.
 
@@ -156,7 +158,7 @@ phone or bot -> presence-gateway -> zone-engine -> game-ledger -> arena-query ->
 2. Watch for a few seconds: hexes change colour without a page reload.
 3. Click a moving hex, or choose `891e1928ecfffff` (Piața Victoriei) under **Viewport hex**. On the right: owner, state, weight, progress of each team, **Capture history**.
 
-**Say:** "These are 100 simulated players. They connect to the same WebSocket as a real phone. The browser keeps one event stream open, and when something changes it reloads the current state from the read side."
+**Say:** "These are 500 simulated players. They connect to the same WebSocket as a real phone. The browser keeps one event stream open, and when something changes it reloads the current state from the read side."
 
 ### 5.3 One capture through Redpanda (core): http://localhost:8080
 
@@ -206,7 +208,7 @@ docker compose --profile w2 up -d --wait presence-gateway
 curl -s localhost:8082/v1/connections/stats
 ```
 
-Run the last line again until the connections are back near 100. Grafana's "Gateway sockets" panel shows the same drop and recovery.
+Run the last line again until the connections are back near 500. Grafana's "Gateway sockets" panel shows the same drop and recovery.
 
 **Say:** "Every client reconnects after a random wait, so they do not all come back in the same instant. With 2,000 bots, our load test had everyone back in 13.3 seconds."
 
@@ -225,7 +227,7 @@ Run the last line again until the connections are back near 100. Grafana's "Gate
 
 **Say:** "The detector finds suspicious behaviour, not guilt. Someone on a tram also moves too fast with no steps. So the next step decides what each case means."
 
-**Console, Operations, Statistics** shows **Precision** and **Recall** against the bots' labels. Expect recall 100% and low precision (about 14% on our 5 December night: 7 real cheaters, 44 innocent players with a case).
+**Console, Operations, Statistics** shows **Precision** and **Recall** against the bots' labels. Expect recall 100% and low precision (about 14% on our 5 December night with 100 bots: 7 real cheaters, 44 innocent players with a case).
 
 **Say:** "Precision is low on purpose. We filled the night with honest players who look like cheaters. The detector misses nobody, and the agent plus the moderator clear the innocent ones."
 
@@ -317,7 +319,7 @@ Port 8088 matters: Expo's default, 8081, belongs to the ledger.
 4. Turn on airplane mode: the red banner "Disconnected. Reconnecting…" appears. Turn it off: the app comes back by itself.
 5. Open **Team** (points, top hexes, alerts) and **Profile** (rank, sanctions).
 
-If the ring does not fill, bots of another team are in that hex. That is the contested case: point at the player counts under the ring.
+If the ring does not fill, bots of another team are in that hex. That is the contested case: point at the player counts next to the ring. With 500 bots this is more likely in the centre; for an easy capture use `N=100` or a quieter hex.
 
 **Send the phone a warning.** In Redpanda, `game.events.v1`, find your `PlayerJoined` and copy its `playerId` (it starts with `pl_`):
 
@@ -346,7 +348,7 @@ Approve it in the console with the app open. The phone shows "You received a war
 | Panel | Say |
 |---|---|
 | `double_capture_total` | "It must stay 0. No hexagon was given away twice for the same version" |
-| Positions / s | "About 50 a second now: 100 bots, one position every 2 seconds" |
+| Positions / s | "About 250 a second now: 500 bots, one position every 2 seconds" |
 | Hot hex tick p99 | "How long the busiest hexagon takes to update" |
 | Consumer lag per group | "Who is behind. This is where we see a slow service" |
 | Gateway sockets | "The drop from when we killed the gateway" |
@@ -415,7 +417,7 @@ Tokens under `AUTH=dev`: `dev-moderator` (moderate), `dev-admin` (match control)
 | Agent does not answer | `make demo-agent DAY=$DAY`, or **Load saved run** in the console |
 | No `CAPTURE HOLD` rows | `AGENT_TRIGGER_ENABLED=true` was missing when the bots started. Skip that point |
 | "name cc-bot-swarm is already in use" | `make down-bots`, then start the bots again |
-| Bots cannot connect through the gateway | `make down-bots`, then `make up-bots N=100 BOTS_SCENARIO=night`: straight to Kafka. The gateway steps then have no bots to show |
+| Bots cannot connect through the gateway | `make down-bots`, then `make up-bots N=500 BOTS_SCENARIO=night`: straight to Kafka. The gateway steps then have no bots to show |
 
 ## 9. More bots (32 GB machine only, not the 16 GB MacBook)
 
